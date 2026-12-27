@@ -2014,6 +2014,18 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Outputs: the same copper; the file holds scale 1 for that footprint.
 - Decided: 2026-12-25, by the orchestrator.
 
+### The local history is packed while the project is open
+
+- Lane: outside contribution
+- Reason class: loses or corrupts work
+- KiCad source: `common/local_history.cpp`, `LOCAL_HISTORY::EnforceSizeLimit` and `compactRepository`
+- KiCad does: packs the history only when the project closes and the history is over the size limit, on the UI thread.
+- Kelvin does: the same at close. Before that, `pack_beside_the_frame` (`crates/app/src/autosave.rs`) looks every 30 s, on its own thread, and `pack_loose_objects` (`crates/engine/src/vcs/history_limit.rs`) writes the loose objects into one more pack when they take over a quarter of the limit. It packs each loose object, also one that nothing names yet, and moves no commit, tag or mark, so it takes no history lock and an autosave or a save goes on beside it. A close stops a running pack and waits for it, and `enforce_size_limit` deletes what a killed pack left before it measures the history.
+- Why: a board of 6.5 MB fills the 100 MB limit in a day. The pack at close then holds the window for 10 s and more, and the desktop offers to kill Kelvin while it rewrites the history that holds the user's unsaved work.
+- Test: `the_size_limit_keeps_the_newest_commits_and_the_tagged_ones` (`crates/engine/src/vcs/tests_savers.rs`) and `a_session_that_ends_without_asking_leaves_the_unsaved_work_to_be_offered` (`crates/app/src/autosave/tests.rs`).
+- Outputs: the storage inside `.history/.git` differs. A history that is smaller for it reaches the limit later, so the trim at close drops old commits later. No commit, message or tag changed.
+- Decided: pending review upstream, 2026-12-26.
+
 ### Schematic Save As: the new project lists the new root sheet
 
 - Lane: outside contribution

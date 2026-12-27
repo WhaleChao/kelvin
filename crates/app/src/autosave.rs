@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::task::Poll;
 use std::thread::JoinHandle;
@@ -39,6 +40,7 @@ pub struct AsOpened {
 struct Loaded {
     config: HistoryConfig,
     interval: i32,
+    size_limit: u64,
 }
 
 const SETTINGS_LIFE: f64 = 30.0;
@@ -75,6 +77,7 @@ impl Loaded {
         Loaded {
             config: HistoryConfig::from_settings(values.auto_backup_enabled, values.auto_backup_format, values.auto_backup_location, HistoryConfig::default().user_settings),
             interval: values.system_local_history_debounce,
+            size_limit: values.auto_backup_limit_total_size,
         }
     }
 }
@@ -121,6 +124,8 @@ pub struct Autosave {
     writing: Option<Job<bool>>,
     writer: Option<Worker>,
     history: Option<Worker>,
+    packer: Option<Worker>,
+    packing: Option<(Job<()>, Arc<AtomicBool>)>,
     writing_for_tick: bool,
     failed: bool,
     reported: bool,
@@ -181,7 +186,7 @@ impl Autosave {
     pub(crate) fn as_files_for_tests(&mut self) {
         let mut config = HistoryConfig::load();
         config.enabled = false;
-        self.settings = Some(Loaded { config, interval: 1 });
+        self.settings = Some(Loaded { config, interval: 1, size_limit: 0 });
     }
 
     fn finish(&mut self) {
@@ -231,6 +236,29 @@ impl Autosave {
         self.history.get_or_insert_with(|| Worker::new("kelvin-history"))
     }
 
+    fn pack_beside_the_frame(&mut self, dir: PathBuf) {
+        let Loaded { config, size_limit, .. } = self.loaded();
+        if !config.enabled || size_limit == 0 || self.packing.as_ref().is_some_and(|(packing, stop)| !packing.is_finished() || stop.load(Ordering::Acquire)) {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let packer = self.packer.get_or_insert_with(|| Worker::new("kelvin-history-pack"));
+        let packing = packer.queue(move || {
+            if !LocalHistory::with_config(&dir, config).pack_loose_objects(size_limit / 4, &stopped) {
+                stopped.store(true, Ordering::Release);
+            }
+        });
+        self.packing = Some((packing, stop));
+    }
+
+    pub(crate) fn stop_packing(&mut self) {
+        if let Some((packing, stop)) = self.packing.take() {
+            stop.store(true, Ordering::Release);
+            let _ = packing.join();
+        }
+    }
+
     fn take_running(&mut self) -> Option<Job<bool>> {
         self.writing_for_tick = false;
         self.writing.take()
@@ -255,19 +283,19 @@ impl Autosave {
         self.loaded().config
     }
 
-    fn refresh_settings(&mut self, now: f64) {
+    fn refresh_settings(&mut self, now: f64) -> bool {
         if let Some(reading) = &self.reading {
             match reading.try_recv() {
                 Ok(loaded) => {
                     self.settings = Some(loaded);
                     self.reading = None;
                 }
-                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return false,
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.reading = None,
             }
         }
         if self.settings.is_none() || now - self.read_at < SETTINGS_LIFE {
-            return;
+            return false;
         }
         self.read_at = now;
         let (send, reading) = channel();
@@ -275,6 +303,7 @@ impl Autosave {
             let _ = send.send(Loaded::read());
         });
         self.reading = Some(reading);
+        true
     }
 }
 
@@ -459,7 +488,11 @@ impl State {
         if self.take_autosave_check() {
             return true;
         }
-        self.autosave.refresh_settings(now);
+        if self.autosave.refresh_settings(now)
+            && let Some(engine) = &self.engine
+        {
+            self.autosave.pack_beside_the_frame(engine.design().dir.clone());
+        }
         if self.autosave.writing() {
             return false;
         }
@@ -648,6 +681,7 @@ impl State {
     }
 
     pub fn close_autosave(&mut self, keep_unsaved: bool) {
+        self.autosave.stop_packing();
         self.finish_placement_for_save();
         self.autosave.finish();
         if let Some(product) = self.product.as_mut().filter(|_| !keep_unsaved) {

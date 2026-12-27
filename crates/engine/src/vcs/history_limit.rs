@@ -3,10 +3,16 @@
 // the new repository for the trimmed history.
 
 use std::collections::HashSet;
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use super::local_history::{HistoryLock, LocalHistory};
 use super::{Git, VcsError};
+
+const PACKER_PAUSE: Duration = Duration::from_millis(20);
 
 #[derive(Debug, Clone)]
 pub(super) struct Signature {
@@ -79,6 +85,31 @@ fn compact(git: &Git) {
     let _ = git.run(&["prune", "--expire=now"]);
 }
 
+fn loose_objects(objects: &Path) -> (u64, String) {
+    let folders = std::fs::read_dir(objects).into_iter().flatten().flatten().filter(|folder| folder.file_name().len() == 2);
+    let (mut bytes, mut names) = (0, String::new());
+    for folder in folders {
+        for object in std::fs::read_dir(folder.path()).into_iter().flatten().flatten() {
+            let name = format!("{}{}", folder.file_name().to_string_lossy(), object.file_name().to_string_lossy());
+            if name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                bytes += object.metadata().map_or(0, |meta| meta.len());
+                names += &name;
+                names.push('\n');
+            }
+        }
+    }
+    (bytes, names)
+}
+
+fn remove_unfinished_packs(packs: &Path) {
+    for entry in std::fs::read_dir(packs).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with("tmp_") || name.to_string_lossy().starts_with(".tmp-") {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 fn new_blob_bytes(git: &Git, commit: &str, seen: &mut HashSet<String>) -> u64 {
     let Some(listing) = git.try_run(&["ls-tree", "-r", "-l", "-z", commit]) else { return 0 };
     listing
@@ -93,6 +124,28 @@ fn new_blob_bytes(git: &Git, commit: &str, seen: &mut HashSet<String>) -> u64 {
 }
 
 impl LocalHistory {
+    pub fn pack_loose_objects(&self, max_loose_bytes: u64, stop: &AtomicBool) -> bool {
+        let objects = self.history.join(".git").join("objects");
+        let (bytes, names) = loose_objects(&objects);
+        if bytes <= max_loose_bytes {
+            return true;
+        }
+        let pack = objects.join("pack").join("pack");
+        let mut command = self.git.command(&["-c", "pack.threads=2", "pack-objects", "-q", "--delta-base-offset", &pack.to_string_lossy()]);
+        let Ok(mut packer) = command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+        let listed = packer.stdin.take().is_some_and(|mut input| input.write_all(names.as_bytes()).is_ok());
+        loop {
+            match packer.try_wait() {
+                Ok(Some(status)) => return listed && status.success() && self.git.succeeds(&["prune-packed", "-q"]),
+                Ok(None) if !stop.load(Ordering::Acquire) => std::thread::sleep(PACKER_PAUSE),
+                _ => break,
+            }
+        }
+        let _ = packer.kill();
+        let _ = packer.wait();
+        false
+    }
+
     pub fn enforce_size_limit(&self, max_bytes: u64) -> bool {
         if max_bytes == 0 {
             return false;
@@ -106,6 +159,7 @@ impl LocalHistory {
         }
         let Ok(lock) = HistoryLock::acquire(&self.history) else { return false };
         self.recover_interrupted_swap();
+        remove_unfinished_packs(&self.history.join(".git").join("objects").join("pack"));
         if dir_size(&self.history) <= max_bytes {
             return true;
         }

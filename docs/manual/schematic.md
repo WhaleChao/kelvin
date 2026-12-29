@@ -109,7 +109,7 @@ To try a circuit that already works, choose **Open example circuit**. Kelvin cop
 
 Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materials in the whole window. Press `Alt+B` again to go back to where you were. **Tools > Bulk Edit Symbol Fields...** opens the same view, and **Tools > Generate Bill of Materials...** opens its **Export...** page.
 
-The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. Save with `Cmd+S` (`Ctrl+S`), as in the schematic.
+The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. Save with `Cmd+S` (`Ctrl+S`), as in the schematic, or with **Save** at the bottom, which shows while there are unsaved changes.
 
 - **Sidebar:** the **Fields** tab lists the columns. The eye shows or hides a column, the stack icon groups the rows by it, and a click on the name renames, relabels, moves or removes the field. The presets, the supplier columns and the options of the table (grouping, which sheets, cross-probing) are at the bottom. The **Files** tab is the one of the schematic and the board.
 - **Search:** type in **Search any field**, or press `Cmd+F` (`Ctrl+F`), to see only the rows that hold every word, in the references or in any field, also a hidden one. `*` and `?` stand for any text and any letter. The search changes only what you see: the export and the project keep every row. To leave symbols out of the export, use **References** in Table Options.

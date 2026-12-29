@@ -541,7 +541,10 @@ fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
     let own = t.rows.iter().any(|row| row.overridden.contains(&true));
     let legend = own.then(|| row().gap(crate::theme::step::S1H).items_center().child(variant_mark(c)).child(text("Differs from < Default >").font(ty::LABEL).color(c.ink_muted)));
     let undo = t.status.as_ref().is_some_and(|status| status.undo).then(|| chip("fields-undo".into(), "Undo", false, c).help_keys(s.keymap.caps(Action::Undo)).on_press(|s: &mut State| s.fields_table_history(false)));
-    row().h(FOOT_H).px(space::EDGE).gap(space::EDGE).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(facts).children(cost).children(legend).child(spacer()).children(status).children(undo)
+    let unsaved = s.unsaved_work();
+    let status = status.or_else(|| unsaved.then(|| text("Unsaved changes").font(ty::LABEL).color(c.ink_muted)));
+    let save = unsaved.then(|| chip("fields-save".into(), "Save", true, c).help("Write the schematic to its files").help_keys(s.keymap.caps(Action::Save)).on_press(State::fields_table_save));
+    row().h(FOOT_H).px(space::EDGE).gap(space::EDGE).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(facts).children(cost).children(legend).child(spacer()).children(status).children(undo).children(save)
 }
 
 pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {

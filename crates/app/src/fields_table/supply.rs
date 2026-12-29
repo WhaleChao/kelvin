@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
@@ -106,14 +106,26 @@ fn plain(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
-pub fn wanted(columns: &[Column], row: &Row) -> Option<Wanted> {
-    let fields = || columns.iter().zip(&row.resolved).filter(|(column, _)| column.user_field()).map(|(column, cell)| (plain(&column.name), cell.trim()));
-    let listed = |name: &str| name.contains("lcsc") || name.contains("jlc");
-    let number = |choose: &dyn Fn(&str) -> bool| fields().filter(|(name, _)| choose(name)).find_map(|(_, cell)| PartNumber::parse(cell).ok());
-    if let Some(number) = number(&listed).or_else(|| number(&|name| name.starts_with("supplierpart"))) {
-        return Some(Wanted::Number(number));
+pub struct Maker {
+    numbers: Vec<usize>,
+    names: Vec<usize>,
+}
+
+impl Maker {
+    pub fn of(columns: &[Column]) -> Maker {
+        let fields: Vec<(usize, String)> = columns.iter().enumerate().filter(|(_, column)| column.user_field()).map(|(at, column)| (at, plain(&column.name))).collect();
+        let places = |choose: &dyn Fn(&str) -> bool| fields.iter().filter(|(_, name)| choose(name)).map(|(at, _)| *at).collect::<Vec<_>>();
+        let listed = |name: &str| name.contains("lcsc") || name.contains("jlc");
+        let mut numbers = places(&listed);
+        numbers.extend(places(&|name| !listed(name) && name.starts_with("supplierpart")));
+        Maker { numbers, names: MAKER_FIELDS.iter().flat_map(|maker| places(&|name| name == *maker)).collect() }
     }
-    MAKER_FIELDS.iter().find_map(|maker| fields().find(|(name, cell)| name == maker && !matches!(*cell, "" | "-" | "~" | INDETERMINATE)).map(|(_, cell)| Wanted::Mpn(cell.to_owned())))
+
+    pub fn part(&self, cells: &[String]) -> Option<Wanted> {
+        let cell = |at: &usize| cells.get(*at).map(|cell| cell.trim());
+        let number = self.numbers.iter().filter_map(cell).find_map(|cell| PartNumber::parse(cell).ok()).map(Wanted::Number);
+        number.or_else(|| self.names.iter().filter_map(cell).find(|cell| !matches!(*cell, "" | "-" | "~" | INDETERMINATE)).map(|cell| Wanted::Mpn(cell.to_owned())))
+    }
 }
 
 pub fn price_text(value: f64) -> String {
@@ -129,19 +141,15 @@ pub fn total_text(value: f64) -> String {
 }
 
 impl FieldsTable {
-    pub fn wanted(&self) -> Vec<Wanted> {
-        let mut found = Vec::new();
-        for row in self.groups.iter().flat_map(|group| std::iter::once(&group.row).chain(&group.children)) {
-            if let Some(part) = wanted(&self.columns, row).filter(|part| !found.contains(part)) {
-                found.push(part);
-            }
-        }
-        found
+    pub(super) fn wanted(&self) -> Vec<Wanted> {
+        let mut seen = HashSet::new();
+        let rows = self.groups.iter().flat_map(|group| std::iter::once(&group.row).chain(&group.children));
+        rows.filter_map(|row| row.part.as_ref()).filter(|part| seen.insert(*part)).cloned().collect()
     }
 
     fn known_of(&self, row: &Row, supplies: &Supplies) -> Known {
-        let Some(part) = wanted(&self.columns, row) else { return Known::Nothing };
-        let Some(offer) = supplies.offers.get(&part) else { return Known::NotFetched };
+        let Some(part) = &row.part else { return Known::Nothing };
+        let Some(offer) = supplies.offers.get(part) else { return Known::NotFetched };
         let Some(supply) = &offer.supply else { return Known::NotSold };
         let need = row.populated as u64 * u64::from(supplies.boards());
         let unit = supply.each(need.max(1));
@@ -149,12 +157,10 @@ impl FieldsTable {
     }
 
     pub fn known(&self, row: &Row, supplies: &Supplies) -> Known {
-        let children = self.groups.iter().find(|group| row.group() && group.row.members == row.members).map_or(&[][..], |group| &group.children);
-        let Some(first) = children.first() else { return self.known_of(row, supplies) };
-        let part = wanted(&self.columns, first);
-        if children.iter().all(|child| wanted(&self.columns, child) == part) {
-            return self.known_of(&Row { resolved: first.resolved.clone(), ..row.clone() }, supplies);
+        if !row.mixed {
+            return self.known_of(row, supplies);
         }
+        let children = self.groups.iter().find(|group| group.row.members == row.members).map_or(&[][..], |group| &group.children);
         Known::Mixed { total: children.iter().map(|child| self.known_of(child, supplies).total()).sum() }
     }
 
@@ -169,7 +175,7 @@ impl FieldsTable {
                 None => cost.unpriced += 1,
             }
         }
-        let read = self.wanted().iter().filter_map(|part| supplies.offers.get(part)).map(|offer| offer.read).min();
+        let read = self.parts.iter().filter_map(|part| supplies.offers.get(part)).map(|offer| offer.read).min();
         cost.oldest_days = read.map(|read| read.elapsed().map_or(0, |age| age.as_secs() / DAY_SECONDS));
         cost
     }
@@ -216,7 +222,7 @@ impl State {
         if self.workspace.supplies.job.is_some() {
             return;
         }
-        let mut unread = table(self).wanted();
+        let mut unread = table(self).parts.clone();
         unread.retain(|part| !self.workspace.supplies.offers.contains_key(part));
         if unread.is_empty() {
             return;
@@ -233,7 +239,7 @@ impl State {
             table(self).say(format!("Stopped. Prices of {} of {} parts are new.", job.answered, job.total), false);
             return;
         }
-        let wanted = table(self).wanted();
+        let wanted = table(self).parts.clone();
         if wanted.is_empty() {
             table(self).refuse("No symbol has an LCSC number or a manufacturer part number.");
             return;

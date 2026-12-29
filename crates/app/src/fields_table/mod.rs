@@ -136,6 +136,9 @@ pub struct FieldsTable {
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
     groups: Vec<groups::Group>,
+    grouped: bool,
+    pub loose: bool,
+    pub parts: Vec<kelvin_engine::parts::jlc::Wanted>,
     pub open: HashSet<Member>,
     pub anchor: Option<(usize, usize)>,
     pub widths: columns::Widths,
@@ -280,6 +283,9 @@ impl State {
             columns: Vec::new(),
             rows: Vec::new(),
             groups: Vec::new(),
+            grouped: false,
+            loose: false,
+            parts: Vec::new(),
             open: HashSet::new(),
             anchor: None,
             widths: self.ui.eeschema.field_editor_field_widths.clone(),
@@ -435,6 +441,7 @@ impl State {
         let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
         let Some(t) = self.fields_table.as_mut() else { return };
         t.revision = revision;
+        t.loose = false;
         let text = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_owned();
         t.columns = result["columns"]
             .as_array()
@@ -445,7 +452,8 @@ impl State {
                     .collect()
             })
             .unwrap_or_default();
-        t.groups = groups::read(result);
+        t.groups = groups::read(result, &t.columns);
+        t.parts = t.wanted();
         t.lay_out_rows();
         if t.settings.is_empty() {
             let mut settings = result["preset"].as_object().cloned().unwrap_or_default();
@@ -471,6 +479,7 @@ impl State {
         self.fields_table_persist_view();
         self.fields_table_persist_export();
         self.fields_table = None;
+        self.refresh_waiting_sheet();
     }
 
     pub fn fields_table_sort(&mut self, column: usize) {
@@ -726,7 +735,9 @@ impl State {
             };
             edits.iter().flat_map(|(row, column, value)| t.rows[*row].members.iter().map(|m| one(m, &t.columns[*column].name, value))).collect()
         };
+        self.defer_refresh = true;
         let result = self.engine_apply_all(&calls);
+        self.defer_refresh = false;
         let t = table(self);
         let accepted = result.is_ok();
         match result {
@@ -734,8 +745,36 @@ impl State {
             Ok(None) => t.status = None,
             Err(error) => t.refuse(format!("{what} not changed. {error}")),
         }
-        self.fields_table_load();
+        if accepted {
+            self.fields_table_put(edits);
+        }
         accepted
+    }
+
+    fn fields_table_put(&mut self, edits: &[(usize, usize, String)]) {
+        let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
+        let t = table(self);
+        let variables = edits.iter().any(|(row, _, value)| value.contains("${") || t.rows[*row].has_variables());
+        if variables {
+            self.fields_table_load();
+            return;
+        }
+        let edited: Vec<(Vec<Member>, usize, &String)> = edits.iter().map(|(row, column, value)| (t.rows[*row].members.clone(), *column, value)).collect();
+        for (members, column, value) in edited {
+            t.put(&members, column, value);
+        }
+        t.cell = None;
+        t.revision = revision;
+        t.loose = true;
+    }
+
+    pub fn fields_table_regroup(&mut self) {
+        let t = table(self);
+        let active = t.member_at(t.active.0);
+        self.fields_table_load();
+        let t = table(self);
+        t.active.0 = active.and_then(|(member, child)| t.row_of(&member, child)).unwrap_or(0);
+        t.reveal = true;
     }
 
     pub fn fields_table_footprint(&mut self, lib_id: &str) {
@@ -775,7 +814,9 @@ impl State {
     }
 
     pub fn fields_table_history(&mut self, redo: bool) {
+        self.defer_refresh = true;
         let result = self.history_apply(redo);
+        self.defer_refresh = false;
         let t = table(self);
         match result {
             Ok(description) => {

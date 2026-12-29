@@ -111,7 +111,7 @@ Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materi
 
 The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. **Save schematic** writes it to the files.
 
-- **Groups:** click the arrow of a row, or press `Alt+Right` and `Alt+Left`, to open or close it. An edit on the group row changes every symbol of the group; an edit on a row below it changes that symbol only.
+- **Groups:** click the arrow of a row, or press `Alt+Right` and `Alt+Left`, to open or close it. An edit on the group row changes every symbol of the group; an edit on a row below it changes that symbol only. Rows keep their place while you edit; press **Regroup** to sort and group them by the new values.
 - **Ranges:** hold `Shift` with a click or an arrow key to select cells. Copy, cut and paste work with a spreadsheet. One pasted value fills the whole range, and one undo takes a paste back.
 - **Columns:** drag a heading to move the column and its right edge to size it. Double-click the edge for the automatic width.
 - **Footprints and datasheets:** press the button in the selected cell, or `Cmd+Enter` (`Ctrl+Enter`), to choose a footprint or open the datasheet.

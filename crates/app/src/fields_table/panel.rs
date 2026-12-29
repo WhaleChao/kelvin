@@ -318,7 +318,7 @@ fn supplier(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
         row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(*name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
     });
     let body = col().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Supplier"));
-    if t.wanted().is_empty() {
+    if t.parts.is_empty() {
         return body.child(text("Fill an LCSC or Manufacturer Part Number field to see stock and prices.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD).pb(8.0));
     }
     body.children(rows)

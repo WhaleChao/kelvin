@@ -37,7 +37,7 @@ fn grid_row(s: &State, i: usize) -> El {
     let count = shown.len();
     let cells = shown.into_iter().enumerate().map(|(place, (column_at, column))| {
         let face = cell(t, i, column_at, column, count, c);
-        if place > 0 || !t.has_groups() {
+        if place > 0 || !t.grouped {
             return face;
         }
         sized(row().items_center().child(expander(r.place, i, c)).child(face.w_full().min_w(0.0).grow(1.0)), column, count, &t.widths)
@@ -71,7 +71,7 @@ fn expander(place: Place, at: usize, c: &Colors) -> El {
 }
 
 fn supply_columns(t: &FieldsTable, supplies: &Supplies) -> Vec<usize> {
-    if t.wanted().is_empty() { Vec::new() } else { (0..NAMES.len()).filter(|&at| supplies.shown[at]).collect() }
+    if t.parts.is_empty() { Vec::new() } else { (0..NAMES.len()).filter(|&at| supplies.shown[at]).collect() }
 }
 
 fn supply_cells(t: &FieldsTable, r: &Row, supplies: &Supplies, c: &Colors) -> Vec<El> {
@@ -418,12 +418,13 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool) -> E
         })
         .build(k, layer);
     let group = Checkbox::new(t.grouping()).label("Group symbols").on_toggle(|s: &mut State| s.fields_table_group_symbols()).build(k).key("fields-group-symbols");
-    let expand = t.has_groups().then(|| {
+    let expand = t.grouped.then(|| {
         let open = t.all_expanded();
         Button::new(if open { "Collapse all" } else { "Expand all" }).variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fields_table_expand_all()).build(k).key("fields-expand-all")
     });
+    let regroup = t.loose.then(|| Button::new("Regroup").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).icon(&icons::REFRESH).help("Sort and group the rows again by their new values.").on_press(|s: &mut State| s.fields_table_regroup()).build(k).key("fields-regroup"));
     let filter = col().w(filter_w).gap(crate::theme::step::HALF).child(filter).child(text("\u{2193} to edit first row").font(ty::MICRO).color(c.ink_muted));
-    row().h(TOOLBAR_H).px(16.0).gap(if compact { 8.0 } else { 16.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group).children(expand)
+    row().h(TOOLBAR_H).px(16.0).gap(if compact { 8.0 } else { 16.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group).children(expand).children(regroup)
 }
 
 fn boards(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
@@ -442,7 +443,7 @@ fn boards(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
 fn actions(s: &State, t: &FieldsTable, c: &Colors) -> El {
     let supplies = &s.workspace.supplies;
     let button = |label: String, key: &'static str, help: &'static str, press: fn(&mut State)| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).help(help).on_press(press).build(&t.kit).key(key);
-    let prices = (!t.wanted().is_empty()).then(|| match supplies.progress() {
+    let prices = (!t.parts.is_empty()).then(|| match supplies.progress() {
         Some((done, total)) => button(format!("Stop ({done} of {total})"), "fields-prices", "Stop reading prices.", State::supplies_refresh),
         None => button("Update prices".to_owned(), "fields-prices", "Read stock and prices from JLCPCB. Only the part numbers are sent.", State::supplies_refresh),
     });

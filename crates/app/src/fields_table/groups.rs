@@ -1,8 +1,12 @@
 // Port of KiCad 10.0.8 eeschema/fields_data_model.cpp (ExpandRow, CollapseRow, ExpandCollapseRow, IsExpanderColumn, CollapseForSort, ExpandAfterSort): the rows of the table with the symbols of each open group below it.
 
-use serde_json::Value;
+use std::collections::HashSet;
 
-use super::{FieldsTable, table};
+use serde_json::Value;
+use kelvin_engine::parts::jlc::Wanted;
+
+use super::supply::Maker;
+use super::{Column, FieldsTable, INDETERMINATE, table};
 use crate::shell::State;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -29,12 +33,26 @@ pub struct Row {
     pub populated: usize,
     pub members: Vec<Member>,
     pub place: Place,
+    pub part: Option<Wanted>,
+    pub mixed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
     pub row: Row,
     pub children: Vec<Row>,
+}
+
+impl Group {
+    fn settle(&mut self, maker: &Maker) {
+        match self.children.first() {
+            Some(first) => {
+                self.row.mixed = self.children.iter().any(|child| child.part != first.part);
+                self.row.part = first.part.clone().filter(|_| !self.row.mixed);
+            }
+            None => self.row.part = maker.part(&self.row.resolved),
+        }
+    }
 }
 
 fn row_of(answer: &Value, place: Place) -> Row {
@@ -52,24 +70,77 @@ fn row_of(answer: &Value, place: Place) -> Row {
         populated: answer["populated"].as_u64().unwrap_or(0) as usize,
         members: answer["symbols"].as_array().into_iter().flatten().map(member).collect(),
         place,
+        part: None,
+        mixed: false,
     }
 }
 
-pub fn read(answer: &Value) -> Vec<Group> {
+pub fn read(answer: &Value, columns: &[Column]) -> Vec<Group> {
+    let maker = Maker::of(columns);
+    let known = |answer: &Value, place: Place| {
+        let row = row_of(answer, place);
+        Row { part: maker.part(&row.resolved), ..row }
+    };
     let group = |row: &Value| {
-        let children: Vec<Row> = row["children"].as_array().into_iter().flatten().map(|child| row_of(child, Place::Child)).collect();
-        Group { row: row_of(row, if children.is_empty() { Place::Single } else { Place::Collapsed }), children }
+        let children: Vec<Row> = row["children"].as_array().into_iter().flatten().map(|child| known(child, Place::Child)).collect();
+        let row = known(row, if children.is_empty() { Place::Single } else { Place::Collapsed });
+        let mut group = Group { row, children };
+        group.settle(&maker);
+        group
     };
     answer["rows"].as_array().into_iter().flatten().map(group).collect()
 }
 
 impl Row {
+    fn references(&self) -> usize {
+        self.members.iter().map(|member| member.reference.as_str()).collect::<HashSet<_>>().len()
+    }
+
+    fn put(&mut self, column: usize, value: &str, dnp: bool, of_variant: bool) {
+        self.cells[column] = value.to_owned();
+        self.resolved[column] = value.to_owned();
+        self.overridden[column] |= of_variant;
+        if dnp {
+            self.populated = if value == "1" { 0 } else { self.references() };
+        }
+    }
+
+    pub fn has_variables(&self) -> bool {
+        self.cells.iter().any(|cell| cell.contains("${"))
+    }
+
     pub fn group(&self) -> bool {
         matches!(self.place, Place::Collapsed | Place::Expanded)
     }
 }
 
 impl FieldsTable {
+    pub fn put(&mut self, members: &[Member], column: usize, value: &str) {
+        let shared = self.variants.is_default();
+        let edited: HashSet<(&str, &str)> = members.iter().map(|member| (member.id.as_str(), if shared { "" } else { member.sheet.as_str() })).collect();
+        let hit = |row: &Row| row.members.iter().filter(|member| edited.contains(&(member.id.as_str(), if shared { "" } else { member.sheet.as_str() }))).count();
+        let dnp = self.columns[column].name == "${DNP}";
+        let maker = Maker::of(&self.columns);
+        for group in &mut self.groups {
+            let count = hit(&group.row);
+            if count == 0 {
+                continue;
+            }
+            for child in group.children.iter_mut().filter(|child| hit(child) > 0) {
+                child.put(column, value, dnp, !shared);
+                child.part = maker.part(&child.resolved);
+            }
+            let same = count == group.row.members.len() || group.children.iter().all(|child| child.cells[column] == value);
+            group.row.put(column, if same { value } else { INDETERMINATE }, false, !shared);
+            if dnp {
+                group.row.populated = if group.children.is_empty() { if value == "1" { 0 } else { group.row.references() } } else { group.children.iter().map(|child| child.populated).sum() };
+            }
+            group.settle(&maker);
+        }
+        self.parts = self.wanted();
+        self.lay_out_rows();
+    }
+
     pub fn lay_out_rows(&mut self) {
         let mut rows = Vec::new();
         for group in &self.groups {
@@ -80,10 +151,7 @@ impl FieldsTable {
             }
         }
         self.rows = rows;
-    }
-
-    pub fn has_groups(&self) -> bool {
-        self.groups.iter().any(|group| !group.children.is_empty())
+        self.grouped = self.groups.iter().any(|group| !group.children.is_empty());
     }
 
     pub fn all_expanded(&self) -> bool {

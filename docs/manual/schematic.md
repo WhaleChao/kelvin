@@ -115,7 +115,7 @@ The table shows the fields of the symbols. An edit goes into the schematic at on
 - **Ranges:** hold `Shift` with a click or an arrow key to select cells. Copy, cut and paste work with a spreadsheet. One pasted value fills the whole range, and one undo takes a paste back.
 - **Columns:** drag a heading to move the column and its right edge to size it. Double-click the edge for the automatic width.
 - **Footprints and datasheets:** press the button in the selected cell, or `Cmd+Enter` (`Ctrl+Enter`), to choose a footprint or open the datasheet.
-- **Variants:** choose a variant above the table. The cells with a value of their own are tinted.
+- **Variants:** choose a variant above the table. While a variant is chosen, an edit changes that variant only. An orange dot marks each value that differs from `< Default >`; hover it to see the default. The dot is not a sign of unsaved work: the title bar shows **Edited** until you save.
 - **Finding a part:** **Show in schematic** or **Show on board** goes to the symbols of the selected rows.
 
 ### Stock and prices

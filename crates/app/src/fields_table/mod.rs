@@ -740,8 +740,9 @@ impl State {
         self.defer_refresh = false;
         let t = table(self);
         let accepted = result.is_ok();
+        let place = if t.variants.is_default() { String::new() } else { format!(" in the variant {}", t.variants.current) };
         match result {
-            Ok(Some(_)) => t.say(format!("{what} changed."), true),
+            Ok(Some(_)) => t.say(format!("{what} changed{place}."), true),
             Ok(None) => t.status = None,
             Err(error) => t.refuse(format!("{what} not changed. {error}")),
         }

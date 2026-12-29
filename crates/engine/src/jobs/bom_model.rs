@@ -307,6 +307,7 @@ pub struct GridRow {
     pub children: Vec<GridRow>,
     pub resolved: Vec<String>,
     pub overridden: Vec<bool>,
+    pub defaults: Vec<String>,
     pub populated: usize,
 }
 
@@ -839,7 +840,8 @@ impl<'n, 'a> DataModel<'n, 'a> {
         let plain = self.grid_row(row, resolve_vars);
         let resolved = plain.cells.iter().enumerate().map(|(column, cell)| if cell.contains("${") { self.value(row, column, ", ", "-", true, false) } else { cell.clone() }).collect();
         let overridden = (0..self.columns.len()).map(|column| self.row_overridden_by_variant(row, column)).collect();
-        GridRow { resolved, overridden, populated: self.populated(row), ..plain }
+        let defaults = if self.current_variant.is_empty() { Vec::new() } else { (0..self.columns.len()).map(|column| self.default_of_row(row, column)).collect() };
+        GridRow { resolved, overridden, defaults, populated: self.populated(row), ..plain }
     }
 
     fn populated(&self, group: &Row) -> usize {
@@ -849,6 +851,13 @@ impl<'n, 'a> DataModel<'n, 'a> {
             !(self.dnp(reference, variant) || self.sheet_dnp(reference, variant) || self.rule_area_flag(reference, |area| area.dnp))
         });
         self.sorted_unique_references(&Row { refs: refs.collect(), item_number: None }).len()
+    }
+
+    fn default_of_row(&self, group: &Row, column: usize) -> String {
+        let name = &self.columns[column].field_name;
+        let mut values = group.refs.iter().map(|&index| self.field_value(index, name, ""));
+        let first = values.next().unwrap_or_default();
+        if values.all(|value| value == first) { first } else { INDETERMINATE_STATE.to_string() }
     }
 
     fn row_overridden_by_variant(&self, group: &Row, column: usize) -> bool {
@@ -877,6 +886,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
             children: Vec::new(),
             resolved: Vec::new(),
             overridden: Vec::new(),
+            defaults: Vec::new(),
             populated: 0,
         }
     }

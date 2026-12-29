@@ -30,6 +30,7 @@ pub struct Row {
     pub resolved: Vec<String>,
     pub inherited: Vec<bool>,
     pub overridden: Vec<bool>,
+    pub defaults: Vec<String>,
     pub populated: usize,
     pub members: Vec<Member>,
     pub place: Place,
@@ -67,6 +68,7 @@ fn row_of(answer: &Value, place: Place) -> Row {
         resolved: texts("resolved"),
         inherited: flags("inherited"),
         overridden: flags("overridden"),
+        defaults: texts("defaults"),
         populated: answer["populated"].as_u64().unwrap_or(0) as usize,
         members: answer["symbols"].as_array().into_iter().flatten().map(member).collect(),
         place,
@@ -99,7 +101,7 @@ impl Row {
     fn put(&mut self, column: usize, value: &str, dnp: bool, of_variant: bool) {
         self.cells[column] = value.to_owned();
         self.resolved[column] = value.to_owned();
-        self.overridden[column] |= of_variant;
+        self.overridden[column] = of_variant && self.defaults.get(column).is_some_and(|default| default != value);
         if dnp {
             self.populated = if value == "1" { 0 } else { self.references() };
         }
@@ -132,6 +134,9 @@ impl FieldsTable {
             }
             let same = count == group.row.members.len() || group.children.iter().all(|child| child.cells[column] == value);
             group.row.put(column, if same { value } else { INDETERMINATE }, false, !shared);
+            if !group.children.is_empty() {
+                group.row.overridden[column] = group.children.iter().any(|child| child.overridden[column]);
+            }
             if dnp {
                 group.row.populated = if group.children.is_empty() { if value == "1" { 0 } else { group.row.references() } } else { group.children.iter().map(|child| child.populated).sum() };
             }

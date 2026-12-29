@@ -17,7 +17,7 @@ use crate::cells::{self, ROW_H};
 use crate::shell::model::typed_text;
 use crate::shell::keymap::Action;
 use crate::shell::{State, View, icons};
-use crate::theme::{Colors, space, text as ty};
+use crate::theme::{Colors, radius, space, text as ty};
 
 const INLINE_VARIANTS_FROM: f32 = 1500.0;
 const BAR_H: f32 = 52.0;
@@ -189,6 +189,10 @@ fn cell_tool(tool: CellTool, c: &Colors) -> El {
     crate::shell::chrome::icon_button(c, "fields-cell-tool".into(), glyph, ROW_H - 6.0, false).role("button").label(words).help(words).on_press(|s: &mut State| s.fields_table_cell_tool())
 }
 
+pub(super) fn variant_mark(c: &Colors) -> El {
+    el().size(space::STRIP_PAD, space::STRIP_PAD).shrink().radius(radius::FULL).fill(c.accent)
+}
+
 fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, columns: usize, c: &Colors) -> El {
     let Some(r) = t.rows.get(row_at) else { return el() };
     let raw = r.cells.get(column_at).map_or("", String::as_str);
@@ -232,18 +236,23 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
     let body = if raw != shown {
         body.help(raw)
     } else if overridden {
-        body.help("This variant has its own value here.")
+        let default = r.defaults.get(column_at).map_or("", String::as_str);
+        let default = match (column.attribute(), default) {
+            (_, "") => "empty",
+            (true, "1") => "Yes",
+            (true, "0") => "No",
+            (_, value) => value,
+        };
+        body.help(format!("The variant {} has its own value here. Default: {default}", t.variants.current))
     } else {
         body
     };
     let flips = column.attribute();
     let body = if mixed { body.help("The symbols of this row differ here. Type a value to set all of them.") } else { body };
     let tool = active.then(|| t.tool_at(row_at, column_at)).flatten().map(|tool| cell_tool(tool, c));
-    let frame = cells::frame(cell_key(row_at, column_at), active, c).child(body).children(tool);
+    let frame = cells::frame(cell_key(row_at, column_at), active, c).gap(space::STRIP_PAD).children(overridden.then(|| variant_mark(c))).child(body).children(tool);
     let frame = if t.in_range(row_at, column_at) {
         frame.fill(c.active)
-    } else if overridden && !active {
-        frame.fill(c.accent_wash)
     } else {
         frame
     };

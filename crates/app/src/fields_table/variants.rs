@@ -89,7 +89,9 @@ pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool, ru
         .on_choose(|s: &mut State, chosen, _| s.fields_table_choose_variant(chosen))
         .build(k, layer);
     let title = text("Variant").font(ty::MICRO).color(c.ink_muted);
-    let line = row().h(STRIP_H).px(16.0).gap(if compact { 4.0 } else { 8.0 }).items_center().border_sides([0.0, 0.0, if ruled { 0.5 } else { 0.0 }, 0.0], c.rule).child(title).child(choice);
+    let own = v.entry.is_none() && t.rows.iter().any(|row| row.overridden.contains(&true));
+    let legend = own.then(|| row().gap(crate::theme::step::S1H).items_center().child(super::view::variant_mark(c)).child(text("Differs from < Default >").font(ty::LABEL).color(c.ink_muted)));
+    let line = row().h(STRIP_H).px(16.0).gap(if compact { 4.0 } else { 8.0 }).items_center().border_sides([0.0, 0.0, if ruled { 0.5 } else { 0.0 }, 0.0], c.rule).child(title).child(choice).children(legend);
     match &v.entry {
         None => {
             let button = |label: &'static str, key: &'static str, help: &'static str, disabled: bool, action: Option<Action>| {

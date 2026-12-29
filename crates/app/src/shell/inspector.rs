@@ -332,7 +332,7 @@ impl State {
     pub(in crate::shell) fn show_inspector(&mut self) {
         self.ui.panels = true;
         self.ui.inspector_open = true;
-        self.vcs.open = false;
+        self.vcs.open &= super::dock::files::offered(self);
         super::dock::properties::show(self);
     }
 }

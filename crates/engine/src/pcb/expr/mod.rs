@@ -25,7 +25,7 @@ use crate::libeval::vm::{Context, EnvFamily, Resolver};
 
 use super::board::Board;
 use super::component_class::ComponentClass;
-use super::connectivity::from_to_cache::FromToCache;
+use super::connectivity::from_to_cache::{FromToCache, FtPath};
 use super::connectivity::ConnectivityData;
 use super::design_settings::BoardDesignSettings;
 use super::drc::geometry::Courtyard;
@@ -79,6 +79,7 @@ impl LayerChoices {
 pub struct ExprBoard<'a> {
     pub board: &'a Board,
     pub(crate) zone_names: Option<&'a HashMap<String, Vec<ItemId>>>,
+    pub(crate) zone_name_index: OnceLock<HashMap<String, Vec<ItemId>>>,
     pub design: &'a BoardDesignSettings,
     pub net_settings: &'a NetSettings,
     pub connectivity: &'a ConnectivityData,
@@ -172,6 +173,7 @@ impl<'a> ExprBoard<'a> {
         ExprBoard {
             board,
             zone_names: None,
+            zone_name_index: OnceLock::new(),
             design,
             net_settings,
             connectivity,
@@ -240,6 +242,7 @@ impl<'a> ExprBoard<'a> {
         ExprBoard {
             board,
             zone_names: None,
+            zone_name_index: OnceLock::new(),
             design,
             net_settings,
             connectivity,
@@ -290,6 +293,10 @@ impl<'a> ExprBoard<'a> {
         let mut cache = FromToCache::default();
         cache.rebuild(self.board);
         *self.from_to.lock().expect("the lock is not poisoned") = Some(cache);
+    }
+
+    pub(crate) fn cached_paths(&mut self, net: i32) -> impl Iterator<Item = &mut FtPath> {
+        self.from_to.get_mut().expect("the lock is not poisoned").iter_mut().flat_map(move |cache| cache.paths_mut(net))
     }
 
     pub fn plan_from_to_paths(&self) {
@@ -378,6 +385,10 @@ impl<'a> ExprBoard<'a> {
             map
         });
         map.get(uuid).copied()
+    }
+
+    pub(crate) fn net_chain(&self, net: i32) -> Option<&str> {
+        self.board.kicad11.as_ref()?.net_chains.get(self.board.net_name(net)).map(String::as_str).filter(|name| !name.is_empty())
     }
 
     pub fn effective_net_class(&self, item: ItemId) -> &Arc<NetClass> {

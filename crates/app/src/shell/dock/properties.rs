@@ -6,11 +6,11 @@ use super::super::keymap::Action;
 use super::super::open::Opening;
 use super::super::workspace::split;
 use super::super::{State, View, checks, icons, inspector, layers_panel};
-use super::{Layout, NARROW_WINDOW, Side, layout_of, set_open, via_of};
+use super::{files, Layout, NARROW_WINDOW, Side, layout_of, set_open, via_of};
 use crate::theme::{space, step, text as ty};
 
 pub(super) fn takes_them(s: &State) -> bool {
-    matches!(s.opening, Opening::Ready) && s.tour.is_none() && !s.vcs.open && !chat::shown(s)
+    matches!(s.opening, Opening::Ready) && s.tour.is_none() && (!s.vcs.open || files::offered(s)) && !chat::shown(s)
 }
 
 fn column_is_taken(s: &State) -> bool {

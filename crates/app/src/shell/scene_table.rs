@@ -41,6 +41,8 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("plugin-failed", plugins::scenes::failed),
     ("plugin-proposal-sheet", plugins::scenes::sheet),
     ("plugin-running", plugins::scenes::running),
+    ("plugin-fence-proposal", plugins::scenes::fence_proposal),
+    ("plugin-fence-preview", plugins::scenes::fence_preview),
     ("plugin-stitch-preview", plugins::scenes::stitch_preview),
     ("plugin-panel-preview", plugins::scenes::panel_preview),
     ("plugin-panel-scored", plugins::scenes::panel_scored),
@@ -1931,11 +1933,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("rule-editor-overlay-via-count", |s| crate::setup::rule_editor::scenes::new_numeric(s, "MaximumViaCount")),
     ("rule-editor-new-custom", crate::setup::rule_editor::scenes::new_custom),
     ("rule-editor-menu", crate::setup::rule_editor::scenes::menu),
-    ("vcs-changes", crate::vcs::scenes::changes),
+    ("files-tab", |s| dock::files::scene(s, View::Board)), ("files-tab-sheet", |s| dock::files::scene(s, View::Schematic)), ("vcs-changes", crate::vcs::scenes::changes),
     ("vcs-ready", crate::vcs::scenes::ready),
     ("vcs-clean", crate::vcs::scenes::clean),
     ("vcs-amend", crate::vcs::scenes::amend), ("vcs-pull-first", crate::vcs::scenes::pull_first), ("vcs-clash", crate::vcs::scenes::pull_clash), ("vcs-clash-joined", crate::vcs::scenes::pull_joined), ("vcs-force-push", crate::vcs::scenes::force_push),
-    ("vcs-branches", crate::vcs::scenes::branches),
+    ("vcs-branches", crate::vcs::scenes::branches), ("vcs-branch-new", crate::vcs::scenes::branch_new),
     ("vcs-branches-chosen", crate::vcs::scenes::branches_chosen),
     ("vcs-history-selected", crate::vcs::scenes::history_selected),
     ("vcs-remote", crate::vcs::scenes::remote),
@@ -2069,14 +2071,3 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("footprint-pad-inspector", |s| footprint_editor::scene(s, "pad-selected")),
     ("footprint-pad-form", |s| { footprint_editor::scene(s, "pad-selected"); s.item_action(model::ItemAction::PadProperties); }),
 ];
-
-pub(super) fn open_footprint(s: &mut State, name: &str) -> Option<String> {
-    s.show_footprint_editor();
-    s.open_library_footprint(name.into(), true);
-    s.footprint_editor.open.clone()
-}
-
-pub(super) fn open_symbol(s: &mut State, name: &str) {
-    s.show_symbol_editor();
-    s.open_library_symbol(name.into(), true);
-}

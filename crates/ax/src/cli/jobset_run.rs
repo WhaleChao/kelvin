@@ -261,7 +261,7 @@ impl Runner<'_> {
         if let Some(work_path) = self.variables.get(OUTPUT_TMP_PATH_VAR_NAME) {
             process.env(OUTPUT_TMP_PATH_VAR_NAME, work_path);
         }
-        let result = match process.output() {
+        let result = match kelvin_engine::command_line::without_a_window(&mut process).output() {
             Ok(output) => {
                 let lines = |bytes: &[u8]| -> Vec<String> {
                     String::from_utf8_lossy(bytes).split(['\r', '\n']).filter(|line| !line.is_empty()).map(str::to_owned).collect()
@@ -277,7 +277,7 @@ impl Runner<'_> {
                     if base.output_path.is_empty() {
                         base.set_configured_output_path(&format!("{}.log", entry.id));
                     }
-                    if kelvin_engine::atomic_file::write(Path::new(&base.full_output_path()), &output.stdout).is_err() {
+                    if kelvin_engine::atomic_file::write_output(Path::new(&base.full_output_path()), &output.stdout).is_err() {
                         return ERR_INVALID_OUTPUT_CONFLICT;
                     }
                 }

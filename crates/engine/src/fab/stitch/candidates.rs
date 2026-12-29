@@ -184,51 +184,58 @@ impl<'a> Obstacles<'a> {
         Obstacles { rules, board_area: closed.then(|| Area::new(outline)), pours, keepouts, copper, holes, avoided, clearances, accepted: Vec::new() }
     }
 
-    fn clearance(&self, other: i32) -> i32 {
+    pub(super) fn clearance(&self, other: i32) -> i32 {
         usize::try_from(other).ok().and_then(|net| self.clearances.get(net)).copied().unwrap_or(self.clearances[0])
     }
 
-    fn free(&self, point: V2) -> bool {
+    pub(super) fn blocked(&self, point: V2) -> Option<String> {
         let Rules { design, net, diameter, drill, pad_gap, .. } = self.rules;
         let radius = diameter / 2;
         if self.board_area.as_ref().is_some_and(|area| !area.holds(point, radius + design.copper_edge_clearance)) {
-            return false;
+            return Some("board edge clearance".into());
         }
         if self.keepouts.iter().any(|keepout| keepout.touches(point, radius)) {
-            return false;
+            return Some("via keepout".into());
         }
         let layers = self.pours.iter().filter(|(_, area)| area.holds(point, radius)).fold(Lset::EMPTY, |all, (layers, _)| all.or(*layers));
         if layers.count() < 2 {
-            return false;
+            return Some("ground pour on fewer than two layers".into());
         }
         let hole_gap = |other: &Hole| between(point, other.center) >= f64::from(drill / 2 + other.radius + design.hole_to_hole_min);
         if !self.holes.iter().all(hole_gap) {
-            return false;
+            return Some("drill clearance".into());
         }
         if self.avoided.iter().any(|(copper, distance)| copper.touches(point, radius.saturating_add(*distance))) {
-            return false;
+            return Some("keep-away copper".into());
         }
-        self.copper.iter().all(|(shape, other)| {
+        self.copper.iter().find_map(|(shape, other)| {
             let needed = if *other == net {
                 match shape {
                     Copper::Box(_) => radius + pad_gap,
                     Copper::Segment(segment, _) if segment.a == segment.b => radius + SAME_NET_VIA_GAP,
-                    Copper::Segment(..) => return true,
+                    Copper::Segment(..) => return None,
                 }
             } else {
                 (radius + self.clearance(*other)).max(drill / 2 + design.hole_clearance)
             };
-            shape.distance(point) >= f64::from(needed)
+            (shape.distance(point) < f64::from(needed)).then(|| format!("copper clearance on {}", self.rules.board.net_name(*other)))
         })
     }
 
     pub fn accept(&mut self, point: V2) -> bool {
+        self.reject(point).is_none()
+    }
+
+    pub fn reject(&mut self, point: V2) -> Option<String> {
         let apart = (self.rules.diameter + self.clearance(0)).max(self.rules.drill + self.rules.design.hole_to_hole_min);
-        let fits = self.accepted.iter().all(|other| between(point, *other) >= f64::from(apart)) && self.free(point);
-        if fits {
+        if self.accepted.iter().any(|other| between(point, *other) < f64::from(apart)) {
+            return Some("adjacent stitching via clearance".into());
+        }
+        let reason = self.blocked(point);
+        if reason.is_none() {
             self.accepted.push(point);
         }
-        fits
+        reason
     }
 }
 

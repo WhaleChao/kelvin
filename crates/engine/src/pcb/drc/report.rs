@@ -313,7 +313,7 @@ impl Providers {
     }
 }
 
-fn severity_string(severity: Severity) -> &'static str {
+pub(crate) fn severity_string(severity: Severity) -> &'static str {
     match severity {
         Severity::Error => "error",
         Severity::Warning => "warning",

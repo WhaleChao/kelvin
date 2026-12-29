@@ -117,7 +117,9 @@ fn main() {
     }
     let asked: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
     let command = asked.first().copied().unwrap_or_default();
+    let blocks_an_update = command != "mcp" || !cfg!(target_os = "macos");
     if command != "update"
+        && blocks_an_update
         && let Err(error) = kelvin_engine::update::present()
     {
         eprintln!("kelvin: {error}");
@@ -201,7 +203,8 @@ fn main() {
         ["update", ..] => kelvin_ax::self_update::run(&argv[2..]),
         _ => kelvin_ax::cli::execute(&argv),
     };
-    let _ = std::io::stdout().write_all(help::relabel(&argv[1..], &outcome.stdout).as_bytes());
+    let stdout = if outcome.stdout.contains("Usage: ") { help::relabel(&argv[1..], &outcome.stdout) } else { outcome.stdout };
+    let _ = std::io::stdout().write_all(stdout.as_bytes());
     let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());
     leave(outcome.code);
 }

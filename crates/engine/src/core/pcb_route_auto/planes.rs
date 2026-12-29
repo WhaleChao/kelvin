@@ -15,6 +15,8 @@ use super::{Connection, Job, Plan, RouterInputs, Stop};
 use crate::core::pcb_route_intent::NetRole;
 
 mod drops;
+mod islands;
+pub(super) use islands::bridge;
 pub(in crate::core::pcb_route_auto) use drops::drop_to_plane;
 
 const CELL: i32 = 250_000;
@@ -285,7 +287,19 @@ pub(in crate::core) fn drop_ends(board: &Board, source: ItemRef, target: ItemRef
         _ => return None,
     };
     let target = &board.zones[zone as usize];
-    (target.is_filled && target.layers.cu_stack().iter().any(|&layer| !board.item_layer_set(pad).contains(layer))).then_some((pad, zone))
+    if !target.is_filled { return None; }
+    let held = board.item_layer_set(pad);
+    if target.layers.cu_stack().iter().any(|&layer| !held.contains(layer)) {
+        return Some((pad, zone));
+    }
+    let crate::pcb::board_connected_item::Item::Pad(pin) = board.item(pad) else { return None };
+    let [layer] = held.cu_stack()[..] else { return None };
+    if target.is_rule_area || target.is_teardrop_area() || !target.layers.contains(layer)
+        || target.outline.first().is_some_and(|outline| geom_chain(outline).point_inside(pin.pos, 0, false))
+    {
+        return None;
+    }
+    drops::nearby_fill(target, layer, pin.pos).next().map(|_| (pad, zone))
 }
 
 pub(in crate::core) fn is_drop(connection: &Connection) -> bool {

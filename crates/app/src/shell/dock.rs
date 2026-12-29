@@ -1,3 +1,4 @@
+pub(crate) mod files;
 pub(crate) mod properties;
 mod viewport;
 pub(super) use viewport::Offset; pub(crate) use viewport::keeping_still;
@@ -19,7 +20,7 @@ use crate::shell::feedback::Kind;
 
 pub(crate) const MIN_CANVAS_W: f32 = 480.0;
 const MIN_CANVAS_H: f32 = 240.0;
-const SIDEBAR_MIN: f32 = 200.0;
+const SIDEBAR_MIN: f32 = 240.0;
 const SIDEBAR_MAX: f32 = 360.0;
 use checks::{PANEL_MIN_W as CHECKS_MIN, PANEL_W as CHECKS_DEFAULT};
 const INSPECTOR_MIN: f32 = 240.0;
@@ -279,7 +280,7 @@ fn content_of(s: &State, view: View) -> [bool; 3] {
 }
 
 fn want_of(s: &State) -> (Option<f32>, Option<f32>) {
-    let left = (s.vcs.open && s.engine.is_some()).then_some(360.0);
+    let left = (s.vcs.open && s.engine.is_some() && !files::offered(s)).then_some(360.0);
     let right = (!split::stored_both(s) && s.ui.view == View::Schematic && s.simulator.as_ref().is_some_and(|simulator| !simulator.expanded)).then_some(crate::simulator::DOCK_W);
     (left, right)
 }
@@ -573,6 +574,7 @@ pub fn load(s: &mut State, dir: &Path) {
     if let Some(value) = section.get("chat") {
         chat::restore(s, value);
     }
+    files::restore(s, &section);
     s.workspace.split_dock = section.get("split").filter(|v| v.is_object()).map(|v| Layout::from_value(v, 0));
     reflect(s);
 }
@@ -767,7 +769,9 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
     let width = frame.sidebar;
     let route = super::tools::route::inspector(s);
     let route_h = route.as_ref().map_or(0.0, |(_, height)| *height);
-    let body = if let Some(vcs) = crate::vcs::view(s, content_h) {
+    let body = if files::chosen(s) {
+        files::pane(s, inspector::navigator_room(s, content_h) - route_h)
+    } else if let Some(vcs) = crate::vcs::view(s) {
         col().key("sidebar-vcs").grow(1.0).min_h(96.0).min_w(0.0).child(vcs)
     } else {
         match s.ui.view {
@@ -796,7 +800,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             View::Symbol => col().grow(1.0).min_h(96.0).min_w(0.0).child(symbol_editor::panel(s, content_h)),
         }
     };
-    let body = if matches!(s.ui.view, View::Board | View::Schematic) && !s.vcs.open {
+    let body = if matches!(s.ui.view, View::Board | View::Schematic) && (!s.vcs.open || files::chosen(s)) {
         let upper = if let Some((route, _)) = route {
             col().grow(1.0).min_h(0.0).child(body).child(route)
         } else {

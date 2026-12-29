@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::fab::stitch::{self, Along, Request, Setting};
 use crate::pcb::board::Board;
+use crate::kiid::Kiid;
 use crate::pcb::layer::Lset;
 use crate::pcb::track::{BoardTrack, Via};
 
@@ -19,7 +20,7 @@ pub(super) const STITCH_VIAS: CommandDef = CommandDef {
     name: "board.stitch_vias",
     effects: &[],
     title: "Add stitching vias",
-    description: "Places free through vias for a net at an even spacing along the board edge, along a copper zone's \
+    description: "Places free through vias for a net at an even spacing on both sides of a trace, along the board edge, along a copper zone's \
                   outline or in a grid over its filled copper, in one undo step. A via is placed only where the net has zone copper outline on two or more \
                   layers; with along area, only where its pad lies whole in the zone's filled copper on each layer, so never in a void or on a thermal spoke. Places that would break a clearance, hole, keepout or edge rule are skipped: the board is \
                   checked with the full DRC and refilled zones, and a via behind a new violation is taken out again. \
@@ -27,8 +28,10 @@ pub(super) const STITCH_VIAS: CommandDef = CommandDef {
                   before and after (equal or fewer: no placed via broke a rule), how many placed vias the filled zones \
                   of the net reach on each layer (connected), and the vias reached on fewer than two layers (isolated). removed_for counts, by DRC rule, the violations that took vias out. After 8 rounds that still find a new violation, nothing is placed and gave_up is true.",
     args: &[
-        ArgDef::new("net", ArgKind::Text, "The net name. Required when along is edge. When along is zone or area, it narrows the zones to choose from and may be left out if zone names one or the board has one copper zone."),
-        ArgDef::new("along", ArgKind::Text, "Where the vias go: a row along the board edge, a row along the outline of a zone, or a grid over the filled copper of a zone (area).").values(&["edge", "zone", "area"]).default("\"edge\""),
+        ArgDef::new("net", ArgKind::Text, "The net name. Required when along is edge or trace. When along is zone or area, it narrows the zones to choose from and may be left out if zone names one or the board has one copper zone."),
+        ArgDef::new("along", ArgKind::Text, "Where the vias go: two rows beside a trace, a row along the board edge, a row along the outline of a zone, or a grid over the filled copper of a zone (area).").values(&["edge", "zone", "area", "trace"]).default("\"edge\""),
+        ArgDef::new("follow", ArgKind::Bool, "Keep generated vias in sync with the board in Kelvin. Defaults to true for trace fences."),
+        ArgDef::new("trace", ArgKind::Id, "Trace segment UUID for along trace. Offset is measured from its centre line."),
         ArgDef::new("zone", ArgKind::Id, "The copper zone to follow or fill when along is zone or area. Left out, the only copper zone (of net, if given); several are refused."),
         ArgDef::new("spacing", ArgKind::Integer, "The distance from one via to the next in nanometres, 2000000 when not given."),
         ArgDef::new("offset", ArgKind::Integer, "How far inside the edge, the zone outline or, for area, the filled copper the via centres lie, in nanometres. When not given: the copper to edge clearance (along the edge only) plus half the via plus 0.25 mm. For area, never less than half the via."),
@@ -89,7 +92,7 @@ fn connections(board: &Board, net: i32, vias: &[Via]) -> (Value, Value) {
     (json!(counted), json!(alone))
 }
 
-fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+fn request(board: &Board, args: &Args) -> Result<Request, CommandError> {
     let size = match (length(args, "diameter")?, length(args, "drill")?) {
         (Some(diameter), Some(drill)) => Some((diameter, drill)),
         (None, None) => None,
@@ -99,14 +102,15 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let spacing = length(args, "spacing")?.unwrap_or(stitch::DEFAULT_SPACING);
     let offset = length(args, "offset")?;
     let refused = |error: crate::fab::FabError| CommandError::Refused(error.to_string());
-    let design = commit.design();
-    let Some((path, board)) = &design.board else {
-        return Err(CommandError::Refused("the project has no board".to_string()));
-    };
     let (net, along) = match args.text("along") {
-        "edge" => {
+        "edge" | "trace" => {
             let name = args.opt_text("net").ok_or_else(|| CommandError::bad_argument("net", "name the net of the vias"))?;
-            (stitch::net_code(board, name).map_err(refused)?, Along::Edge)
+            let along = if args.text("along") == "trace" {
+                Along::Trace(args.opt_id("trace").ok_or_else(|| CommandError::bad_argument("trace", "select a trace"))?)
+            } else {
+                Along::Edge
+            };
+            (stitch::net_code(board, name).map_err(refused)?, along)
         }
         followed => {
             let (net, zone) = stitch::zone_for(board, args.opt_text("net"), args.opt_id("zone")).map_err(refused)?;
@@ -114,9 +118,164 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         }
     };
     let keep_away = keep_away(board, args, net)?;
+    Ok(Request { net, along, spacing, offset, size, fill_gaps: args.opt_bool("fill_gaps").unwrap_or(false), keep_away })
+}
+
+fn generate(commit: &Commit, board: &Board, request: &Request) -> Result<stitch::Stitched, CommandError> {
+    let design = commit.design();
+    let Some((path, _)) = &design.board else {
+        return Err(CommandError::Refused("the project has no board".into()));
+    };
     let rules_file = design.drc_rules_file().map(|file| file.to_string_lossy().into_owned()).unwrap_or_default();
     let setting = Setting { path, project: commit.project_file().ok(), rules: design.drc_rules.as_deref(), rules_file: &rules_file, teardrops: !design.keep_nets_on_commit };
-    let stitched = stitch::stitch(board, &setting, &Request { net, along, spacing, offset, size, fill_gaps: args.opt_bool("fill_gaps").unwrap_or(false), keep_away }).map_err(refused)?;
+    stitch::stitch(board, &setting, request).map_err(|error| CommandError::Refused(error.to_string()))
+}
+
+const PREFIX: &str = "Kelvin.Stitch.";
+
+fn via_id(key: &str, via: &Via) -> Kiid {
+    Kiid::from_name(&format!("{key}/{}/{}", via.pos.x, via.pos.y))
+}
+
+pub(super) fn rename_nets(commit: &mut Commit, before: &[String], after: &[String]) -> Result<(), CommandError> {
+    let changes: BTreeMap<_, _> = before.iter().zip(after).filter(|(old, new)| old != new).map(|(old, new)| (old.as_str(), new)).collect();
+    commit.edit_board_settings(|settings| {
+        for (key, value) in &mut settings.properties {
+            if key.strip_prefix(PREFIX).and_then(Kiid::parse).is_none() {
+                continue;
+            }
+            let Ok(mut recipe) = serde_json::from_str::<Value>(value) else { continue };
+            let rename = |row: &mut Value| {
+                let Some(Value::String(name)) = row.get_mut("net") else { return false };
+                let Some(new) = changes.get(name.as_str()) else { return false };
+                name.clone_from(*new);
+                true
+            };
+            let mut changed = rename(&mut recipe);
+            if let Some(rows) = recipe.get_mut("keep_away").and_then(Value::as_array_mut) {
+                for row in rows {
+                    changed |= rename(row);
+                }
+            }
+            if changed {
+                *value = recipe.to_string();
+            }
+        }
+        Ok(())
+    })
+}
+
+pub(super) fn refresh(commit: &mut Commit) -> Result<(), CommandError> {
+    if !commit.changes_teardrop_inputs() {
+        return Ok(());
+    }
+    let Some((_, board)) = &commit.design().board else { return Ok(()) };
+    let jobs: Vec<_> = board.properties.iter().filter(|(key, _)| key.strip_prefix(PREFIX).and_then(Kiid::parse).is_some()).map(|(key, value)| (key.clone(), value.clone())).collect();
+    let origin = board.kicad11.clone();
+    for (key, value) in jobs {
+        if origin.iter().flat_map(|o| &o.stitches).any(|a| a.locked && key == format!("{PREFIX}{}", a.id)) { continue }
+        let Ok(json) = serde_json::from_str::<Value>(&value) else { continue };
+        let Ok(args) = Args::parse(STITCH_VIAS.args, &json) else { continue };
+        super::board_required::command(commit.design(), STITCH_VIAS.name, &json)?;
+        let board = commit.design().pcb();
+        let deleted = args.opt_id("trace").is_some_and(|id| !board.tracks.iter().any(|t| t.uuid() == id))
+            || args.opt_id("zone").is_some_and(|id| !board.zones.iter().any(|z| z.uuid == id));
+        if deleted {
+            let locked = board.group_locked_items();
+            let ids: Vec<_> = board.tracks.iter().filter_map(|t| match t {
+                BoardTrack::Via(v) if v.is_free && !v.locked && !locked.contains(&v.uuid) && v.uuid == via_id(&key, v) => Some(v.uuid),
+                _ => None,
+            }).collect();
+            for id in ids { commit.remove(DocId::Board, id)?; }
+            commit.edit_board_settings(|settings| { settings.properties.remove(&key); Ok(()) })?;
+            refill(commit)?;
+            continue;
+        }
+        let req = request(board, &args)?;
+        update(commit, req, |v| v.uuid == via_id(&key, v), |v| via_id(&key, v))?;
+    }
+    for area in origin.iter().flat_map(|o| &o.stitches).filter(|area| !area.locked && !area.linked) {
+        super::board_required::command(commit.design(), STITCH_VIAS.name, &Value::Null)?;
+        let board = commit.design().pcb();
+        let net = stitch::net_code(board, &area.net).map_err(|e| CommandError::Refused(e.to_string()))?;
+        let size = board.tracks.iter().find_map(|t| match t {
+            BoardTrack::Via(v) if area.members.contains_key(&v.uuid) => Some((v.padstack.copper_layer(crate::pcb::layer::F_CU).shape.size.x, v.padstack.drill.size.x)),
+            _ => None,
+        });
+        let req = Request { along: Along::Native(area.id), net, spacing: area.pitch, size: area.size.or(size), offset: None, fill_gaps: false, keep_away: Vec::new() };
+        let original: BTreeMap<_,_> = area.members.iter().map(|(&id,&p)| (p,id)).collect();
+        let identity = |v: &Via| original.get(&v.pos).copied().unwrap_or_else(|| area.via_id(v.pos));
+        update(commit, req, |v| v.uuid == identity(v), identity)?;
+    }
+    Ok(())
+}
+
+fn refill(commit: &mut Commit) -> Result<(), CommandError> {
+    super::zone_merge::fill_zones(commit, crate::progress_reporter::ProgressReporter::new(1))?;
+    let _ = commit.take_output();
+    Ok(())
+}
+
+fn update(commit: &mut Commit, req: Request, owned: impl Fn(&Via) -> bool, identity: impl Fn(&Via) -> Kiid) -> Result<(), CommandError> {
+    let mut base = commit.design().pcb().clone();
+    let mut old = std::collections::BTreeSet::new();
+    let locked = base.group_locked_items();
+    base.tracks.retain(|item| {
+        if let BoardTrack::Via(via) = item {
+            if via.is_free && !via.locked && !locked.contains(&via.uuid) && via.net == req.net && owned(via) {
+                old.insert(via.uuid);
+                return false;
+            }
+        }
+        true
+    });
+    let mut result = generate(commit, &base, &req)?;
+    if result.counts.gave_up {
+        return Err(CommandError::Refused("could not refresh stitching safely".into()));
+    }
+    let reserved: std::collections::HashSet<_> = base.tracks.iter().map(BoardTrack::uuid).collect();
+    let mut add = Vec::new();
+    for mut via in result.vias.drain(..) {
+        via.uuid = identity(&via);
+        if !reserved.contains(&via.uuid) && !old.remove(&via.uuid) {
+            add.push(via);
+        }
+    }
+    if old.is_empty() && add.is_empty() {
+        return Ok(());
+    }
+    for id in old {
+        commit.remove(DocId::Board, id)?;
+    }
+    for via in add {
+        commit.add(DocId::Board, Item::Board(BoardItem::Track(BoardTrack::Via(via))))?;
+    }
+    refill(commit)
+}
+
+fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
+    let Some((_, board)) = &commit.design().board else { return Err(CommandError::Refused("the project has no board".into())) };
+    let req = request(board, args)?;
+    let Request { net, along, spacing, .. } = req;
+    let mut stitched = generate(commit, board, &req)?;
+    let follow = args.opt_bool("follow").unwrap_or(matches!(along, Along::Trace(_)));
+    let recipe = if follow && !stitched.counts.gave_up {
+        let key = format!("{PREFIX}{}", Kiid::random());
+        for via in &mut stitched.vias {
+            via.uuid = via_id(&key, via);
+        }
+        let mut value = json!({"net":board.net_name(net), "along":args.text("along"), "spacing":spacing, "diameter":stitched.diameter, "drill":stitched.drill, "fill_gaps":req.fill_gaps});
+        if let Some(offset) = req.offset { value["offset"] = json!(offset); }
+        if let Some(away) = args.opt_json("keep_away") { value["keep_away"] = away.clone(); }
+        match along {
+            Along::Trace(id) => value["trace"] = json!(id.to_string()),
+            Along::Area(id) | Along::Zone(id) => value["zone"] = json!(id.to_string()),
+            Along::Native(_) | Along::Edge => {}
+        }
+        Some((key, value.to_string()))
+    } else {
+        None
+    };
     let mut report = json!({
         "net": board.net_name(net),
         "diameter": stitched.diameter,
@@ -132,6 +291,9 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         "violations_before": stitched.counts.violations_before,
         "violations_after": stitched.counts.violations_after,
     });
+    if matches!(along, Along::Trace(_)) {
+        report["blocked"] = stitched.blocked.iter().map(|(at, reason)| json!({"at": [at.x, at.y], "reason": reason})).collect();
+    }
     if !stitched.counts.removed_for.is_empty() {
         report["removed_for"] = json!(stitched.counts.removed_for);
     }
@@ -159,6 +321,13 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         for via in stitched.vias {
             commit.add(DocId::Board, Item::Board(BoardItem::Track(BoardTrack::Via(via))))?;
         }
+    }
+    if let Some((key, value)) = recipe {
+        report["association"] = json!(key);
+        commit.edit_board_settings(|settings| {
+            settings.properties.insert(key, value);
+            Ok(())
+        })?;
     }
     commit.output(report);
     Ok(())
@@ -209,6 +378,28 @@ mod tests {
         assert_eq!(report["violations_after"], report["violations_before"], "{report}");
         engine.undo().unwrap();
         assert_eq!(engine.design().render(DocId::Board), before);
+
+        let trace = "dddddddd-0000-4000-8000-000000000003";
+        let fence = json!({"net":"GND", "along":"trace", "trace":trace, "offset":1000000, "keep_away":[{"net":"SIG","distance":200000}]});
+        let applied = engine.apply_batch(&[call("board.stitch_vias", fence)]).unwrap();
+        let key = applied.output[0]["association"].as_str().unwrap();
+        let original = engine.design().pcb().properties[key].clone();
+        engine.apply_batch(&[call("board.rename_nets", json!({"names":{"GND":"SIG","SIG":"GND"}}))]).unwrap();
+        let recipe: Value = serde_json::from_str(&engine.design().pcb().properties[key]).unwrap();
+        assert_eq!(recipe["net"], "SIG");
+        assert_eq!(recipe["keep_away"][0]["net"], "GND");
+        engine.undo().unwrap();
+        assert_eq!(engine.design().pcb().properties[key], original);
+        let fence = self::vias(&engine);
+        assert!(fence.len() > 2);
+        let ids = [fence[0].uuid.to_string(), fence[1].uuid.to_string()];
+        engine.apply_batch(&[call("board_item.lock", json!({"ids":[ids[0]], "mode":"lock"}))]).unwrap();
+        engine.apply_batch(&[call("board_item.group", json!({"ids":ids}))]).unwrap();
+        assert!(engine.design().pcb().group_locked_items().contains(&fence[1].uuid));
+        assert!(!self::vias(&engine).iter().find(|v| v.uuid == fence[1].uuid).unwrap().locked);
+        engine.apply_batch(&[call("item.delete", json!({"ids":[trace]}))]).unwrap();
+        assert_eq!(self::vias(&engine).iter().map(|v| v.uuid.to_string()).collect::<Vec<_>>(), ids);
+        assert!(!engine.design().pcb().properties.contains_key(key));
     }
 
     #[test]

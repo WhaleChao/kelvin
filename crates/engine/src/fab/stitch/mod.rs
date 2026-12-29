@@ -1,6 +1,9 @@
 mod candidates;
+mod fence;
+mod native;
+use fence::{fence, trace};
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use crate::geom::V2;
@@ -33,6 +36,8 @@ pub const MAX_ROUNDS: usize = 8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Along {
     Edge,
+    Trace(Kiid),
+    Native(Kiid),
     Zone(Kiid),
     Area(Kiid),
 }
@@ -60,6 +65,7 @@ pub struct Counts {
     pub candidates: usize,
     pub no_room: usize,
     pub removed_by_drc: usize,
+    removed_at: Vec<(V2, String)>,
     pub removed_for: BTreeMap<&'static str, usize>,
     pub rounds: usize,
     pub gave_up: bool,
@@ -68,6 +74,7 @@ pub struct Counts {
 }
 
 pub struct Stitched {
+    pub blocked: Vec<(V2, String)>,
     pub vias: Vec<Via>,
     pub filled: Option<Board>,
     pub counts: Counts,
@@ -185,21 +192,22 @@ pub(crate) fn caused<'a>(before: &[Violation], after: &'a [Violation], added: &H
     caused
 }
 
-fn blamed(vias: &[Via], caused: &[&Violation], reach: i32) -> BTreeSet<usize> {
-    let mut blamed = BTreeSet::new();
+fn blamed(vias: &[Via], caused: &[&Violation], reach: i32) -> BTreeMap<usize, String> {
+    let mut blamed = BTreeMap::new();
     let mut far = Vec::new();
     for violation in caused {
+        let reason = || format!("{} at ({}, {}) nm", violation.code.title(), violation.position.x, violation.position.y);
         let involved: Vec<usize> = vias.iter().enumerate().filter(|(_, via)| violation.items.contains(&via.uuid)).map(|(index, _)| index).collect();
         if !involved.is_empty() {
-            blamed.extend(involved);
+            blamed.extend(involved.into_iter().map(|index| (index, reason())));
             continue;
         }
         let distance = |via: &Via| f64::from(via.pos.x - violation.position.x).hypot(f64::from(via.pos.y - violation.position.y));
         let Some(nearest) = (0..vias.len()).min_by(|&a, &b| distance(&vias[a]).total_cmp(&distance(&vias[b]))) else { continue };
         if distance(&vias[nearest]) <= f64::from(reach) {
-            blamed.insert(nearest);
+            blamed.insert(nearest, reason());
         } else {
-            far.push(nearest);
+            far.push((nearest, reason()));
         }
     }
     if blamed.is_empty() {
@@ -229,7 +237,8 @@ fn settle<T>(vias: &mut Vec<Via>, before: &[Violation], reach: i32, counts: &mut
             break;
         }
         counts.removed_by_drc += remove.len();
-        while let Some(index) = remove.pop_last() {
+        while let Some((index, reason)) = remove.pop_last() {
+            counts.removed_at.push((vias[index].pos, reason));
             vias.remove(index);
         }
     }
@@ -280,6 +289,12 @@ impl Shaped {
             return Err(FabError::Invalid(format!("net {:?} has copper zones on fewer than two layers: a stitching via would connect nothing", board.net_name(request.net))));
         }
         let (offset, area) = match request.along {
+            Along::Native(_) => (0, ShapePolySet::default()),
+            Along::Trace(id) => {
+                let track = trace(board, id)?;
+                let offset = request.offset.unwrap_or(track.width / 2 + diameter / 2 + OFFSET_MARGIN + design.hole_clearance.max(0));
+                (offset, ShapePolySet::default())
+            }
             Along::Edge => {
                 let (closed, outline) = crate::pcb::board_outline::board_polygon_outlines(board, false);
                 if !closed {
@@ -304,10 +319,10 @@ impl Shaped {
         Ok(Shaped { diameter, drill, offset, area, design, nets })
     }
 
-    fn places(&self, board: &Board, request: &Request) -> (Vec<(V2, bool)>, i32) {
+    fn places(&self, board: &Board, request: &Request, blocked: &mut Vec<(V2, String)>) -> Result<(Vec<(V2, bool)>, i32), FabError> {
         let filled = match request.along {
             Along::Area(zone) => Some(candidates::filled(board, zone, self.offset, self.design.max_error)),
-            Along::Edge | Along::Zone(_) => None,
+            Along::Native(_) | Along::Trace(_) | Along::Edge | Along::Zone(_) => None,
         };
         let mut pad_gap = candidates::SAME_NET_PAD_GAP;
         if filled.is_some() {
@@ -318,6 +333,25 @@ impl Shaped {
         let rules = candidates::Rules { board, design: &self.design, nets: &self.nets, net: request.net, diameter: self.diameter, drill: self.drill, pad_gap, keep_away: &request.keep_away };
         let clearance = rules.own_clearance();
         let mut obstacles = Obstacles::new(rules);
+        if let Along::Native(id) = request.along {
+            let area = board.kicad11.as_ref().and_then(|origin| origin.stitches.iter().find(|area| area.id == id))
+                .ok_or_else(|| FabError::Invalid(format!("missing stitching area {id}")))?;
+            let mut points = native::places(board, area, self.diameter / 2, &obstacles)?;
+            points.sort_unstable();
+            points.dedup();
+            return Ok((points.into_iter().map(|p| (p, obstacles.accept(p))).collect(), clearance));
+        }
+        if let Along::Trace(id) = request.along {
+            let mut places = Vec::new();
+            for point in fence(board, trace(board, id)?, self.offset, request.spacing, &mut HashSet::new())? {
+                let reason = obstacles.reject(point);
+                places.push((point, reason.is_none()));
+                if let Some(reason) = reason {
+                    blocked.push((point, reason));
+                }
+            }
+            return Ok((places, clearance));
+        }
         let spots = |shift: i32, spacing: i32| match &filled {
             Some(filled) => candidates::grid(filled, spacing),
             None => candidates::along(&self.area, self.offset + shift, spacing, self.design.max_error),
@@ -339,12 +373,13 @@ impl Shaped {
                 }
             }
         }
-        (places, clearance)
+        Ok((places, clearance))
     }
 }
 
 pub struct Plan {
     pub places: Vec<(V2, bool)>,
+    pub blocked: Vec<(V2, String)>,
     pub diameter: i32,
     pub drill: i32,
     pub offset: i32,
@@ -353,8 +388,9 @@ pub struct Plan {
 
 pub fn plan(board: &Board, setting: &Setting, request: &Request) -> Result<Plan, FabError> {
     let sized = Shaped::of(board, setting, request)?;
-    let (places, clearance) = sized.places(board, request);
-    Ok(Plan { places, diameter: sized.diameter, drill: sized.drill, offset: sized.offset, clearance })
+    let mut blocked = Vec::new();
+    let (places, clearance) = sized.places(board, request, &mut blocked)?;
+    Ok(Plan { places, blocked, diameter: sized.diameter, drill: sized.drill, offset: sized.offset, clearance })
 }
 
 pub fn stitch(board: &Board, setting: &Setting, request: &Request) -> Result<Stitched, FabError> {
@@ -362,7 +398,8 @@ pub fn stitch(board: &Board, setting: &Setting, request: &Request) -> Result<Sti
     let (diameter, drill, offset) = (sized.diameter, sized.drill, sized.offset);
     let mut original = board.clone();
     let refused = refill(&mut original, setting)?;
-    let (places, _) = sized.places(&original, request);
+    let mut blocked = Vec::new();
+    let (places, _) = sized.places(&original, request, &mut blocked)?;
     let mut vias: Vec<Via> = places.iter().filter(|(_, fits)| *fits).map(|&(place, _)| through_via(place, request.net, diameter, drill)).collect();
     let mut counts = Counts { candidates: places.len(), no_room: places.len() - vias.len(), ..Counts::default() };
     let examine = |vias: &[Via]| {
@@ -374,7 +411,10 @@ pub fn stitch(board: &Board, setting: &Setting, request: &Request) -> Result<Sti
     counts.violations_before = before.len();
     counts.violations_after = before.len();
     let filled = settle(&mut vias, &before, diameter + BLAME_MARGIN, &mut counts, first, examine);
-    Ok(Stitched { vias, filled, counts, diameter, drill, offset, refused })
+    if matches!(request.along, Along::Trace(_)) {
+        blocked.append(&mut counts.removed_at);
+    }
+    Ok(Stitched { blocked, vias, filled, counts, diameter, drill, offset, refused })
 }
 
 #[cfg(test)]

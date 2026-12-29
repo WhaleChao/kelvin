@@ -964,7 +964,7 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
         Pick::EditHistory => s.ui.feedback.history_open = true,
         Pick::Branch => {
             s.manager.shown = false;
-            if !s.vcs.open {
+            if !s.vcs.open || crate::shell::dock::files::hidden(s) {
                 s.vcs_toggle(crate::vcs::Section::Changes);
             }
         }

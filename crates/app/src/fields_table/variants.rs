@@ -3,15 +3,16 @@
 use crate::shell::chrome::Cut;
 use kelvin_engine::core::Call;
 use rune::{El, Key, TextEdit, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Select, SelectAppearance, TextInput};
+use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, Select, SelectAppearance, TextInput};
 use serde_json::{Map, Value, json};
 
 use super::{FieldsTable, table};
-use crate::shell::State;
-use crate::theme::{Colors, text as ty};
+use crate::shell::chrome::icon_button;
+use crate::shell::{State, icons};
+use crate::theme::{Colors, space, text as ty};
 
 pub const DEFAULT: &str = "< Default >";
-pub const STRIP_H: f32 = 44.0;
+const CHOICE_W: f32 = 168.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -54,6 +55,7 @@ pub struct Variants {
     pub descriptions: Map<String, Value>,
     pub current: String,
     pub menu: bool,
+    pub actions: bool,
     pub entry: Option<Entry>,
 }
 
@@ -71,13 +73,13 @@ impl Variants {
     }
 }
 
-pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool, ruled: bool) -> El {
+pub fn choice(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
     let k = &t.kit;
     let v = &t.variants;
     let labels = v.labels();
     let choice = Select::new("fields-variant", &labels)
         .appearance(SelectAppearance::Field)
-        .width(if compact { 124.0 } else { 190.0 })
+        .width(CHOICE_W)
         .current(Some(v.current_label()))
         .label("Variant")
         .open(v.menu)
@@ -88,64 +90,63 @@ pub fn strip(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool, ru
         .on_close(|s: &mut State| table(s).variants.menu = false)
         .on_choose(|s: &mut State, chosen, _| s.fields_table_choose_variant(chosen))
         .build(k, layer);
-    let title = text("Variant").font(ty::MICRO).color(c.ink_muted);
-    let own = v.entry.is_none() && t.rows.iter().any(|row| row.overridden.contains(&true));
-    let legend = own.then(|| row().gap(crate::theme::step::S1H).items_center().child(super::view::variant_mark(c)).child(text("Differs from < Default >").font(ty::LABEL).color(c.ink_muted)));
-    let line = row().h(STRIP_H).px(16.0).gap(if compact { 4.0 } else { 8.0 }).items_center().border_sides([0.0, 0.0, if ruled { 0.5 } else { 0.0 }, 0.0], c.rule).child(title).child(choice).children(legend);
-    match &v.entry {
-        None => {
-            let button = |label: &'static str, key: &'static str, help: &'static str, disabled: bool, action: Option<Action>| {
-                Button::new(label)
-                    .variant(ButtonVariant::Ghost)
-                    .control_size(ControlSize::Regular)
-                    .disabled(disabled)
-                    .help(help)
-                    .on_press(move |s: &mut State| match action {
-                        Some(action) => s.fields_table_variant_begin(action),
-                        None => s.fields_table_variant_delete(),
-                    })
-                    .build(k)
-                    .key(key)
-            };
-            let default = v.is_default();
-            line.child(button("Add", "fields-variant-add", "Add a variant and make it the current one.", false, Some(Action::Add)))
-                .child(button("Rename", "fields-variant-rename", if default { "Cannot rename the default variant." } else { "Rename the variant." }, default, Some(Action::Rename)))
-                .child(button("Copy", "fields-variant-copy", if default { "Cannot copy the default variant." } else { "Copy the variant under a new name." }, default, Some(Action::Copy)))
-                .child(button("Description", "fields-variant-description", if default { "Cannot edit the default variant description." } else { "Edit the description of the variant." }, default, Some(Action::Description)))
-                .child(button("Delete", "fields-variant-delete", if default { "Cannot delete the default variant." } else { "Delete the variant and its values. Undo brings it back." }, default, None))
-        }
-        Some(entry) => {
-            let input = TextInput::new(&entry.input)
-                .width(None)
-                .label(entry.action.label())
-                .placeholder(entry.action.label())
-                .text_style(ty::LABEL)
-                .height(28.0)
-                .invalid(entry.error.is_some())
-                .on_edit(|s: &mut State| &mut table(s).variants.entry.as_mut().expect("a variant is being named").input)
-                .on_change(|s: &mut State, _| {
-                    if let Some(entry) = table(s).variants.entry.as_mut() {
-                        entry.error = None;
-                    }
-                })
-                .on_submit(|s: &mut State, _| s.fields_table_variant_commit())
-                .on_key(|s: &mut State, ev: &rune::KeyEvent, _| {
-                    let cancel = ev.key == Key::Escape;
-                    if cancel {
-                        s.fields_table_variant_cancel();
-                    }
-                    cancel
-                })
-                .build(k)
-                .key("fields-variant-name")
-                .autofocus();
-            let empty = entry.input.text.trim().is_empty() && entry.action != Action::Description;
-            let ok = Button::new("Save variant name").control_size(ControlSize::Regular).disabled(empty).on_press(|s: &mut State| s.fields_table_variant_commit()).build(k).key("fields-variant-ok");
-            let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fields_table_variant_cancel()).build(k).key("fields-variant-cancel");
-            let error = entry.error.as_ref().map(|message| Cut::Tail.text(message).font(ty::LABEL).color(c.error).min_w(0.0).shrink());
-            line.child(input.grow(1.0).min_w(0.0)).child(ok).child(cancel).children(error)
-        }
-    }
+    let item = |label: &str, disabled: bool, action: Option<Action>| {
+        MenuItem::new(label).disabled(disabled).danger(action.is_none()).on_select(move |s: &mut State| {
+            table(s).variants.actions = false;
+            match action {
+                Some(action) => s.fields_table_variant_begin(action),
+                None => s.fields_table_variant_delete(),
+            }
+        })
+    };
+    let default = v.is_default();
+    let trigger = icon_button(c, "fields-variant-more".into(), &icons::MORE, space::ICON_BUTTON, v.actions).role("button").label("Variant actions").help("Add, rename, copy or delete a variant").on_press(|s: &mut State| table(s).variants.actions ^= true);
+    let menu = Menu::new("fields-variant-actions")
+        .item(item("Add variant\u{2026}", false, Some(Action::Add)))
+        .item(item("Rename\u{2026}", default, Some(Action::Rename)))
+        .item(item("Copy\u{2026}", default, Some(Action::Copy)))
+        .item(item("Description\u{2026}", default, Some(Action::Description)))
+        .separator()
+        .item(item("Delete", default, None))
+        .trigger(trigger)
+        .open(v.actions)
+        .on_close(|s: &mut State| table(s).variants.actions = false)
+        .build(k, layer);
+    row().gap(space::STRIP_GAP).items_center().child(text("Variant").font(ty::LABEL).color(c.ink_muted).mr(space::STRIP_PAD)).child(choice.help("The variant that the table shows and edits.")).child(menu)
+}
+
+pub fn naming(t: &FieldsTable, c: &Colors) -> Option<El> {
+    let k = &t.kit;
+    let entry = t.variants.entry.as_ref()?;
+    let input = TextInput::new(&entry.input)
+        .width(None)
+        .label(entry.action.label())
+        .placeholder(entry.action.label())
+        .text_style(ty::LABEL)
+        .height(28.0)
+        .invalid(entry.error.is_some())
+        .on_edit(|s: &mut State| &mut table(s).variants.entry.as_mut().expect("a variant is being named").input)
+        .on_change(|s: &mut State, _| {
+            if let Some(entry) = table(s).variants.entry.as_mut() {
+                entry.error = None;
+            }
+        })
+        .on_submit(|s: &mut State, _| s.fields_table_variant_commit())
+        .on_key(|s: &mut State, ev: &rune::KeyEvent, _| {
+            let cancel = ev.key == Key::Escape;
+            if cancel {
+                s.fields_table_variant_cancel();
+            }
+            cancel
+        })
+        .build(k)
+        .key("fields-variant-name")
+        .autofocus();
+    let empty = entry.input.text.trim().is_empty() && entry.action != Action::Description;
+    let ok = Button::new("Save").control_size(ControlSize::Regular).disabled(empty).on_press(|s: &mut State| s.fields_table_variant_commit()).build(k).key("fields-variant-ok");
+    let cancel = Button::new("Cancel").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fields_table_variant_cancel()).build(k).key("fields-variant-cancel");
+    let error = entry.error.as_ref().map(|message| Cut::Tail.text(message).font(ty::LABEL).color(c.error).min_w(0.0).shrink());
+    Some(row().grow(1.0).gap(space::BUTTON_GAP).items_center().child(text(entry.action.label()).font(ty::LABEL).color(c.ink_muted)).child(input.grow(1.0).min_w(0.0)).children(error).child(cancel).child(ok))
 }
 
 impl State {

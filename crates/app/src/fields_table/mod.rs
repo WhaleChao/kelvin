@@ -62,8 +62,6 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const ALL: [Scope; 3] = [Scope::All, Scope::Sheet, Scope::SheetDown];
-
     pub fn label(self) -> &'static str {
         match self {
             Scope::All => "Entire Project",
@@ -160,7 +158,6 @@ pub struct FieldsTable {
     pub field_error: Option<String>,
     pub new_error: Option<String>,
     pub status: Option<Status>,
-    pub menu: bool,
     pub presets: Vec<presets::Preset>,
     pub naming: Option<TextEdit>,
     pub preset_error: Option<String>,
@@ -307,7 +304,6 @@ impl State {
             field_error: None,
             new_error: None,
             status: None,
-            menu: false,
             presets: Vec::new(),
             naming: None,
             preset_error: None,
@@ -538,7 +534,6 @@ impl State {
     pub fn fields_table_scope(&mut self, scope: Scope) {
         let t = table(self);
         t.scope = scope;
-        t.menu = false;
         self.fields_table_load();
     }
 

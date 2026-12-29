@@ -6,12 +6,12 @@ use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant
 use super::export::Tab;
 use super::presets::Preset;
 use super::supply::NAMES;
-use super::{Column, FieldsTable, export_view, table};
+use super::{Column, FieldsTable, Scope, export_view, table};
 use crate::cells::ROW_H;
 use crate::shell::chrome::{Cut, icon_button, scrolled, swap, weighted};
 use crate::shell::dock::files;
 use crate::shell::keymap::Action;
-use crate::shell::layers_panel::{check_row, disclosure, tab_button};
+use crate::shell::layers_panel::{check_row, disclosure, radio_row, tab_button};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -373,7 +373,12 @@ fn foot(s: &State, t: &FieldsTable) -> El {
     let open = s.workspace.supplies.foot;
     let list = PresetList { kind: Kind::Bom, presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() };
     let options = || {
+        let scope = |key: &'static str, scope: Scope, pick: fn(&mut State)| radio_row(s, key, scope.label(), t.scope == scope, "", true, pick);
         col()
+            .child(check_row(s, "fields-group-symbols", "Group symbols", t.grouping(), Vec::new(), State::fields_table_group_symbols))
+            .child(scope("fields-scope-all", Scope::All, |s| s.fields_table_scope(Scope::All)))
+            .child(scope("fields-scope-sheet", Scope::Sheet, |s| s.fields_table_scope(Scope::Sheet)))
+            .child(scope("fields-scope-down", Scope::SheetDown, |s| s.fields_table_scope(Scope::SheetDown)))
             .child(check_row(s, "fields-include-bom", "Include excluded from BOM", t.includes_excluded_from_bom(), Vec::new(), |s| s.fields_table_include(false)))
             .child(check_row(s, "fields-probe-highlight", "Highlight the row on the canvas", t.probe == 0, Vec::new(), |s| s.fields_table_cross_probe(0)))
             .child(check_row(s, "fields-probe-select", "Select the row on the canvas", t.probe == 1, Vec::new(), |s| s.fields_table_cross_probe(1)))

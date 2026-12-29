@@ -107,16 +107,16 @@ To try a circuit that already works, choose **Open example circuit**. Kelvin cop
 
 ## Bill of materials
 
-Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materials in the whole window. Press `Alt+B` again to go back to where you were. **Tools > Bulk Edit Symbol Fields...** opens the same view, and **Tools > Generate Bill of Materials...** opens it on its **Export** tab.
+Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materials in the whole window. Press `Alt+B` again to go back to where you were. **Tools > Bulk Edit Symbol Fields...** opens the same view, and **Tools > Generate Bill of Materials...** opens its **Export...** page.
 
-The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. **Save schematic** writes it to the files.
+The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. Save with `Cmd+S` (`Ctrl+S`), as in the schematic.
 
-- **Sidebar:** the **Fields** tab lists the columns. The eye shows or hides a column, the stack icon groups the rows by it, and a click on the name renames, relabels, moves or removes the field. The presets, the supplier columns and the options of the table are at the bottom. The **Files** tab is the one of the schematic and the board.
-- **Groups:** click the arrow of a row, or press `Alt+Right` and `Alt+Left`, to open or close it. An edit on the group row changes every symbol of the group; an edit on a row below it changes that symbol only. Rows keep their place while you edit; press **Regroup** to sort and group them by the new values.
+- **Sidebar:** the **Fields** tab lists the columns. The eye shows or hides a column, the stack icon groups the rows by it, and a click on the name renames, relabels, moves or removes the field. The presets, the supplier columns and the options of the table (grouping, which sheets, cross-probing) are at the bottom. The **Files** tab is the one of the schematic and the board.
+- **Groups:** click the arrow of a row (the one beside **Reference** opens or closes them all), or press `Alt+Right` and `Alt+Left`, to open or close it. An edit on the group row changes every symbol of the group; an edit on a row below it changes that symbol only. Rows keep their place while you edit; press **Regroup** to sort and group them by the new values.
 - **Ranges:** hold `Shift` with a click or an arrow key to select cells. Copy, cut and paste work with a spreadsheet. One pasted value fills the whole range, and one undo takes a paste back.
 - **Columns:** drag a heading to move the column and its right edge to size it. Double-click the edge for the automatic width.
 - **Footprints and datasheets:** press the button in the selected cell, or `Cmd+Enter` (`Ctrl+Enter`), to choose a footprint or open the datasheet.
-- **Variants:** choose a variant above the table. While a variant is chosen, an edit changes that variant only. An orange dot marks each value that differs from `< Default >`; hover it to see the default. The dot is not a sign of unsaved work: the title bar shows **Edited** until you save.
+- **Variants:** choose a variant above the table; the button beside it adds, renames, copies or deletes one. While a variant is chosen, an edit changes that variant only. An orange dot marks each value that differs from `< Default >`; hover it to see the default. The dot is not a sign of unsaved work: the title bar shows **Edited** until you save.
 - **DNP:** clear **Show DNP** to leave out the symbols marked Do not populate. The chosen variant decides which ones those are. The exported file leaves them out too.
 - **Finding a part:** **Show in schematic** or **Show on board** goes to the symbols of the selected rows.
 

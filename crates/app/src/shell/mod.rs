@@ -60,7 +60,7 @@ mod footprint_editor;
 mod symbol_editor;
 mod hierarchy;
 mod net_inspector;
-mod search_pane;
+pub(crate) mod search_pane;
 mod net_navigator;
 mod sch_highlight;
 mod edit_tail;

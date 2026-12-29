@@ -307,6 +307,7 @@ pub struct GridRow {
     pub children: Vec<GridRow>,
     pub resolved: Vec<String>,
     pub overridden: Vec<bool>,
+    pub populated: usize,
 }
 
 pub struct GridSymbol {
@@ -838,7 +839,16 @@ impl<'n, 'a> DataModel<'n, 'a> {
         let plain = self.grid_row(row, resolve_vars);
         let resolved = plain.cells.iter().enumerate().map(|(column, cell)| if cell.contains("${") { self.value(row, column, ", ", "-", true, false) } else { cell.clone() }).collect();
         let overridden = (0..self.columns.len()).map(|column| self.row_overridden_by_variant(row, column)).collect();
-        GridRow { resolved, overridden, ..plain }
+        GridRow { resolved, overridden, populated: self.populated(row), ..plain }
+    }
+
+    fn populated(&self, group: &Row) -> usize {
+        let variant = &self.current_variant;
+        let refs = group.refs.iter().copied().filter(|&index| {
+            let reference = &self.references[index];
+            !(self.dnp(reference, variant) || self.sheet_dnp(reference, variant) || self.rule_area_flag(reference, |area| area.dnp))
+        });
+        self.sorted_unique_references(&Row { refs: refs.collect(), item_number: None }).len()
     }
 
     fn row_overridden_by_variant(&self, group: &Row, column: usize) -> bool {
@@ -867,6 +877,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
             children: Vec::new(),
             resolved: Vec::new(),
             overridden: Vec::new(),
+            populated: 0,
         }
     }
 

@@ -93,7 +93,7 @@ interface KelvinBomPreset {
   fields_ordered?: KelvinBomField[];
 }
 interface KelvinBomFormat { name: string; field_delimiter: string; string_delimiter: string; ref_delimiter: string; ref_range_delimiter: string; keep_tabs: boolean; keep_line_breaks: boolean }
-interface KelvinFieldsTableRow { cells: string[]; inherited: boolean[]; symbols: { id: string; reference: string; unit: number; sheet: string }[]; resolved?: string[]; overridden?: boolean[] }
+interface KelvinFieldsTableRow { cells: string[]; inherited: boolean[]; symbols: { id: string; reference: string; unit: number; sheet: string }[]; resolved?: string[]; overridden?: boolean[]; populated?: number }
 interface KelvinFieldsTableReply {
   reference_column: string;
   preset: KelvinBomPreset;

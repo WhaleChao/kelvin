@@ -221,7 +221,7 @@ pub(super) fn toggle_split_menu(s: &mut State) {
 }
 
 fn split_control(s: &State, frame: &Frame) -> Option<El> {
-    if !workspace::split::possible(s) {
+    if !workspace::split::possible(s) || s.bom_shown() {
         return None;
     }
     let c = &s.theme.c;
@@ -289,7 +289,7 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
     let home = s.manager.shown && s.engine.is_none();
     let local = |x: f32| x - frame.bar_x();
     let toggle_x = (frame.sidebar - OPEN_TOGGLE_INSET).max(lead_start(cx));
-    let title_x = if editing { (frame.sidebar + 12.0).max(toggle_x + TOGGLE_BESIDE_TITLE) } else if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else { bare_title_x(cx, !home) };
+    let title_x = if s.bom_shown() { bare_title_x(cx, true) } else if editing { (frame.sidebar + 12.0).max(toggle_x + TOGGLE_BESIDE_TITLE) } else if frame.sidebar > 0.0 { frame.sidebar + 12.0 } else { bare_title_x(cx, !home) };
     let right_w = cx.layout_size("bar-right").map_or(RIGHT_UNMEASURED, |[w, _]| w);
     let switch_end = window_w - space::EDGE - right_w - GAP;
     let switch_start = title_x + TITLE_MIN + GAP;
@@ -324,7 +324,7 @@ pub fn view(s: &State, cx: &Cx<State>, frame: &Frame) -> El {
         stop(button, 1).absolute(local(space::EDGE), ITEM_Y)
     });
     let sidebar_off = hidden_reason(s, super::dock::Side::Left, frame.sidebar, "This view has no sidebar");
-    let sidebar = editing.then(|| stop(dock_toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", super::dock::Side::Left, Action::ToggleLeftDock, sidebar_off), 1).absolute(local(toggle_x), ITEM_Y));
+    let sidebar = (editing && !s.bom_shown()).then(|| stop(dock_toggle(s, "bar-sidebar", &icons::SIDEBAR, "Sidebar", super::dock::Side::Left, Action::ToggleLeftDock, sidebar_off), 1).absolute(local(toggle_x), ITEM_Y));
     band(c, frame.bar_x())
         .children(menu)
         .children(sidebar)

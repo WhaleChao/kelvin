@@ -90,7 +90,7 @@ How to read the tables:
 | Toggle split view | `Ctrl+Shift+\` | `⇧⌘\` |
 | Swap Sides | `Ctrl+Alt+Shift+\` | `⌥⇧⌘\` |
 | Give the focused side of the split the full width | `Ctrl+Alt+\` | `⌥⌘\` |
-| Hide or show the bill of materials | `Alt+B` | `⌥B` |
+| Open or leave the bill of materials | `Alt+B` | `⌥B` |
 | Paste the copied circuit with its board layout | `Ctrl+Alt+V` | `⌥⌘V` |
 | Find Next | `F3` | `F3` |
 | Find Previous | `Shift+F3` | `⇧F3` |

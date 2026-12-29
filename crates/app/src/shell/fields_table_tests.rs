@@ -16,7 +16,7 @@ fn name_variant(s: &mut State, action: crate::fields_table::VariantAction, text:
 }
 
 #[test]
-fn cell_edits_and_a_pasted_range_reach_only_their_cells_and_a_variant_leaves_the_default() {
+fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() {
     use crate::fields_table::VariantAction;
     let mut s = opened_pic();
     let value = table(&mut s).columns.iter().position(|column| column.name == "Value").expect("the table lists Value");
@@ -51,4 +51,18 @@ fn cell_edits_and_a_pasted_range_reach_only_their_cells_and_a_variant_leaves_the
     assert_eq!(of(&after, "C9"), of(&before, "C9"), "the cells past the pasted lines keep their value");
     s.fields_table_history(false);
     assert_eq!(values(&mut s), before, "one undo takes the whole paste back");
+
+    let supply = |number: &str, stock: u64| kelvin_engine::fab::parts_order::Supply { number: number.into(), mpn: String::new(), maker: String::new(), package: String::new(), stock, basic: true, prices: vec![(1, 0.5), (10, 0.25)] };
+    let wanted = |number: &str| kelvin_engine::parts::jlc::Wanted::Number(kelvin_engine::parts::PartNumber::parse(number).unwrap());
+    let call = |command: &str, args: serde_json::Value| kelvin_engine::core::Call { command: command.into(), args };
+    let edits = serde_json::json!({ "edits": [{ "reference": "C6", "field": "LCSC", "value": "C11" }, { "reference": "C7", "field": "LCSC", "value": "C11" }, { "reference": "C9", "field": "LCSC", "value": "C22" }] });
+    s.engine_apply_all(&[call("symbol.add_field", serde_json::json!({ "name": "LCSC" })), call("symbol.set_fields", edits)]).unwrap();
+    assert!(s.fields_table_follow(), "a change made outside the table reaches it");
+    for (number, stock) in [("C11", 9), ("C22", 100)] {
+        s.workspace.supplies.learn(wanted(number), Some(supply(number, stock)), std::time::SystemTime::now());
+    }
+    s.workspace.supplies.boards = rune::TextEdit::new("5");
+    let supplies = std::mem::take(&mut s.workspace.supplies);
+    let cost = table(&mut s).cost(&supplies);
+    assert_eq!((cost.total, cost.priced), (10.0 * 0.25 + 5.0 * 0.5, 2), "two of C11 on five boards reach the price of ten, one of C22 does not");
 }

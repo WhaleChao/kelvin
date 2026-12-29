@@ -26,14 +26,15 @@ pub struct Row {
     pub resolved: Vec<String>,
     pub inherited: Vec<bool>,
     pub overridden: Vec<bool>,
+    pub populated: usize,
     pub members: Vec<Member>,
     pub place: Place,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
-    row: Row,
-    children: Vec<Row>,
+    pub row: Row,
+    pub children: Vec<Row>,
 }
 
 fn row_of(answer: &Value, place: Place) -> Row {
@@ -48,6 +49,7 @@ fn row_of(answer: &Value, place: Place) -> Row {
         resolved: texts("resolved"),
         inherited: flags("inherited"),
         overridden: flags("overridden"),
+        populated: answer["populated"].as_u64().unwrap_or(0) as usize,
         members: answer["symbols"].as_array().into_iter().flatten().map(member).collect(),
         place,
     }

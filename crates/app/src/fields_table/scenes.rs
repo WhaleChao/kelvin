@@ -185,3 +185,18 @@ pub fn expanded(s: &mut State) {
     t.active = (child, value);
     t.anchor = Some((child + 1, value));
 }
+
+pub fn prices(s: &mut State) {
+    grouped(s);
+    if s.fields_table.is_none() {
+        return;
+    }
+    let edits: Vec<_> = [("R1", "C900001"), ("R2", "C900001"), ("C1", "C900002")].map(|(reference, number)| json!({ "reference": reference, "field": "LCSC", "value": number })).into();
+    let calls = [Call { command: "symbol.add_field".into(), args: json!({ "name": "LCSC" }) }, Call { command: "symbol.set_fields".into(), args: json!({ "edits": edits }) }];
+    s.engine_apply_all(&calls).expect("scene bom-prices: the part numbers");
+    s.fields_table_load();
+    table(s).columns.iter_mut().filter(|column| column.name == "LCSC").for_each(|column| (column.show, column.group_by) = (true, true));
+    s.fields_table_load();
+    s.workspace.supplies.boards = TextEdit::new("700");
+    s.supplies_read();
+}

@@ -107,12 +107,23 @@ To try a circuit that already works, choose **Open example circuit**. Kelvin cop
 
 ## Bill of materials
 
-Run **Tools > Bulk Edit Symbol Fields...** to edit the bill of materials as a table. **Tools > Generate Bill of Materials...** opens the same table on its **Export** tab. `Alt+B` hides or shows a read-only list below the canvas; its **Edit fields...** button opens the table.
+Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materials in the whole window. Press `Alt+B` again to go back to where you were. **Tools > Bulk Edit Symbol Fields...** opens the same view, and **Tools > Generate Bill of Materials...** opens it on its **Export** tab.
+
+The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. **Save schematic** writes it to the files.
 
 - **Groups:** click the arrow of a row, or press `Alt+Right` and `Alt+Left`, to open or close it. An edit on the group row changes every symbol of the group; an edit on a row below it changes that symbol only.
 - **Ranges:** hold `Shift` with a click or an arrow key to select cells. Copy, cut and paste work with a spreadsheet. One pasted value fills the whole range, and one undo takes a paste back.
 - **Columns:** drag a heading to move the column and its right edge to size it. Double-click the edge for the automatic width.
 - **Footprints and datasheets:** press the button in the selected cell, or `Cmd+Enter` (`Ctrl+Enter`), to choose a footprint or open the datasheet.
 - **Variants:** choose a variant above the table. The cells with a value of their own are tinted.
+- **Finding a part:** **Show in schematic** or **Show on board** goes to the symbols of the selected rows.
 
-Each edit goes into the schematic at once and can be undone. **Save schematic** writes it to the file. For a BOM made from the board, run **Fabrication Outputs > Bill of Materials...** in the board editor. See [Fabrication output](fabrication.md).
+### Stock and prices
+
+When symbols have an LCSC part number or a manufacturer part number, the table adds the stock, the unit price and the total of each line. Press **Update prices** to read them from JLCPCB. Kelvin sends only the part numbers, and only when you press the button. Between updates it shows the last prices that it read and how old they are.
+
+Type the number of **Boards** to see the price for that quantity. A stock that does not cover the line is red. Symbols marked Do not populate cost nothing. Stock and prices are not written into the schematic or into the exported file.
+
+A manufacturer part number must match the supplier's listing exactly. Kelvin takes the matching listing with the most stock.
+
+For a BOM made from the board, run **Fabrication Outputs > Bill of Materials...** in the board editor. See [Fabrication output](fabrication.md).

@@ -445,7 +445,7 @@ pub struct State {
     Tab pub last_net: Option<i32>,
     Tab pub current_net: Option<i32>,
     Tab pub net_filter: rune::TextEdit,
-    Tab probe_other: bool,
+    Tab pub(crate) probe_other: bool,
     Tab cross_flash: Option<cross_flash::CrossFlash>,
     Tab pub cursor: LiveText,
     Tab pub zoom: LiveText,
@@ -1391,7 +1391,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return crate::first_run::on_key(s, ev, tx);
     }
     if s.bots.shown && !s.ui.palette_open && !modal_open(s) && !s.confirm.is_open() { return bots::on_key(s, ev, tx); }
-    if agentbar::tasks::shown(s) && !modal_open(s) && !s.confirm.is_open() { return agentbar::tasks::on_key(s, ev, tx); }
+    if agentbar::tasks::shown(s) && !modal_open(s) && !s.confirm.is_open() { return agentbar::tasks::on_key(s, ev, tx); } if s.bom_shown() && !s.ui.palette_open && !modal_open(s) && !s.confirm.is_open() && s.chooser.is_none() { return crate::fields_table::keys::on_key(s, ev, tx); }
     if s.ui.feedback.history_open && ev.key == rune::Key::Escape {
         history::close(s);
         return true;
@@ -1517,7 +1517,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     };
     s.note_board_facts(); let inspected = !palette::menu::text_menu::field_keeps_focus(s) && (s.commit_blurred(tx) | s.follow_title_text(tx) | s.simulator_commit_blurred());
     chooser::reveal(s, tx);
-    s.reveal_footprint(tx);
+    s.reveal_footprint(tx); s.fields_table_reveal(tx);
     s.reveal_symbol(tx);
     s.reveal_library_row(tx);
     s.reveal_assignment(tx);
@@ -1576,27 +1576,27 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if agentbar::tasks::shown(s) && !modal_open(s) {
         return agentbar::tasks::root(s, cx, &frame);
     }
-    let e = space::EDGE;
+    let (page, e) = (s.bom_shown(), space::EDGE);
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
-    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).on_window_focus(stage::window_focus).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));
+    let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).on_window_focus(stage::window_focus).children((!s.manager.shown && !page).then(|| stage::view(s, &frame, cx.env().scale)));
     let welcome = crate::project_manager::welcome_shown(s);
     let manager = (s.manager.shown && !welcome).then(|| crate::project_manager::view(s, [window_w, window_h]));
     if welcome {
         root = root.child(chrome_stop(crate::project_manager::welcome::view(s, [window_w, window_h]), 1));
     } else if manager.is_some() {
         root = root.children(manager);
+    } else if page { root = root.children(s.fields_table.as_ref().map(|t| chrome_stop(crate::fields_table::page(s, t, frame.free()), 4).preserve_focus_on_press(false)));
     } else {
         root = root
             .children(dock::left(s, &frame).map(|l| l.tab_index(4)))
             .children(dock::right(s, &frame).map(|r| r.tab_index(6)))
             .children(dock::bottom(s, &frame).map(|b| b.tab_index(7)))
-            .children(dock::splitters(s, &frame))
-            .children(workspace::bom::view(s).map(|b| chrome_stop(frame.pin_in_focus(s, row().key("bom-row").justify_center().child(b), None, Some(e), Some(frame::ABOVE_PALETTE), Some(e)), 7)));
+            .children(dock::splitters(s, &frame));
     }
     if !welcome {
         root = root.child(titlebar::view(s, cx, &frame));
     }
-    let strips = !s.manager.shown && !welcome;
+    let strips = !s.manager.shown && !welcome && !page;
     let mut free_notices = col().key("free-notices").gap(8.0).items_center();
     let mut has_notice = false;
     if strips && !agentbar::occupies_palette(s) && window_w < titlebar::NARROW && s.agents.run_card.is_none() && s.doc.agent.proposal.is_none()
@@ -1609,7 +1609,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         free_notices = free_notices.child(bar.tab_index(2));
         has_notice = true;
     }
-    if !workspace::split::showing_both(s) && !s.manager.shown {
+    if !workspace::split::showing_both(s) && !s.manager.shown && !page {
         if let Some(badge) = workspace::sync::view(s) {
             free_notices = free_notices.child(row().key("sync-row").justify_center().child(badge));
             has_notice = true;
@@ -1626,14 +1626,14 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(strips.then(|| gerbview::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(strips.then(|| viewer3d::strip::row_of(s, &frame)).flatten().map(|strip| chrome_stop(strip, 2)))
         .children(has_notice.then(|| frame.pin_in_focus(s, free_notices, Some(workspace::split::pane_top(s)), Some(0.0), None, Some(0.0)))).children(tour::margin(s, &frame)).children(tutorial::line(s, &frame))
-        .children(agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice)))
+        .children((!page).then(|| agentbar::layer(s, &frame, cx.layout_size("free-notices").filter(|_| has_notice))).into_iter().flatten())
         .children(history::popover(s, &frame).map(|p| chrome_stop(p, 7))).children(whats_new::line(s, &frame)).children(whats_new::list(s, frame.free())).children(workspace::tab_strip::view(s, &frame).map(|strip| chrome_stop(strip, 1)))
         .child(frame.pin_in_free(col().key("notices").gap(8.0).items_end().children(crate::update_notice::card(s)).children(crate::crash::card(s).or_else(|| crate::support::card(s).filter(|_| !s.updates.card))).child(toasts::view(s)), None, Some(e), Some(frame::ABOVE_PALETTE), None))
-        .children((!welcome).then(|| chrome_stop(rail::view(s, &frame), 8)))
-        .children(tools::layer(s)).children(sequence::view(s, &frame));
+        .children((!welcome && !page).then(|| chrome_stop(rail::view(s, &frame), 8)))
+        .children((!page).then(|| tools::layer(s)).into_iter().flatten()).children(sequence::view(s, &frame));
     overlays::over(root, s, cx, [window_w, window_h], simulator_over)
 }
 
 pub(crate) fn modal_open(s: &State) -> bool {
-    s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.fields_table.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
+    s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
 }

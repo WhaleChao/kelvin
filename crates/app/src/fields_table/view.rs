@@ -3,7 +3,7 @@
 use crate::shell::chrome::Cut;
 use std::borrow::Cow;
 
-use rune::{Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, TextEdit, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppearance, TextInput};
 
 use super::export::Tab;
@@ -11,16 +11,17 @@ use super::export_view::{self, tabs};
 use super::variants;
 use super::panel::{SIDE_W, controls};
 use super::columns::{LEAST_W, Widths, moved_to};
-use super::{CellTool, Column, FieldsTable, Place, Scope, Step, TITLE, cell_key, row_key, table};
+use super::supply::{Known, NAMES, Supplies, price_text, total_text};
+use super::{CellTool, Column, FieldsTable, Place, Row, Scope, Step, cell_key, row_key, table};
 use crate::cells::{self, ROW_H};
-use crate::shell::dialog_shell;
 use crate::shell::model::typed_text;
-use crate::shell::{State, icons};
+use crate::shell::keymap::Action;
+use crate::shell::{State, View, icons};
 use crate::theme::{Colors, space, text as ty};
 
-const WIDTH: f32 = 1120.0;
-const SHARE: f32 = 0.92;
-const WIDEST: f32 = 2400.0;
+const INLINE_VARIANTS_FROM: f32 = 1500.0;
+const BAR_H: f32 = 52.0;
+const SUPPLY_W: f32 = 92.0;
 const TOOLBAR_H: f32 = 52.0;
 const HANDLE_W: f32 = 6.0;
 const DRAGGED: f32 = 8.0;
@@ -41,8 +42,9 @@ fn grid_row(s: &State, i: usize) -> El {
         }
         sized(row().items_center().child(expander(r.place, i, c)).child(face.w_full().min_w(0.0).grow(1.0)), column, count, &t.widths)
     });
-    let wash = if r.place == Place::Child { c.well } else { crate::shell::chrome::stripe(s, i, rune::Color::TRANSPARENT) };
-    cells::grid_row(wash, c).children(cells)
+    let wash = if r.place == Place::Child { c.well } else { crate::shell::chrome::stripe(s, i, Color::TRANSPARENT) };
+    let supplies = &s.workspace.supplies;
+    cells::grid_row(wash, c).children(cells).children(supply_cells(t, r, supplies, c))
 }
 
 fn expander(place: Place, at: usize, c: &Colors) -> El {
@@ -68,6 +70,38 @@ fn expander(place: Place, at: usize, c: &Colors) -> El {
         })
 }
 
+fn supply_columns(t: &FieldsTable, supplies: &Supplies) -> Vec<usize> {
+    if t.wanted().is_empty() { Vec::new() } else { (0..NAMES.len()).filter(|&at| supplies.shown[at]).collect() }
+}
+
+fn supply_cells(t: &FieldsTable, r: &Row, supplies: &Supplies, c: &Colors) -> Vec<El> {
+    let columns = supply_columns(t, supplies);
+    if columns.is_empty() {
+        return Vec::new();
+    }
+    let known = t.known(r, supplies);
+    let muted = |words: &str| (words.to_owned(), c.ink_muted);
+    let money = |value: Option<f64>, words: fn(f64) -> String| value.map_or_else(|| muted("No price"), |value| (words(value), c.ink));
+    let cells: [(String, Color); 3] = match &known {
+        Known::Nothing => [muted("\u{2014}"), muted(""), muted("")],
+        Known::NotFetched => [muted("Not read"), muted(""), muted("")],
+        Known::NotSold => [muted("Not listed"), muted(""), muted("")],
+        Known::Sold { stock, short, unit, total } => [(stock.to_string(), if *short { c.error } else { c.ink }), money(*unit, price_text), money(*total, total_text)],
+        Known::Mixed { total } => [muted("Mixed"), muted(""), total.map_or_else(|| muted(""), |total| (total_text(total), c.ink))],
+    };
+    let help = matches!(known, Known::Sold { short: true, .. }).then_some("The stock does not cover this line.");
+    let face = |at: usize| {
+        let (words, color) = &cells[at];
+        let words = text(words.clone()).font(ty::FIGURE).color(*color);
+        let words = match help.filter(|_| at == 0) {
+            Some(help) => words.help(help),
+            None => words,
+        };
+        row().w(SUPPLY_W).shrink().px(space::ROW_PAD).justify_end().child(words)
+    };
+    columns.into_iter().map(face).collect()
+}
+
 fn width(column: &Column, widths: &Widths) -> Option<f32> {
     if let Some(chosen) = widths.get(&column.name).filter(|chosen| **chosen > 0) {
         return Some((*chosen as f32).max(LEAST_W));
@@ -88,10 +122,10 @@ fn floor(shown: usize) -> f32 {
     if shown > CROWDED { CROWDED_FLOOR } else { FLOOR }
 }
 
-fn min_total(t: &FieldsTable) -> f32 {
+fn min_total(t: &FieldsTable, supplies: &Supplies) -> f32 {
     let shown = t.shown();
     let floor = floor(shown.len());
-    shown.iter().map(|(_, column)| width(column, &t.widths).unwrap_or(floor)).sum::<f32>() + 16.0
+    shown.iter().map(|(_, column)| width(column, &t.widths).unwrap_or(floor)).sum::<f32>() + 16.0 + supply_columns(t, supplies).len() as f32 * SUPPLY_W
 }
 
 fn sized(e: El, column: &Column, shown: usize, widths: &Widths) -> El {
@@ -276,7 +310,7 @@ fn resizer(at: usize, current: f32, label: &str, c: &Colors) -> El {
         })
 }
 
-fn header(t: &FieldsTable, c: &Colors) -> El {
+fn header(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
     let sorted = t.sorted_by();
     let columns = t.shown().len();
     let widths: Vec<(usize, f32)> = t.shown().iter().map(|(at, _)| (*at, rune::memo::layout_size(&format!("fields-head-{at}")).map_or(FLOOR, |[w, _]| w))).collect();
@@ -307,10 +341,10 @@ fn header(t: &FieldsTable, c: &Colors) -> El {
             }
         })
     });
-    row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads)
+    row().h(GRID_HEAD_H).px(8.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.edge).children(heads).children(supply_columns(t, supplies).into_iter().map(|at| row().w(SUPPLY_W).shrink().px(space::ROW_PAD).justify_end().child(text(NAMES[at]).font(ty::LABEL_STRONG).color(c.ink_muted))))
 }
 
-fn grid(t: &FieldsTable, c: &Colors, room: f32) -> El {
+fn grid(t: &FieldsTable, supplies: &Supplies, c: &Colors, room: f32) -> El {
     if t.rows.is_empty() {
         let filtered = !t.filter.text.trim().is_empty();
         let (title, hint) = if !filtered {
@@ -335,8 +369,8 @@ fn grid(t: &FieldsTable, c: &Colors, room: f32) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Tick Show next to a field to see its column.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, grid_row);
-    let content = col().grow(1.0).min_h(0.0).child(header(t, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
-    let total = min_total(t);
+    let content = col().grow(1.0).min_h(0.0).child(header(t, supplies, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    let total = min_total(t, supplies);
     if total > room {
         return col().key("fields-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(total));
     }
@@ -392,66 +426,96 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool) -> E
     row().h(TOOLBAR_H).px(16.0).gap(if compact { 8.0 } else { 16.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group).children(expand)
 }
 
-pub fn view(s: &State, t: &FieldsTable, window: [f32; 2]) -> El {
+fn boards(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
+    let input = TextInput::new(&supplies.boards)
+        .width(Some(64.0))
+        .label("Boards")
+        .text_style(ty::LABEL)
+        .height(ROW_H)
+        .on_edit(|s: &mut State| &mut s.workspace.supplies.boards)
+        .build(&t.kit)
+        .key("fields-boards")
+        .help("The number of boards that the stock and the totals are for.");
+    row().gap(8.0).items_center().child(text("Boards").font(ty::LABEL).color(c.ink_muted)).child(input)
+}
+
+fn actions(s: &State, t: &FieldsTable, c: &Colors) -> El {
+    let supplies = &s.workspace.supplies;
+    let button = |label: String, key: &'static str, help: &'static str, press: fn(&mut State)| Button::new(label).variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).help(help).on_press(press).build(&t.kit).key(key);
+    let prices = (!t.wanted().is_empty()).then(|| match supplies.progress() {
+        Some((done, total)) => button(format!("Stop ({done} of {total})"), "fields-prices", "Stop reading prices.", State::supplies_refresh),
+        None => button("Update prices".to_owned(), "fields-prices", "Read stock and prices from JLCPCB. Only the part numbers are sent.", State::supplies_refresh),
+    });
+    let place = if s.ui.view == View::Board { "Show on board" } else { "Show in schematic" };
+    let locate = (t.tab == Tab::Edit && !t.rows.is_empty()).then(|| button(place.to_owned(), "fields-locate", "Go to the symbols of the selected rows.", State::fields_table_locate));
+    row().gap(space::BUTTON_GAP).items_center().children(prices.is_some().then(|| boards(t, supplies, c))).children(prices).children(locate)
+}
+
+fn plural(count: usize, one: &str, many: &str) -> String {
+    format!("{count} {}", if count == 1 { one } else { many })
+}
+
+fn cost_line(t: &FieldsTable, supplies: &Supplies) -> Option<String> {
+    let cost = t.cost(supplies);
+    if cost.priced == 0 {
+        return None;
+    }
+    let boards = supplies.boards();
+    let mut words = format!("{} for {}", total_text(cost.total), if boards == 1 { "one board".to_owned() } else { format!("{boards} boards") });
+    if cost.unpriced > 0 {
+        words.push_str(&format!(", {} without a price", plural(cost.unpriced, "line", "lines")));
+    }
+    words.push_str(&match cost.oldest_days {
+        Some(0) | None => ". Prices read today".to_owned(),
+        Some(days) => format!(". Prices up to {} old", plural(days as usize, "day", "days")),
+    });
+    Some(words)
+}
+
+fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
+    let count = t.groups.len();
+    let lines = if !t.filter.text.trim().is_empty() && count != t.total { format!("{count} of {}", plural(t.total, "line", "lines")) } else { plural(count, "line", "lines") };
+    let facts = text(format!("{lines} \u{b7} {}", plural(t.pieces(), "part", "parts"))).font(ty::FIGURE).color(c.ink);
+    let status = t.status.as_ref().map(|status| Cut::Tail.text(&status.text).font(ty::LABEL).color(if status.error { c.error } else { c.ink }).min_w(0.0).shrink());
+    let cost = cost_line(t, &s.workspace.supplies).map(|words| Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted).min_w(0.0).shrink());
+    let undo = t.status.as_ref().is_some_and(|status| status.undo).then(|| Button::new("Undo").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fields_table_history(false)).build(&t.kit).key("fields-undo"));
+    let save = Button::new("Save schematic").control_size(ControlSize::Regular).help("Write the schematic to its files.").on_press(|s: &mut State| s.fields_table_save()).build(&t.kit).key("fields-save").help_keys(s.keymap.caps(Action::Save));
+    row().h(BAR_H).px(16.0).gap(16.0).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(facts).children(cost).child(spacer()).children(status).children(undo).child(save)
+}
+
+pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {
     let c = &s.theme.c;
+    let supplies = &s.workspace.supplies;
     let mut layer = Vec::new();
-    let width = dialog_shell::Width::Wide { ideal: (window[0] * SHARE).max(WIDTH), max: WIDEST };
-    let (dialog, height) = dialog_shell::fit(window, &width, space::HEADER_H, space::DIALOG_FOOTER_H);
     let hidden = t.tab == Tab::Edit && s.ui.eeschema.field_editor_sidebar_collapsed;
-    let room = if hidden { dialog } else { dialog - SIDE_W };
+    let room = if hidden { width } else { width - SIDE_W };
     let compact = room < 660.0;
-    let short = height < 568.0;
+    let short = height < 760.0;
+    let inline = width >= INLINE_VARIANTS_FROM;
+    let variants = (t.tab == Tab::Edit).then(|| variants::strip(t, c, &mut layer, compact, !inline));
+    let (above, beside) = if inline { (variants, None) } else { (None, variants) };
     let (side, body) = match t.tab {
         Tab::Edit => {
-            let tools = col().child(toolbar(t, c, &mut layer, compact)).child(variants::strip(t, c, &mut layer, compact));
-            let tools = if room < 560.0 {
-                col().w_full().scroll_x().scroll_edge_fade(24.0).child(tools.w(560.0))
-            } else {
-                tools
-            };
-            let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(tools).child(grid(t, c, room));
-            (controls(t, c, short), body)
+            let tools = col().child(toolbar(t, c, &mut layer, compact)).children(beside);
+            let tools = if room < 560.0 { col().w_full().scroll_x().scroll_edge_fade(24.0).child(tools.w(560.0)) } else { tools };
+            let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(tools).child(grid(t, supplies, c, room));
+            (controls(t, supplies, c, short), body)
         }
         Tab::Export => (export_view::side(t, c), export_view::body(t, c).h_full()),
     };
-    let side = if short {
-        crate::shell::chrome::scrolled(col().key("fields-options-scroll").min_h(0.0)).child(side)
-    } else {
-        side
-    };
+    let side = if short { crate::shell::chrome::scrolled(col().key("fields-options-scroll").min_h(0.0)).child(side) } else { side };
     let words = if hidden { "Show the fields panel" } else { "Hide the fields panel" };
-    let sidebar = crate::shell::chrome::icon_button(c, "fields-sidebar".into(), &icons::SIDEBAR, space::ICON_BUTTON, !hidden).role("button").label(words).help(words).on_press(|s: &mut State| s.fields_table_sidebar());
-    let content = col()
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .child(row().h(space::DIALOG_HEADER_H).px(16.0).gap(16.0).items_center().children((t.tab == Tab::Edit).then(|| sidebar)).child(tabs(t, c)))
-        .child(row().grow(1.0).min_h(0.0).children((!hidden).then(|| side.h_full().w(SIDE_W))).child(body));
-    let spec = dialog_shell::Spec {
-        key: "fields-table",
-        scrim: "fields-table-scrim",
-        content: "fields-table-content",
-        width,
-        height_hint: None,
-        ..crate::dialogs::sheet_spec(TITLE, State::close_fields_table)
-    };
-    let count = t.groups.len();
-    let (summary, error) = match &t.status {
-        Some(status) => (Some(status.text.clone()), status.error),
-        None if !t.filter.text.trim().is_empty() && count != t.total => (Some(format!("{count} of {} rows", t.total)), false),
-        None => (Some(format!("{count} {}", if count == 1 { "row" } else { "rows" })), false),
-    };
-    let mut extra = Vec::new();
-    extra.push(dialog_shell::Action::new("fields-save", "Save schematic", |s: &mut State, _tx| s.fields_table_save()));
-    if t.status.as_ref().is_some_and(|status| status.undo) {
-        extra.push(dialog_shell::Action::new("fields-undo", "Undo", |s: &mut State, _tx| s.fields_table_history(false)));
-    }
-    let footer = dialog_shell::Footer::Actions {
-        summary,
-        error,
-        extra,
-        cancel: None,
-        primary: dialog_shell::Primary::Ready { key: "fields-close".to_owned(), label: "Close".to_owned(), press: State::close_fields_table },
-    };
-    dialog_shell::dialog(s, window, spec, dialog_shell::Body::Fill(content), footer).children(layer)
+    let sidebar = (t.tab == Tab::Edit).then(|| crate::shell::chrome::icon_button(c, "fields-sidebar".into(), &icons::SIDEBAR, space::ICON_BUTTON, !hidden).role("button").label(words).help(words).on_press(|s: &mut State| s.fields_table_sidebar()));
+    let bar = row().h(BAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(sidebar).child(tabs(t, c)).children(above).child(spacer()).child(actions(s, t, c));
+    col()
+        .key("bom-page")
+        .role("region")
+        .label(super::TITLE)
+        .absolute(x, y)
+        .size(width, height)
+        .fill(c.panel)
+        .child(bar)
+        .child(row().grow(1.0).min_h(0.0).children((!hidden).then(|| side.h_full().w(SIDE_W))).child(body))
+        .child(footer(s, t, c))
+        .children(layer)
 }

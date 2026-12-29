@@ -7,10 +7,12 @@ mod export;
 mod export_view;
 mod fields;
 mod groups;
+pub mod keys;
 mod panel;
 mod presets;
 mod range;
 pub mod scenes;
+pub mod supply;
 mod variants;
 mod view;
 
@@ -28,14 +30,14 @@ use rune_kit::Kit;
 use serde_json::{Map, Value, json};
 
 pub use export::Tab;
-pub use view::view;
+pub use view::page;
 
 use crate::cells;
 use crate::shell::State;
 use crate::shell::palette::form;
 use crate::theme::kit;
 
-pub const TITLE: &str = "Symbol Fields Table";
+pub const TITLE: &str = "Bill of materials";
 const INDETERMINATE: &str = "-- mixed values --";
 const ATTRIBUTE_NAMES: [(&str, &str); 5] = [
     ("${DNP}", "dnp"),
@@ -164,6 +166,8 @@ pub struct FieldsTable {
     pub variants: variants::Variants,
     pub export: export::Export,
     opened_with: Option<Value>,
+    revision: u64,
+    reveal: bool,
     pub kit: Kit,
 }
 
@@ -306,6 +310,8 @@ impl State {
             variants: variants::Variants::default(),
             export: export::Export::blank(),
             opened_with: None,
+            revision: 0,
+            reveal: true,
             kit: kit(&self.theme.c),
         }));
         self.ui.palette_open = false;
@@ -316,9 +322,89 @@ impl State {
         let opened = table(self).view_json("");
         table(self).opened_with = Some(opened);
         let selected = self.selected.clone();
+        let last = self.workspace.supplies.last.clone();
         let t = table(self);
-        let row = t.rows.iter().position(|row| row.members.iter().any(|member| Kiid::parse(&member.id).is_some_and(|id| selected.contains(&id)))).unwrap_or(0);
+        let row = t.rows.iter().position(|row| row.members.iter().any(|member| Kiid::parse(&member.id).is_some_and(|id| selected.contains(&id))));
+        let row = row.or_else(|| last.and_then(|member| t.row_of(&member, false))).unwrap_or(0);
         t.active = (row, t.shown().first().map_or(0, |(at, _)| *at));
+        self.supplies_read();
+    }
+
+    pub fn bom_shown(&self) -> bool {
+        self.fields_table.is_some() && !self.manager.shown && matches!(self.opening, crate::shell::open::Opening::Ready)
+    }
+
+    pub fn toggle_bom(&mut self) {
+        if self.fields_table.is_some() {
+            self.leave_fields_table();
+        } else {
+            self.open_fields_table();
+        }
+    }
+
+    pub fn leave_fields_table(&mut self) -> bool {
+        if self.fields_table.is_none() {
+            return true;
+        }
+        self.fields_table_commit(Step::Stay, &mut Tx::default());
+        if table(self).cell.is_some() {
+            return false;
+        }
+        self.close_fields_table();
+        true
+    }
+
+    pub fn fields_table_view_changed(&self) -> bool {
+        let of_project = self.engine.as_ref().is_some_and(|engine| engine.project.is_some());
+        of_project && self.fields_table.as_ref().is_some_and(|t| t.cell.is_some() || t.opened_with.as_ref().is_some_and(|opened| *opened != t.view_json("")) || t.export.opened_with.as_ref().is_some_and(|opened| *opened != t.export_view()))
+    }
+
+    pub fn fields_table_follow(&mut self) -> bool {
+        let Some(revision) = self.engine.as_ref().map(|engine| engine.revision()) else { return false };
+        if self.fields_table.as_ref().is_none_or(|t| t.revision == revision || t.cell.is_some()) {
+            return false;
+        }
+        self.fields_table_load_variants();
+        self.fields_table_load();
+        self.fields_table_preview();
+        true
+    }
+
+    pub fn fields_table_reveal(&mut self, tx: &mut Tx) {
+        let Some(t) = self.fields_table.as_mut().filter(|t| t.reveal && !t.rows.is_empty()) else { return };
+        t.reveal = false;
+        if t.active.0 > 0 {
+            tx.scroll_into_view(row_key(t, t.active.0));
+        }
+    }
+
+    pub fn fields_table_locate(&mut self) {
+        let members: Vec<Member> = {
+            let t = table(self);
+            t.range().0.filter_map(|row| t.rows.get(row)).flat_map(|row| row.members.iter().cloned()).collect()
+        };
+        if self.leave_fields_table() {
+            self.point_at(&members);
+        }
+    }
+
+    fn point_at(&mut self, members: &[Member]) {
+        let Some(first) = members.first() else { return };
+        let ids = members.iter().filter_map(|member| Kiid::parse(&member.id)).collect();
+        if self.ui.view == crate::shell::View::Board {
+            self.set_selection(ids);
+            self.probe_other = true;
+            self.cross_probe(true);
+            return;
+        }
+        self.set_view(crate::shell::View::Schematic);
+        let index = self.sheets.as_ref().and_then(|sheets| sheets.entries.iter().position(|entry| entry.path == first.sheet));
+        if let Some(index) = index.filter(|&index| self.sheets.as_ref().is_some_and(|sheets| sheets.current != index)) {
+            self.go_to_sheet(index);
+        }
+        self.set_selection(ids);
+        self.probe_other = true;
+        self.focus_on_selection();
     }
 
     pub fn fields_table_load(&mut self) {
@@ -346,7 +432,9 @@ impl State {
     }
 
     fn fields_table_fill(&mut self, result: &Value) {
+        let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
         let Some(t) = self.fields_table.as_mut() else { return };
+        t.revision = revision;
         let text = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_owned();
         t.columns = result["columns"]
             .as_array()
@@ -379,6 +467,7 @@ impl State {
     }
 
     pub fn close_fields_table(&mut self) {
+        self.chooser = None;
         self.fields_table_persist_view();
         self.fields_table_persist_export();
         self.fields_table = None;
@@ -469,15 +558,15 @@ impl State {
             return;
         }
         let members: Vec<Member> = t.range().0.filter_map(|row| t.rows.get(row)).flat_map(|row| row.members.iter().cloned()).collect();
-        let Some(first) = members.first() else { return };
-        let sheet = first.sheet.clone();
-        let ids = members.iter().take(if mode == 0 { 1 } else { usize::MAX }).filter_map(|member| Kiid::parse(&member.id)).collect();
-        let index = self.sheets.as_ref().and_then(|sheets| sheets.entries.iter().position(|entry| entry.path == sheet));
-        if let Some(index) = index.filter(|&index| self.sheets.as_ref().is_some_and(|sheets| sheets.current != index)) {
-            self.go_to_sheet(index);
+        let chosen = if mode == 0 { &members[..members.len().min(1)] } else { &members[..] };
+        self.workspace.supplies.last = chosen.first().cloned();
+        let sheet = self.sheets.as_ref().map(|sheets| sheets.entries[sheets.current].path.clone());
+        let board = self.ui.view == crate::shell::View::Board;
+        let ids: std::collections::HashSet<Kiid> = chosen.iter().filter(|member| board || Some(&member.sheet) == sheet.as_ref()).filter_map(|member| Kiid::parse(&member.id)).collect();
+        if !ids.is_empty() && (board || self.ui.view == crate::shell::View::Schematic) {
+            self.set_selection(ids);
+            self.probe_other = true;
         }
-        self.set_selection(ids);
-        self.focus_on_selection();
     }
 
     pub fn fields_table_cross_probe(&mut self, mode: i32) {
@@ -677,7 +766,9 @@ impl State {
     }
 
     pub fn generate_bom(&mut self) {
-        self.open_fields_table();
+        if self.fields_table.is_none() {
+            self.open_fields_table();
+        }
         if self.fields_table.is_some() {
             self.fields_table_tab(export::Tab::Export);
         }

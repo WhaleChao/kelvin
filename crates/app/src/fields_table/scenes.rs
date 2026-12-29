@@ -167,3 +167,21 @@ pub fn none(s: &mut State) {
     table(s).filter = TextEdit::new("ZZZ*");
     s.fields_table_filter();
 }
+
+pub fn generate(s: &mut State) {
+    s.set_view(View::Schematic);
+    s.generate_bom();
+}
+
+pub fn expanded(s: &mut State) {
+    grouped(s);
+    if s.fields_table.is_none() {
+        return;
+    }
+    s.fields_table_expand_all();
+    let t = table(s);
+    let value = t.columns.iter().position(|c| c.name == "Value").unwrap_or(0);
+    let child = t.rows.iter().position(|row| row.place == super::Place::Child).unwrap_or(0);
+    t.active = (child, value);
+    t.anchor = Some((child + 1, value));
+}

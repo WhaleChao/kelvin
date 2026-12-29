@@ -611,6 +611,10 @@ pub fn pick(s: &mut State, index: Option<usize>) {
     let Some(chooser) = s.chooser.as_mut() else { return };
     if let Some(field) = chooser.for_field {
         s.chooser = None;
+        if s.fields_table.is_some() {
+            s.fields_table_footprint(&lib_id);
+            return;
+        }
         if let Some(form) = s.palette.form.as_mut() {
             form.fill(field, &lib_id);
         }
@@ -930,6 +934,7 @@ pub fn view(s: &State, window_h: f32) -> Option<El> {
         let trigger = s.palette.form.as_ref().and_then(|form| form.dialog)
             .and_then(|dialog| dialog.buttons.iter().position(|button| button.label == "Choose Footprint"))
             .and_then(|index| rune::memo::layout(&format!("dialog-button-{index}")))
+            .or_else(|| s.fields_table.as_ref().and_then(|_| rune::memo::layout("fields-cell-tool")))
             .or_else(|| rune::memo::layout("dialog-more"))
             .or_else(|| rune::memo::layout("palette"));
         let width = WIDTH_WITH_PREVIEW.min(window[0] - 2.0 * space::EDGE);

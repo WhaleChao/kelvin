@@ -16,7 +16,7 @@ fn name_variant(s: &mut State, action: crate::fields_table::VariantAction, text:
 }
 
 #[test]
-fn a_cell_edit_while_a_variant_is_current_writes_the_value_of_the_variant_and_leaves_the_default() {
+fn cell_edits_and_a_pasted_range_reach_only_their_cells_and_a_variant_leaves_the_default() {
     use crate::fields_table::VariantAction;
     let mut s = opened_pic();
     let value = table(&mut s).columns.iter().position(|column| column.name == "Value").expect("the table lists Value");
@@ -33,4 +33,22 @@ fn a_cell_edit_while_a_variant_is_current_writes_the_value_of_the_variant_and_le
     assert!(table(&mut s).rows.iter().any(|r| r.cells[value] == "variant-value"), "the variant keeps its value");
     s.fields_table_history(false);
     assert!(table(&mut s).rows.iter().all(|r| r.cells[value] != "variant-value"), "undo takes the value of the variant back");
+
+    s.fields_table_choose_variant(crate::fields_table::DEFAULT_VARIANT);
+    s.fields_table_apply_preset("Grouped By Value");
+    let t = table(&mut s);
+    let value = t.columns.iter().position(|column| column.name == "Value").unwrap();
+    let group = t.rows.iter().position(|row| row.cells[0] == "C6, C7").expect("the demo groups C6 and C7");
+    s.fields_table_expand(group, true);
+    let values = |s: &mut State| -> Vec<(String, String)> { table(s).rows.iter().map(|row| (row.cells[0].clone(), row.cells[value].clone())).collect() };
+    let before = values(&mut s);
+    assert_eq!([&before[group + 1].0, &before[group + 2].0], ["C6", "C7"]);
+    table(&mut s).active = (group + 1, value);
+    s.fields_table_paste("33nF\r\n68nF\r\n");
+    let after = values(&mut s);
+    let of = |list: &[(String, String)], name: &str| list.iter().find(|(reference, _)| reference == name).map(|(_, value)| value.clone());
+    assert_eq!([of(&after, "C6"), of(&after, "C7")], [Some("33nF".to_owned()), Some("68nF".to_owned())]);
+    assert_eq!(of(&after, "C9"), of(&before, "C9"), "the cells past the pasted lines keep their value");
+    s.fields_table_history(false);
+    assert_eq!(values(&mut s), before, "one undo takes the whole paste back");
 }

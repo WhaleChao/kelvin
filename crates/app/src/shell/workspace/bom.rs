@@ -284,6 +284,10 @@ pub fn view(s: &State) -> Option<El> {
     let title = row().h(space::CONTROL).pl(space::EDGE).pr(space::STRIP_PAD).gap(space::BUTTON_GAP).items_center()
         .child(text("Bill of materials").font(ty::LABEL_STRONG).color(c.ink))
         .child(el().grow(1.0))
+        .child(chrome::button(&s.theme.kit, "bom-edit", "Edit fields\u{2026}", chrome::Weight::Secondary).on_press(|s: &mut State| {
+            s.set_view(View::Schematic);
+            s.open_fields_table();
+        }))
         .child(chrome::caps(c, &s.keymap.caps(Action::ToggleBom)))
         .child(chrome::icon_button(c, "bom-close".into(), &rune_kit::glyphs::CLOSE, space::ROW_H, false).role("button").label("Close the bill of materials").on_press(|s: &mut State| s.run(Action::ToggleBom)));
     let body = match bom.table.as_ref() {

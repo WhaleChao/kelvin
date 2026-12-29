@@ -109,7 +109,8 @@ pub fn body(t: &FieldsTable, c: &Colors) -> El {
         .on_press(|s: &mut State| s.fields_table_export())
         .build(&t.kit)
         .key("fields-export");
-    let toolbar = row().h(TOOLBAR_H).px(16.0).gap(12.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Output file").font(ty::LABEL).color(c.ink_muted)).child(output.grow(1.0).min_w(0.0)).child(export);
+    let browse = Button::new("Browse\u{2026}").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).help("Choose the file to write.").on_press_tx(|s: &mut State, tx| s.fields_table_browse(tx)).build(&t.kit).key("fields-browse");
+    let toolbar = row().h(TOOLBAR_H).px(16.0).gap(12.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(text("Output file").font(ty::LABEL).color(c.ink_muted)).child(output.grow(1.0).min_w(0.0)).child(browse).child(export);
     let preview = if lines == 0 {
         col().grow(1.0).center().gap(4.0).child(text("Nothing to export").font(ty::BODY_STRONG).color(c.ink)).child(text("The table has no row. Change the view on the Edit tab.").font(ty::LABEL).color(c.ink_muted))
     } else {

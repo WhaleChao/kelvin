@@ -16,7 +16,6 @@ mod zoom_keys;
 mod fab_board;
 mod export_3d;
 mod export_studio;
-mod bom;
 mod import;
 mod import_board;
 mod job_run;

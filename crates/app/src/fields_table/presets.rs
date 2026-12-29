@@ -147,8 +147,9 @@ impl State {
         if t.opened_with.as_ref().is_none_or(|opened| *opened == view) {
             return;
         }
-        if let Err(error) = self.engine_apply(Call { command: "bom_presets.set".into(), args: json!({ "bom_settings": view }) }) {
-            self.say(Kind::Refusal { near: None }, TITLE, error);
+        match self.engine_apply(Call { command: "bom_presets.set".into(), args: json!({ "bom_settings": view.clone() }) }) {
+            Ok(_) => table(self).opened_with = Some(view),
+            Err(error) => self.say(Kind::Refusal { near: None }, TITLE, error),
         }
     }
 }

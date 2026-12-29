@@ -25,7 +25,10 @@ fn field_row(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
         .build(k)
         .key(format!("fields-group-{at}"))
         .label(format!("Group by {}", column.label));
+    let own = (column.label != column.name).then(|| Cut::Tail.text(&column.name).font(ty::MICRO).color(c.ink_muted).min_w(0.0));
     let name = cells::field_name(format!("fields-field-{at}"), &column.label, c)
+        .gap(crate::theme::step::S1H)
+        .children(own)
         .help(if selected { "Close the field." } else { "Rename, relabel, reorder or remove this field." })
         .on_press(move |s: &mut State| s.fields_table_select_field(at));
     let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::TIP).hover(c.hover).press(c.pressed).child(show).child(name).child(group);

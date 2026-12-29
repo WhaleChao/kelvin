@@ -140,8 +140,9 @@ impl State {
         t.cell = None;
         t.tab = tab;
         t.status = None;
-        if tab == Tab::Export {
-            self.fields_table_preview();
+        match tab {
+            Tab::Export => self.fields_table_preview(),
+            Tab::Edit => self.fields_table_load(),
         }
     }
 
@@ -276,10 +277,33 @@ impl State {
         if t.export.opened_with.as_ref().is_none_or(|opened| *opened == view) {
             return;
         }
-        let args = json!({ "bom_fmt_settings": view.0, "bom_export_filename": view.1 });
-        if let Err(error) = self.engine_apply(Call { command: "bom_presets.set".into(), args }) {
-            self.say(Kind::Refusal { near: None }, TITLE, error);
+        let args = json!({ "bom_fmt_settings": view.0.clone(), "bom_export_filename": view.1.clone() });
+        match self.engine_apply(Call { command: "bom_presets.set".into(), args }) {
+            Ok(_) => table(self).export.opened_with = Some(view),
+            Err(error) => self.say(Kind::Refusal { near: None }, TITLE, error),
         }
+    }
+
+    pub fn fields_table_browse(&mut self, tx: &mut rune::Tx) {
+        let Some(directory) = self.engine.as_ref().map(|engine| engine.design().dir.clone()) else { return };
+        let typed = table(self).export.output.text.trim().to_owned();
+        let named = PathBuf::from(&typed);
+        let name = named.file_name().map(|name| name.to_string_lossy().into_owned()).filter(|name| !name.contains("${"));
+        let options = rune::FileDialogOptions {
+            title: "Bill of Materials Output File".into(),
+            directory: named.parent().filter(|parent| parent.is_absolute()).map(Path::to_path_buf).or_else(|| Some(directory.clone())),
+            file_name: Some(name.unwrap_or_else(|| "bom.csv".to_owned())),
+            ..rune::FileDialogOptions::default()
+        }
+        .filter("CSV and TSV files", &["csv", "tsv"]);
+        tx.save_file(options, move |s: &mut State, result: rune::FileDialogResult, _: &mut rune::Tx| {
+            let Some(t) = s.fields_table.as_mut() else { return };
+            match result {
+                Ok(Some(file)) => t.export.output = TextEdit::new(file.strip_prefix(&directory).unwrap_or(&file).to_string_lossy().into_owned()),
+                Ok(None) => {}
+                Err(error) => t.refuse(error.to_string()),
+            }
+        });
     }
 }
 

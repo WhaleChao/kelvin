@@ -123,7 +123,6 @@ shell/autoplace.rs	wait	4
 shell/autoplace.rs	whole design	1
 shell/board_display.rs	whole design	1
 shell/board_outputs.rs	file	3
-shell/bom.rs	whole design	2
 shell/bots/programs.rs	file	3
 shell/bots/running.rs	file	1
 shell/bots/running.rs	wait	1

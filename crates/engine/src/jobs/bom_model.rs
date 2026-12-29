@@ -290,7 +290,7 @@ struct Column {
 
 struct Row {
     refs: Vec<usize>,
-    item_number: i32,
+    item_number: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -304,6 +304,9 @@ pub struct GridRow {
     pub cells: Vec<String>,
     pub inherited: Vec<bool>,
     pub symbols: Vec<GridSymbol>,
+    pub children: Vec<GridRow>,
+    pub resolved: Vec<String>,
+    pub overridden: Vec<bool>,
 }
 
 pub struct GridSymbol {
@@ -497,9 +500,13 @@ impl<'n, 'a> DataModel<'n, 'a> {
     }
 
     fn update_data_store_symbol_field(&mut self, index: usize, name: &str) {
+        let value = self.field_value(index, name, &self.current_variant);
+        self.store[index].insert(name.to_string(), value);
+    }
+
+    fn field_value(&self, index: usize, name: &str, variant: &str) -> String {
         let reference = &self.references[index];
-        let variant = &self.current_variant;
-        let value = if is_attribute(name) {
+        if is_attribute(name) {
             self.attribute_value(reference, name, variant).to_string()
         } else if let Some(field) = Self::find_field(reference.symbol, name) {
             if field.private { String::new() } else { convert_kiids_to_refs(self.netlist, &self.field_text(reference, field, variant)) }
@@ -507,8 +514,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
             name.to_string()
         } else {
             String::new()
-        };
-        self.store[index].insert(name.to_string(), value);
+        }
     }
 
     fn resolve_symbol_token(&self, reference: &Reference, token: &mut String) -> bool {
@@ -626,7 +632,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
             } else if self.column_is(column, QUANTITY_VARIABLE) {
                 field_value = references.len().to_string();
             } else {
-                field_value = group.item_number.to_string();
+                field_value = group.item_number.map(|number| number.to_string()).unwrap_or_default();
             }
         }
         field_value
@@ -696,7 +702,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
                 continue;
             }
             if !self.grouping_enabled && reference.unit_count <= 1 {
-                rows.push(Row { refs: vec![index], item_number: 0 });
+                rows.push(Row { refs: vec![index], item_number: None });
                 continue;
             }
             let mut matched = false;
@@ -709,7 +715,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
                 }
             }
             if !matched {
-                rows.push(Row { refs: vec![index], item_number: 0 });
+                rows.push(Row { refs: vec![index], item_number: None });
             }
         }
         self.rows = rows;
@@ -722,6 +728,24 @@ impl<'n, 'a> DataModel<'n, 'a> {
             let references = &self.references;
             std_sort::sort_by(&mut row.refs, |&l, &r| str_num_cmp_ignore_case(&references[l].ref_and_number(), &references[r].ref_and_number()).is_lt());
         }
+        self.rows = self.ordered(rows);
+        for (number, row) in self.rows.iter_mut().enumerate() {
+            row.item_number = Some(number as i32 + 1);
+        }
+    }
+
+    fn expanded(&self, group: &Row) -> Vec<Row> {
+        let mut children: Vec<Row> = Vec::new();
+        for &index in &group.refs {
+            match children.iter_mut().find(|child| Self::unit_match(&self.references[index], &self.references[child.refs[0]])) {
+                Some(child) => child.refs.push(index),
+                None => children.push(Row { refs: vec![index], item_number: None }),
+            }
+        }
+        if children.len() < 2 { Vec::new() } else { self.ordered(children) }
+    }
+
+    fn ordered(&self, rows: Vec<Row>) -> Vec<Row> {
         let sort_column = if self.sort_column < self.columns.len() { self.sort_column } else { 0 };
         let by_reference = self.is_reference_column(sort_column);
         let trim = |text: String| text.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']).to_string();
@@ -744,10 +768,7 @@ impl<'n, 'a> DataModel<'n, 'a> {
                 local(value_string_compare(lhs_key, rhs_key))
             }
         });
-        self.rows = keyed.into_iter().map(|(row, _)| row).collect();
-        for (number, row) in self.rows.iter_mut().enumerate() {
-            row.item_number = number as i32 + 1;
-        }
+        keyed.into_iter().map(|(row, _)| row).collect()
     }
 
     pub fn apply_bom_preset(&mut self, preset: &BomPreset) {
@@ -803,26 +824,50 @@ impl<'n, 'a> DataModel<'n, 'a> {
     }
 
     pub fn grid(&self, resolve_vars: bool) -> Vec<GridRow> {
+        self.rows.iter().map(|row| self.grid_row(row, resolve_vars)).collect()
+    }
+
+    pub fn grid_detailed(&self, resolve_vars: bool) -> Vec<GridRow> {
         self.rows
             .iter()
-            .map(|row| GridRow {
-                cells: (0..self.columns.len()).map(|column| self.value(row, column, ", ", "-", resolve_vars, false)).collect(),
-                inherited: (0..self.columns.len()).map(|column| self.row_attribute_inherited_from_sheet(row, column)).collect(),
-                symbols: row
-                    .refs
-                    .iter()
-                    .map(|&index| {
-                        let reference = &self.references[index];
-                        GridSymbol {
-                            id: reference.symbol.uuid,
-                            reference: reference.ref_and_number(),
-                            unit: reference.unit,
-                            sheet: reference.sheet,
-                        }
-                    })
-                    .collect(),
-            })
+            .map(|row| GridRow { children: self.expanded(row).iter().map(|child| self.detailed_row(child, resolve_vars)).collect(), ..self.detailed_row(row, resolve_vars) })
             .collect()
+    }
+
+    fn detailed_row(&self, row: &Row, resolve_vars: bool) -> GridRow {
+        let plain = self.grid_row(row, resolve_vars);
+        let resolved = plain.cells.iter().enumerate().map(|(column, cell)| if cell.contains("${") { self.value(row, column, ", ", "-", true, false) } else { cell.clone() }).collect();
+        let overridden = (0..self.columns.len()).map(|column| self.row_overridden_by_variant(row, column)).collect();
+        GridRow { resolved, overridden, ..plain }
+    }
+
+    fn row_overridden_by_variant(&self, group: &Row, column: usize) -> bool {
+        let name = &self.columns[column].field_name;
+        let derived = self.is_reference_column(column) || self.column_is(column, QUANTITY_VARIABLE) || self.column_is(column, ITEM_NUMBER_VARIABLE);
+        !self.current_variant.is_empty() && !derived && group.refs.iter().any(|&index| self.store[index].get(name).is_some_and(|current| *current != self.field_value(index, name, "")))
+    }
+
+    fn grid_row(&self, row: &Row, resolve_vars: bool) -> GridRow {
+        GridRow {
+            cells: (0..self.columns.len()).map(|column| self.value(row, column, ", ", "-", resolve_vars, false)).collect(),
+            inherited: (0..self.columns.len()).map(|column| self.row_attribute_inherited_from_sheet(row, column)).collect(),
+            symbols: row
+                .refs
+                .iter()
+                .map(|&index| {
+                    let reference = &self.references[index];
+                    GridSymbol {
+                        id: reference.symbol.uuid,
+                        reference: reference.ref_and_number(),
+                        unit: reference.unit,
+                        sheet: reference.sheet,
+                    }
+                })
+                .collect(),
+            children: Vec::new(),
+            resolved: Vec::new(),
+            overridden: Vec::new(),
+        }
     }
 
     pub fn export(&self, settings: &BomFmtPreset) -> String {

@@ -2,11 +2,14 @@
 
 use crate::shell::feedback::Kind;
 
+mod columns;
 mod export;
 mod export_view;
 mod fields;
+mod groups;
 mod panel;
 mod presets;
+mod range;
 pub mod scenes;
 mod variants;
 mod view;
@@ -15,6 +18,9 @@ pub use variants::Action as VariantAction;
 #[cfg(test)]
 pub use variants::DEFAULT as DEFAULT_VARIANT;
 
+use std::collections::HashSet;
+
+pub use groups::{Member, Place, Row};
 use kelvin_engine::core::Call;
 use kelvin_engine::kiid::Kiid;
 use rune::{TextEdit, Tx};
@@ -104,24 +110,16 @@ impl Column {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Member {
-    pub id: String,
-    pub reference: String,
-    pub sheet: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Row {
-    pub cells: Vec<String>,
-    pub inherited: Vec<bool>,
-    pub members: Vec<Member>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Status {
     pub text: String,
     pub error: bool,
     pub undo: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CellTool {
+    Footprint,
+    Document,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +133,11 @@ pub enum Step {
 pub struct FieldsTable {
     pub columns: Vec<Column>,
     pub rows: Vec<Row>,
-    grouped_rows: Vec<(usize, Option<String>)>,
+    groups: Vec<groups::Group>,
+    pub open: HashSet<Member>,
+    pub anchor: Option<(usize, usize)>,
+    pub widths: columns::Widths,
+    pub head_dragged: bool,
     pub total: usize,
     pub settings: Map<String, Value>,
     pub scope: Scope,
@@ -190,36 +192,6 @@ impl FieldsTable {
         self.columns.iter().position(|c| c.name == self.sort_field()).map(|at| (at, ascending))
     }
 
-    fn index_groups(&mut self) {
-        self.grouped_rows.clear();
-        if !self.grouping() {
-            return;
-        }
-        let columns: Vec<_> = self.columns.iter().enumerate().filter_map(|(i, c)| c.group_by.then_some(i)).collect();
-        if columns.is_empty() {
-            return;
-        }
-        let mut previous: Option<&Row> = None;
-        for (i, row) in self.rows.iter().enumerate() {
-            let grouped = row.members.len() > 1;
-            if grouped && previous.is_none_or(|prev| columns.iter().any(|&c| prev.cells.get(c) != row.cells.get(c))) {
-                let value = columns.iter().filter_map(|&c| row.cells.get(c)).find(|cell| !cell.is_empty() && *cell != INDETERMINATE);
-                let count = row.members.len();
-                let label = match value {
-                    Some(value) => format!("{value} \u{2014} {count} symbols"),
-                    None => format!("{count} symbols"),
-                };
-                self.grouped_rows.push((i, Some(label)));
-            }
-            self.grouped_rows.push((i, None));
-            previous = grouped.then_some(row);
-        }
-    }
-
-    fn display_row(&self, i: usize) -> (usize, Option<&str>) {
-        self.grouped_rows.get(i).map_or((i, None), |(row, header)| (*row, header.as_deref()))
-    }
-
     pub fn grouping(&self) -> bool {
         self.settings.get("group_symbols").and_then(Value::as_bool).unwrap_or(false)
     }
@@ -233,7 +205,7 @@ impl FieldsTable {
     }
 
     fn query_args(&self) -> Value {
-        let mut args = json!({ "scope": self.scope.name() });
+        let mut args = json!({ "scope": self.scope.name(), "detail": self.tab == export::Tab::Edit });
         if self.scope != Scope::All
             && let Some(document) = &self.document
         {
@@ -256,12 +228,32 @@ impl FieldsTable {
         self.columns.iter().enumerate().filter(|(_, c)| c.show).collect()
     }
 
-    pub fn row_of(&self, id: &str) -> Option<usize> {
-        self.rows.iter().position(|r| r.members.iter().any(|m| m.id == id))
+    fn member_at(&self, row: usize) -> Option<(Member, bool)> {
+        let row = self.rows.get(row)?;
+        Some((row.members.first()?.clone(), row.place == Place::Child))
     }
 
-    fn first_id(&self, row: usize) -> Option<String> {
-        self.rows.get(row).and_then(|r| r.members.first()).map(|m| m.id.clone())
+    fn cell_name(&self, row: usize, column: usize) -> String {
+        let mut references: Vec<&str> = self.rows[row].members.iter().map(|m| m.reference.as_str()).collect();
+        references.dedup();
+        let label = &self.columns[column].label;
+        match references.as_slice() {
+            [one] => format!("{label} of {one}"),
+            many => format!("{label} of {} symbols", many.len()),
+        }
+    }
+
+    pub fn tool_at(&self, row: usize, column: usize) -> Option<CellTool> {
+        let (c, r) = (self.columns.get(column)?, self.rows.get(row)?);
+        let shown = r.resolved.get(column)?;
+        let address = c.name == "Datasheet" && !matches!(shown.as_str(), "" | "~" | INDETERMINATE);
+        if c.name == "Footprint" {
+            Some(CellTool::Footprint)
+        } else if address || shown.starts_with("https://") || shown.starts_with("http://") {
+            Some(CellTool::Document)
+        } else {
+            None
+        }
     }
 
     fn say(&mut self, text: impl Into<String>, undo: bool) {
@@ -283,7 +275,11 @@ impl State {
         self.fields_table = Some(Box::new(FieldsTable {
             columns: Vec::new(),
             rows: Vec::new(),
-            grouped_rows: Vec::new(),
+            groups: Vec::new(),
+            open: HashSet::new(),
+            anchor: None,
+            widths: self.ui.eeschema.field_editor_field_widths.clone(),
+            head_dragged: false,
             total: 0,
             settings: Map::new(),
             scope: Scope::All,
@@ -361,35 +357,22 @@ impl State {
                     .collect()
             })
             .unwrap_or_default();
-        t.rows = result["rows"]
-            .as_array()
-            .map(|rows| {
-                rows.iter()
-                    .map(|row| Row {
-                        cells: row["cells"].as_array().map(|cells| cells.iter().map(|c| c.as_str().unwrap_or_default().to_owned()).collect()).unwrap_or_default(),
-                        inherited: row["inherited"].as_array().map(|flags| flags.iter().map(|flag| flag.as_bool().unwrap_or(false)).collect()).unwrap_or_default(),
-                        members: row["symbols"]
-                            .as_array()
-                            .map(|symbols| symbols.iter().map(|m| Member { id: text(m, "id"), reference: text(m, "reference"), sheet: text(m, "sheet") }).collect())
-                            .unwrap_or_default(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        t.groups = groups::read(result);
+        t.lay_out_rows();
         if t.settings.is_empty() {
             let mut settings = result["preset"].as_object().cloned().unwrap_or_default();
             settings.remove("fields_ordered");
             t.filter = TextEdit::new(settings.get("filter_string").and_then(Value::as_str).unwrap_or_default());
             t.settings = settings;
         }
-        t.index_groups();
         t.cell = None;
+        t.anchor = t.anchor.filter(|(row, column)| *row < t.rows.len() && *column < t.columns.len());
         t.selected = t.selected.filter(|at| *at < t.columns.len());
         let last_row = t.rows.len().saturating_sub(1);
         let last_column = t.columns.len().saturating_sub(1);
         t.active = (t.active.0.min(last_row), t.active.1.min(last_column));
         if t.filter.text.trim().is_empty() {
-            t.total = t.rows.len();
+            t.total = t.groups.len();
         } else if let Some(result) = self.fields_table_query(false, true) {
             table(self).total = result["rows"].as_array().map_or(0, Vec::len);
         }
@@ -472,6 +455,7 @@ impl State {
         let t = table(self);
         let moved = t.active.0 != row;
         t.active = (row, column);
+        t.anchor = None;
         tx.focus_when_shown(cell_key(row, column), false);
         if moved {
             self.fields_table_probe();
@@ -484,10 +468,10 @@ impl State {
         if t.tab != export::Tab::Edit || !(0..=1).contains(&mode) {
             return;
         }
-        let Some(row) = t.rows.get(t.active.0) else { return };
-        let Some(first) = row.members.first() else { return };
+        let members: Vec<Member> = t.range().0.filter_map(|row| t.rows.get(row)).flat_map(|row| row.members.iter().cloned()).collect();
+        let Some(first) = members.first() else { return };
         let sheet = first.sheet.clone();
-        let ids = row.members.iter().take(if mode == 0 { 1 } else { usize::MAX }).filter_map(|member| Kiid::parse(&member.id)).collect();
+        let ids = members.iter().take(if mode == 0 { 1 } else { usize::MAX }).filter_map(|member| Kiid::parse(&member.id)).collect();
         let index = self.sheets.as_ref().and_then(|sheets| sheets.entries.iter().position(|entry| entry.path == sheet));
         if let Some(index) = index.filter(|&index| self.sheets.as_ref().is_some_and(|sheets| sheets.current != index)) {
             self.go_to_sheet(index);
@@ -515,6 +499,7 @@ impl State {
         let row = (t.active.0 as isize + rows).clamp(0, t.rows.len() as isize - 1) as usize;
         let moved = t.active.0 != row;
         t.active = (row, column);
+        t.anchor = None;
         tx.scroll_into_view(row_key(t, row));
         tx.scroll_into_view(cell_key(row, column));
         tx.focus_when_shown(cell_key(row, column), true);
@@ -549,10 +534,17 @@ impl State {
         let (Some(c), Some(r)) = (t.columns.get(column).cloned(), t.rows.get(row)) else { return };
         let shown = r.cells.get(column).cloned().unwrap_or_default();
         t.active = (row, column);
-        if c.derived() {
+        t.anchor = None;
+        if c.name == "Reference" && r.group() {
+            let open = r.place == Place::Collapsed;
+            self.fields_table_expand(row, open);
+            return;
+        }
+        if c.derived() || c.generated() && !c.attribute() {
             let reason = match c.name.as_str() {
                 "Reference" => "The reference comes from the symbols. Change it in the inspector or with Annotate.",
                 "${QUANTITY}" => "The quantity counts the symbols of the row.",
+                name if name != "${ITEM_NUMBER}" => "This column shows a value that the symbols give.",
                 _ => "The item number follows the order of the rows.",
             };
             t.status = Some(Status { text: reason.into(), error: false, undo: false });
@@ -574,22 +566,12 @@ impl State {
         tx.focus_when_shown("fields-cell-edit", true);
     }
 
-    pub fn fields_table_clear(&mut self) {
-        let t = table(self);
-        let (row, column) = t.active;
-        let Some(c) = t.columns.get(column) else { return };
-        if c.derived() || c.attribute() {
-            return;
-        }
-        self.fields_table_set(row, column, "");
-    }
-
     pub fn fields_table_commit(&mut self, step: Step, tx: &mut Tx) {
         let t = table(self);
         let Some((row, column)) = t.cell.take() else { return };
         let value = t.edit.text.clone();
-        let edited = t.first_id(row);
-        let after = t.first_id(row + 1);
+        let edited = t.member_at(row);
+        let after = t.member_at(row + 1);
         let unchanged = t.rows.get(row).and_then(|r| r.cells.get(column)).is_some_and(|shown| *shown == value);
         t.invalid = None;
         let refused = !unchanged && value != INDETERMINATE && !self.fields_table_set(row, column, &value);
@@ -603,7 +585,7 @@ impl State {
             tx.focus_when_shown("fields-cell-edit", true);
             return;
         }
-        let follow = |id: Option<String>, t: &FieldsTable| id.and_then(|id| t.row_of(&id));
+        let follow = |member: Option<(Member, bool)>, t: &FieldsTable| member.and_then(|(member, child)| t.row_of(&member, child));
         let shown: Vec<usize> = t.shown().into_iter().map(|(at, _)| at).collect();
         if shown.is_empty() {
             return;
@@ -630,41 +612,75 @@ impl State {
     }
 
     fn fields_table_set(&mut self, row: usize, column: usize, value: &str) -> bool {
+        let what = table(self).cell_name(row, column);
+        self.fields_table_apply(&[(row, column, value.to_owned())], &what)
+    }
+
+    fn fields_table_apply(&mut self, edits: &[(usize, usize, String)], what: &str) -> bool {
         let t = table(self);
-        let (Some(c), Some(r)) = (t.columns.get(column), t.rows.get(row)) else { return true };
-        let mut references: Vec<&str> = r.members.iter().map(|m| m.reference.as_str()).collect();
-        references.dedup();
-        let label = c.label.clone();
-        let target = match references.as_slice() {
-            [one] => (*one).to_owned(),
-            many => format!("{} symbols", many.len()),
-        };
-        let calls = if t.variants.is_default() {
-            let edits: Vec<Value> = references.iter().map(|reference| json!({ "reference": reference, "field": c.name, "value": value })).collect();
-            vec![Call { command: "symbol.set_fields".into(), args: json!({ "edits": edits }) }]
+        let calls: Vec<Call> = if t.variants.is_default() {
+            let mut list = Vec::new();
+            for (row, column, value) in edits {
+                let mut references: Vec<&str> = t.rows[*row].members.iter().map(|m| m.reference.as_str()).collect();
+                references.dedup();
+                list.extend(references.iter().map(|reference| json!({ "reference": reference, "field": t.columns[*column].name, "value": value })));
+            }
+            vec![Call { command: "symbol.set_fields".into(), args: json!({ "edits": list }) }]
         } else {
             let variant = &t.variants.current;
-            r.members
-                .iter()
-                .map(|m| match attribute_name(&c.name) {
-                    Some(attribute) => Call {
-                        command: "variant.set_attribute".into(),
-                        args: json!({ "id": m.id, "variant": variant, "sheet_path": m.sheet, "attribute": attribute, "value": value == "1" }),
-                    },
-                    None => Call { command: "variant.set_field".into(), args: json!({ "id": m.id, "variant": variant, "sheet_path": m.sheet, "field": c.name, "text": value }) },
-                })
-                .collect()
+            let one = |m: &Member, field: &str, value: &str| match attribute_name(field) {
+                Some(attribute) => Call {
+                    command: "variant.set_attribute".into(),
+                    args: json!({ "id": m.id, "variant": variant, "sheet_path": m.sheet, "attribute": attribute, "value": value == "1" }),
+                },
+                None => Call { command: "variant.set_field".into(), args: json!({ "id": m.id, "variant": variant, "sheet_path": m.sheet, "field": field, "text": value }) },
+            };
+            edits.iter().flat_map(|(row, column, value)| t.rows[*row].members.iter().map(|m| one(m, &t.columns[*column].name, value))).collect()
         };
         let result = self.engine_apply_all(&calls);
         let t = table(self);
         let accepted = result.is_ok();
         match result {
-            Ok(Some(_)) => t.say(format!("{label} of {target} changed."), true),
+            Ok(Some(_)) => t.say(format!("{what} changed."), true),
             Ok(None) => t.status = None,
-            Err(error) => t.refuse(format!("{label} of {target} not changed. {error}")),
+            Err(error) => t.refuse(format!("{what} not changed. {error}")),
         }
         self.fields_table_load();
         accepted
+    }
+
+    pub fn fields_table_footprint(&mut self, lib_id: &str) {
+        let (row, _) = table(self).active;
+        let Some(column) = table(self).columns.iter().position(|c| c.name == "Footprint") else { return };
+        if row < table(self).rows.len() {
+            self.fields_table_set(row, column, lib_id);
+        }
+    }
+
+    pub fn fields_table_cell_tool(&mut self) {
+        let t = table(self);
+        let (row, column) = t.active;
+        match t.tool_at(row, column) {
+            Some(CellTool::Footprint) => crate::shell::chooser::open_for_field(self, "Footprint"),
+            Some(CellTool::Document) => {
+                let address = t.rows[row].resolved[column].clone();
+                self.show_document(&address);
+            }
+            None => {}
+        }
+    }
+
+    pub fn fields_table_save(&mut self) {
+        self.fields_table_persist_view();
+        self.fields_table_persist_export();
+        self.run(crate::shell::keymap::Action::Save);
+    }
+
+    pub fn generate_bom(&mut self) {
+        self.open_fields_table();
+        if self.fields_table.is_some() {
+            self.fields_table_tab(export::Tab::Export);
+        }
     }
 
     pub fn fields_table_history(&mut self, redo: bool) {

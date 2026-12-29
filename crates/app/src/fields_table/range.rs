@@ -1,0 +1,149 @@
+// Port of KiCad 10.0.8 common/grid_tricks.cpp (cutcopy, paste_clipboard, paste_text, onKeyDown) and eeschema/dialogs/dialog_symbol_fields_table.cpp (OnTableRangeSelected): the range of cells of the table, and its copy, cut, paste and clear.
+
+use rune::Tx;
+
+use super::{FieldsTable, INDETERMINATE, cell_key, row_key, table};
+use crate::shell::State;
+
+fn attribute_text(typed: &str) -> Option<&'static str> {
+    match typed.trim().to_lowercase().as_str() {
+        "1" | "yes" | "true" => Some("1"),
+        "0" | "no" | "false" | "" => Some("0"),
+        _ => None,
+    }
+}
+
+fn lines_of(text: &str) -> Vec<Vec<String>> {
+    let text = text.replace("\r\n", "\n");
+    text.strip_suffix('\n').unwrap_or(&text).split('\n').map(|line| line.split('\t').map(str::to_owned).collect()).collect()
+}
+
+impl FieldsTable {
+    fn shown_places(&self) -> Vec<usize> {
+        self.shown().into_iter().map(|(at, _)| at).collect()
+    }
+
+    pub fn range(&self) -> (std::ops::RangeInclusive<usize>, Vec<usize>) {
+        let shown = self.shown_places();
+        let place = |column: usize| shown.iter().position(|&at| at == column).unwrap_or(0);
+        let (row, column) = self.active;
+        let (from_row, from_column) = self.anchor.unwrap_or(self.active);
+        let (a, b) = (place(column), place(from_column));
+        let columns = shown.get(a.min(b)..=a.max(b)).unwrap_or_default().to_vec();
+        (row.min(from_row)..=row.max(from_row), columns)
+    }
+
+    pub fn in_range(&self, row: usize, column: usize) -> bool {
+        if self.anchor.is_none() {
+            return false;
+        }
+        let (rows, columns) = self.range();
+        rows.contains(&row) && columns.contains(&column)
+    }
+
+    pub fn range_text(&self) -> String {
+        let (rows, columns) = self.range();
+        rows.filter_map(|row| self.rows.get(row))
+            .map(|row| columns.iter().map(|&column| row.cells.get(column).map_or("", String::as_str)).collect::<Vec<_>>().join("\t"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn accepts(&self, row: usize, column: usize) -> bool {
+        self.columns.get(column).is_some_and(|c| !c.derived() && (c.attribute() || !c.generated())) && self.rows.get(row).is_some_and(|r| r.inherited.get(column) != Some(&true))
+    }
+}
+
+impl State {
+    pub fn fields_table_extend(&mut self, row: usize, column: usize, tx: &mut Tx) {
+        let t = table(self);
+        if t.anchor.is_none() {
+            t.anchor = Some(t.active);
+        }
+        t.active = (row, column);
+        tx.scroll_into_view(row_key(t, row));
+        tx.focus_when_shown(cell_key(row, column), true);
+        self.fields_table_probe();
+    }
+
+    pub fn fields_table_extend_step(&mut self, rows: isize, columns: isize, tx: &mut Tx) {
+        let t = table(self);
+        let shown = t.shown_places();
+        if shown.is_empty() || t.rows.is_empty() {
+            return;
+        }
+        let at = shown.iter().position(|&c| c == t.active.1).unwrap_or(0) as isize;
+        let column = shown[(at + columns).clamp(0, shown.len() as isize - 1) as usize];
+        let row = (t.active.0 as isize + rows).clamp(0, t.rows.len() as isize - 1) as usize;
+        self.fields_table_extend(row, column, tx);
+    }
+
+    pub fn fields_table_select_all(&mut self) {
+        let t = table(self);
+        let shown = t.shown_places();
+        let (Some(&first), Some(&last)) = (shown.first(), shown.last()) else { return };
+        if t.rows.is_empty() {
+            return;
+        }
+        t.anchor = Some((t.rows.len() - 1, last));
+        t.active = (0, first);
+    }
+
+    pub fn fields_table_copy(&mut self, cut: bool, tx: &mut Tx) {
+        tx.copy(table(self).range_text());
+        if cut {
+            self.fields_table_clear();
+        }
+    }
+
+    pub fn fields_table_paste(&mut self, text: &str) {
+        let t = table(self);
+        let lines = lines_of(text);
+        let (rows, columns) = t.range();
+        let one = lines.len() == 1 && lines[0].len() == 1;
+        let shown = t.shown_places();
+        let mut wanted = Vec::new();
+        if one {
+            wanted.extend(rows.flat_map(|row| columns.iter().map(move |&column| (row, column))).map(|(row, column)| (row, column, lines[0][0].clone())));
+        } else {
+            let first = columns.first().and_then(|column| shown.iter().position(|at| at == column)).unwrap_or(0);
+            for (row, line) in (*rows.start()..t.rows.len()).zip(&lines) {
+                wanted.extend(shown[first..].iter().zip(line).map(|(&column, cell)| (row, column, cell.clone())));
+            }
+        }
+        self.fields_table_write(wanted);
+    }
+
+    pub fn fields_table_clear(&mut self) {
+        let t = table(self);
+        let (rows, columns) = t.range();
+        let cells = rows.flat_map(|row| columns.iter().map(move |&column| (row, column)));
+        let wanted = cells.filter(|&(_, column)| !t.columns[column].attribute()).map(|(row, column)| (row, column, String::new())).collect();
+        self.fields_table_write(wanted);
+    }
+
+    fn fields_table_write(&mut self, wanted: Vec<(usize, usize, String)>) {
+        let t = table(self);
+        let asked = wanted.len();
+        let mut edits = Vec::new();
+        let mut skipped = 0;
+        for (row, column, value) in wanted {
+            let value = if t.columns[column].attribute() { attribute_text(&value).map(str::to_owned) } else { Some(value) };
+            match value.filter(|value| value != INDETERMINATE && t.accepts(row, column)) {
+                Some(value) if t.rows[row].cells[column] == value => {}
+                Some(value) => edits.push((row, column, value)),
+                None => skipped += 1,
+            }
+        }
+        if edits.is_empty() {
+            if skipped > 0 && skipped == asked {
+                t.refuse("These cells cannot be changed here.");
+            }
+            return;
+        }
+        let what = if let [(row, column, _)] = edits.as_slice() { t.cell_name(*row, *column) } else { format!("{} cells", edits.len()) };
+        if self.fields_table_apply(&edits, &what) && skipped > 0 {
+            table(self).say(format!("{what} changed, {skipped} left out: they cannot be changed here."), true);
+        }
+    }
+}

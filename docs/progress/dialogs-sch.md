@@ -262,3 +262,12 @@ The user's task:
 - The output file name takes `${TITLE}`, `${ISSUE_DATE}`, `${REVISION}`, `${COMPANY}` and `${COMMENT1}` to `${COMMENT9}` from the title block of the current sheet.
 - Tests: `a_cell_edit_while_a_variant_is_current_writes_the_value_of_the_variant_and_leaves_the_default`; `the_output_file_name_of_the_export_tab_expands_text_variables_and_the_project_folder` now checks the title block variables. Scenes: the three of slice 3g to 3h are unchanged.
 - Nothing is open in the row. It carries the mark `READY FOR CONFIRMATION (rule 14, size L)`.
+
+### 2026-12-29, the symbol fields table as a BOM manager (branch `bom-editor`)
+
+- Task: an engineer completes part numbers, values and footprints of a whole design before an order, several times for each board. The shortest path is one table with the groups of the BOM, open to the single symbol, filled from a spreadsheet.
+- Done, from KiCad 10.0.8 `fields_data_model.cpp`, `dialog_symbol_fields_table.cpp` and `grid_tricks.cpp`: open and close a group and edit one symbol of it; a range of cells with copy, cut, paste and clear in one undo step; column width (kept in `field_editor.field_widths`) and order by dragging; the footprint chooser and the document of a cell; the tint of a value that the current variant sets; the resolved text of a cell with variables; the fields panel that hides; Browse for the output file; Save schematic. `Generate Bill of Materials...` opens the Export tab, as `SCH_EDITOR_CONTROL::GenerateBOM` does; its old form is gone. The BOM list (`Alt+B`) has Edit fields.
+- Engine: `symbol.fields_table` takes `detail` and then answers `children`, `resolved` and `overridden`.
+- Kept from Kelvin's own design: an edit applies at once and undo takes it back. KiCad holds the edits until OK or Apply.
+- Remaining: a drag over cells to select them (Shift with a click or an arrow does it now); the context menu of a cell.
+- Judged by eye with replayed input: `symbol-fields-table-expanded`, `symbol-fields-table-grouped`, `generate-bom`, `workspace-bom`. Not seen in a window: the system clipboard, the save dialog of Browse, the start of an outside PDF program, the tint of a variant.

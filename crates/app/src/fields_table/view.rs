@@ -22,6 +22,7 @@ use crate::theme::{Colors, radius, space, text as ty};
 const INLINE_VARIANTS_FROM: f32 = 1500.0;
 const BAR_H: f32 = 52.0;
 const SUPPLY_W: f32 = 92.0;
+const TOOLS_W: f32 = 880.0;
 const TOOLBAR_H: f32 = 52.0;
 const HANDLE_W: f32 = 6.0;
 const DRAGGED: f32 = 8.0;
@@ -427,13 +428,14 @@ fn toolbar(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>, compact: bool) -> E
         })
         .build(k, layer);
     let group = Checkbox::new(t.grouping()).label("Group symbols").on_toggle(|s: &mut State| s.fields_table_group_symbols()).build(k).key("fields-group-symbols");
+    let dnp = Checkbox::new(t.includes_dnp()).label("Show DNP").on_toggle(|s: &mut State| s.fields_table_include(true)).build(k).key("fields-include-dnp").help("Show the symbols marked Do not populate, in the chosen variant. The export follows this choice.");
     let expand = t.grouped.then(|| {
         let open = t.all_expanded();
         Button::new(if open { "Collapse all" } else { "Expand all" }).variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).on_press(|s: &mut State| s.fields_table_expand_all()).build(k).key("fields-expand-all")
     });
     let regroup = t.loose.then(|| Button::new("Regroup").variant(ButtonVariant::Ghost).control_size(ControlSize::Regular).icon(&icons::REFRESH).help("Sort and group the rows again by their new values.").on_press(|s: &mut State| s.fields_table_regroup()).build(k).key("fields-regroup"));
     let filter = col().w(filter_w).gap(crate::theme::step::HALF).child(filter).child(text("\u{2193} to edit first row").font(ty::MICRO).color(c.ink_muted));
-    row().h(TOOLBAR_H).px(16.0).gap(if compact { 8.0 } else { 16.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group).children(expand).children(regroup)
+    row().h(TOOLBAR_H).px(16.0).gap(if compact { 8.0 } else { 16.0 }).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(filter).child(scope).child(group).child(dnp).children(expand).children(regroup)
 }
 
 fn boards(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
@@ -506,7 +508,9 @@ pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {
     let (above, beside) = if inline { (variants, None) } else { (None, variants) };
     let (side, body) = match t.tab {
         Tab::Edit => {
-            let tools = col().child(toolbar(t, c, &mut layer, compact)).children(beside);
+            let line = toolbar(t, c, &mut layer, compact);
+            let line = if room < TOOLS_W { col().key("fields-tools").w_full().scroll_x().scroll_edge_fade(24.0).child(line.w(TOOLS_W)) } else { line };
+            let tools = col().child(line).children(beside);
             let tools = if room < 560.0 { col().w_full().scroll_x().scroll_edge_fade(24.0).child(tools.w(560.0)) } else { tools };
             let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(tools).child(grid(t, supplies, c, room));
             (controls(t, supplies, c, short), body)

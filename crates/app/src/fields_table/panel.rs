@@ -131,7 +131,6 @@ fn add_field(t: &FieldsTable, c: &Colors) -> El {
 fn include(t: &FieldsTable, c: &Colors) -> El {
     let mode = t.probe;
     let k = &t.kit;
-    let dnp = Checkbox::new(t.includes_dnp()).on_toggle(|s: &mut State| s.fields_table_include(true)).build(k).key("fields-include-dnp").label("Include symbols marked Do not populate");
     let bom = Checkbox::new(t.includes_excluded_from_bom())
         .on_toggle(|s: &mut State| s.fields_table_include(false))
         .build(k)
@@ -144,7 +143,6 @@ fn include(t: &FieldsTable, c: &Colors) -> El {
     col()
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
         .child(group_label(c, "Include in the table"))
-        .child(line(dnp, "Do not populate (DNP)"))
         .child(line(bom, "Excluded from the BOM"))
         .child(group_label(c, "Cross-probe"))
         .child(line(probe("fields-probe-highlight", "Highlight on cross-probe", mode == 0, 0), "Highlight on canvas"))

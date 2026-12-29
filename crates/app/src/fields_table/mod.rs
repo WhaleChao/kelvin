@@ -8,7 +8,7 @@ mod export_view;
 mod fields;
 mod groups;
 pub mod keys;
-mod panel;
+pub mod panel;
 mod presets;
 mod range;
 pub mod scenes;
@@ -156,7 +156,7 @@ pub struct FieldsTable {
     pub selected: Option<usize>,
     pub name_edit: TextEdit,
     pub label_edit: TextEdit,
-    pub new_field: TextEdit,
+    pub new_field: Option<TextEdit>,
     pub field_error: Option<String>,
     pub new_error: Option<String>,
     pub status: Option<Status>,
@@ -303,7 +303,7 @@ impl State {
             selected: None,
             name_edit: TextEdit::new(""),
             label_edit: TextEdit::new(""),
-            new_field: TextEdit::new(""),
+            new_field: None,
             field_error: None,
             new_error: None,
             status: None,

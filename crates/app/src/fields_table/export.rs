@@ -206,9 +206,9 @@ impl State {
         self.fields_table_write_formats(list, text);
     }
 
-    pub fn fields_table_format_delete(&mut self) {
+    pub fn fields_table_format_delete(&mut self, name: &str) {
         let t = table(self);
-        let Some(preset) = t.export.current_preset().and_then(|at| t.export.presets.get(at)).filter(|p| !p.read_only).cloned() else { return };
+        let Some(preset) = t.export.presets.iter().find(|p| p.name == name && !p.read_only).cloned() else { return };
         let list: Vec<Value> = t.export.presets.iter().filter(|p| !p.read_only && p.name != preset.name).map(|p| p.value.clone()).collect();
         self.fields_table_write_formats(list, format!("Format preset {} deleted.", preset.name));
     }

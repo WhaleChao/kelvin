@@ -1,4 +1,4 @@
-// Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table.cpp (SetupAllColumnProperties, OnColMove, OnTableColSize, OnSidebarToggle): the width and the order of the columns, and the panel of the fields.
+// Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table.cpp (SetupAllColumnProperties, OnColMove, OnTableColSize): the width and the order of the columns.
 
 use std::collections::BTreeMap;
 
@@ -54,11 +54,5 @@ impl State {
         t.anchor = None;
         t.selected = None;
         self.fields_table_load();
-    }
-
-    pub fn fields_table_sidebar(&mut self) {
-        let hidden = &mut self.ui.eeschema.field_editor_sidebar_collapsed;
-        *hidden = !*hidden;
-        save_app_settings(new_eeschema_settings, &self.ui.eeschema);
     }
 }

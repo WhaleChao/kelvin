@@ -2,11 +2,11 @@
 
 use std::borrow::Cow;
 
-use rune::{Color, Cursor, El, GrowthSpec, col, el, row, spacer, text};
+use rune::{Color, Cursor, El, GrowthSpec, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, TextInput};
 
 use super::export::Tab;
-use super::panel::{Kind, PresetList, SIDE_W, presets};
+use super::panel::{Kind, PresetList, presets};
 use super::{FieldsTable, table};
 use crate::cells::ROW_H;
 use crate::shell::State;
@@ -14,7 +14,6 @@ use crate::shell::chrome::{Cut, group_label};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const LINE_H: f32 = 18.0;
-const LABEL_W: f32 = 112.0;
 pub const TOOLBAR_H: f32 = 52.0;
 
 fn delimiter_name(text: &str) -> &'static str {
@@ -32,7 +31,7 @@ fn delimiter_name(text: &str) -> &'static str {
 
 fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, edit: &rune::TextEdit, access: fn(&mut State) -> &mut rune::TextEdit) -> El {
     let input = TextInput::new(edit)
-        .width(Some(64.0))
+        .width(Some(48.0))
         .label(name)
         .text_style(ty::LABEL)
         .height(ROW_H)
@@ -40,7 +39,7 @@ fn delimiter(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str,
         .on_change(|s: &mut State, _| s.fields_table_preview())
         .build(&t.kit)
         .key(key);
-    row().gap(8.0).items_center().px(space::ROW_PAD).child(text(name).font(ty::LABEL).color(c.ink_muted).w(LABEL_W).shrink()).child(text(delimiter_name(&edit.text)).font(ty::LABEL).color(c.ink).w(80.0).shrink()).child(input)
+    row().gap(8.0).items_center().px(space::ROW_PAD).child(Cut::Tail.text(name.trim_end_matches(" delimiter")).font(ty::LABEL).color(c.ink_muted).grow(1.0).min_w(0.0)).child(text(delimiter_name(&edit.text)).font(ty::LABEL).color(c.ink)).child(input)
 }
 
 fn keep(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, on: bool, flip: fn(&mut State)) -> El {
@@ -50,9 +49,9 @@ fn keep(t: &FieldsTable, c: &Colors, name: &'static str, key: &'static str, on: 
 
 pub fn side(t: &FieldsTable, c: &Colors) -> El {
     let e = &t.export;
-    let list = PresetList { kind: Kind::Format, title: "Format preset", presets: &e.presets, current: e.current_preset(), naming: e.naming.as_ref(), error: e.preset_error.as_ref() };
-    col().w(SIDE_W)
-        .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
+    let list = PresetList { kind: Kind::Format, presets: &e.presets, current: e.current_preset(), naming: e.naming.as_ref(), error: e.preset_error.as_ref() };
+    col().px(space::STRIP_PAD)
+        .child(group_label(c, "Format presets"))
         .child(presets(t, &list, c))
         .child(group_label(c, "Delimiters"))
         .child(
@@ -75,8 +74,7 @@ pub fn side(t: &FieldsTable, c: &Colors) -> El {
                     s.fields_table_preview();
                 })),
         )
-        .child(spacer())
-        .child(text("A tab is typed as \\t.").font(ty::MICRO).color(c.ink_muted).px(space::ROW_PAD).pb(8.0))
+        .child(text("A tab is typed as \\t.").font(ty::MICRO).color(c.ink_muted).px(space::ROW_PAD).py(space::ROW_PAD))
 }
 
 fn preview_key(_s: &State, i: usize) -> Cow<'_, str> {

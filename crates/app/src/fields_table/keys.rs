@@ -18,6 +18,8 @@ fn stays(action: Action) -> bool {
             | Action::NextTab
             | Action::PreviousTab
             | Action::AgentWorkspace
+            | Action::ToggleLeftDock
+            | Action::ProjectFiles
     )
 }
 

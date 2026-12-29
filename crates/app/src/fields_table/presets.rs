@@ -117,9 +117,9 @@ impl State {
         self.fields_table_write_presets(list, text);
     }
 
-    pub fn fields_table_delete_preset(&mut self) {
+    pub fn fields_table_delete_preset(&mut self, name: &str) {
         let t = table(self);
-        let Some(preset) = t.current_preset().and_then(|at| t.presets.get(at)).filter(|p| !p.read_only).cloned() else { return };
+        let Some(preset) = t.presets.iter().find(|p| p.name == name && !p.read_only).cloned() else { return };
         let list: Vec<Value> = t.presets.iter().filter(|p| !p.read_only && p.name != preset.name).map(|p| p.value.clone()).collect();
         self.fields_table_write_presets(list, format!("Preset {} deleted.", preset.name));
     }

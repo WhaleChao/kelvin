@@ -387,7 +387,19 @@ pub fn stored_open(s: &State, side: Side) -> bool {
     }
 }
 
+pub(super) fn bom_sidebar(s: &State, width: f32) -> f32 {
+    let layout = layout_of(s);
+    if !layout.sidebar || !s.ui.panels {
+        return 0.0;
+    }
+    let sidebar = layout.sidebar_w.clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+    if width - sidebar < MIN_CANVAS_W { 0.0 } else { sidebar }
+}
+
 pub fn has_content(s: &State, side: Side) -> bool {
+    if s.bom_shown() {
+        return side == Side::Left;
+    }
     if side == Side::Right && matches!(s.ui.view, View::Board | View::Schematic) {
         return matches!(s.opening, Opening::Ready);
     }
@@ -769,7 +781,14 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
     let width = frame.sidebar;
     let route = super::tools::route::inspector(s);
     let route_h = route.as_ref().map_or(0.0, |(_, height)| *height);
-    let body = if files::chosen(s) {
+    let bom = s.bom_shown();
+    let route = route.filter(|_| !bom);
+    let route_h = if bom { 0.0 } else { route_h };
+    let body = if bom && !files::chosen(s) {
+        crate::fields_table::panel::sidebar(s, content_h)
+    } else if bom {
+        files::pane(s, content_h)
+    } else if files::chosen(s) {
         files::pane(s, inspector::navigator_room(s, content_h) - route_h)
     } else if let Some(vcs) = crate::vcs::view(s) {
         col().key("sidebar-vcs").grow(1.0).min_h(96.0).min_w(0.0).child(vcs)
@@ -800,7 +819,7 @@ pub fn left(s: &State, frame: &Frame) -> Option<El> {
             View::Symbol => col().grow(1.0).min_h(96.0).min_w(0.0).child(symbol_editor::panel(s, content_h)),
         }
     };
-    let body = if matches!(s.ui.view, View::Board | View::Schematic) && (!s.vcs.open || files::chosen(s)) {
+    let body = if matches!(s.ui.view, View::Board | View::Schematic) && (!s.vcs.open || files::chosen(s)) && !bom {
         let upper = if let Some((route, _)) = route {
             col().grow(1.0).min_h(0.0).child(body).child(route)
         } else {

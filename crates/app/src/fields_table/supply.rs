@@ -9,6 +9,7 @@ use kelvin_engine::parts::jlc::Wanted;
 use kelvin_engine::parts::{Fetcher, PartNumber};
 use rune::TextEdit;
 
+use super::panel::Foot;
 use super::groups::{Member, Row};
 use super::{Column, FieldsTable, INDETERMINATE, table};
 use crate::shell::State;
@@ -54,11 +55,12 @@ pub struct Supplies {
     pub last: Option<Member>,
     pub boards: TextEdit,
     pub shown: [bool; 3],
+    pub foot: Foot,
 }
 
 impl Default for Supplies {
     fn default() -> Supplies {
-        Supplies { offers: HashMap::new(), job: None, last: None, boards: TextEdit::new("1"), shown: [true; 3] }
+        Supplies { offers: HashMap::new(), job: None, last: None, boards: TextEdit::new("1"), shown: [true; 3], foot: Foot::default() }
     }
 }
 

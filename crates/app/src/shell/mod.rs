@@ -1130,7 +1130,7 @@ impl State {
     }
 
     pub(crate) fn set_view(&mut self, view: View) {
-        if self.ui.view == view {
+        if self.bom_shown() && !self.leave_fields_table() || self.ui.view == view {
             return;
         }
         let split_open = self.split.on; whats_new::withdraw(self); self.remember_footprint_preset();
@@ -1585,7 +1585,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         root = root.child(chrome_stop(crate::project_manager::welcome::view(s, [window_w, window_h]), 1));
     } else if manager.is_some() {
         root = root.children(manager);
-    } else if page { root = root.children(s.fields_table.as_ref().map(|t| chrome_stop(crate::fields_table::page(s, t, frame.free()), 4).preserve_focus_on_press(false)));
+    } else if page { root = root.children(dock::left(s, &frame).map(|l| l.tab_index(4))).children(dock::splitters(s, &frame)).children(s.fields_table.as_ref().map(|t| chrome_stop(crate::fields_table::page(s, t, frame.free()), 4).preserve_focus_on_press(false)));
     } else {
         root = root
             .children(dock::left(s, &frame).map(|l| l.tab_index(4)))

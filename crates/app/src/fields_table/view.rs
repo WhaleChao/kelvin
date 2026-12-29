@@ -9,7 +9,6 @@ use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, Select, SelectAppea
 use super::export::Tab;
 use super::export_view::{self, tabs};
 use super::variants;
-use super::panel::{SIDE_W, controls};
 use super::columns::{LEAST_W, Widths, moved_to};
 use super::supply::{Known, NAMES, Supplies, price_text, total_text};
 use super::{CellTool, Column, FieldsTable, Place, Row, Scope, Step, cell_key, row_key, table};
@@ -19,7 +18,7 @@ use crate::shell::keymap::Action;
 use crate::shell::{State, View, icons};
 use crate::theme::{Colors, radius, space, text as ty};
 
-const INLINE_VARIANTS_FROM: f32 = 1500.0;
+const INLINE_VARIANTS_FROM: f32 = 1300.0;
 const BAR_H: f32 = 52.0;
 const SUPPLY_W: f32 = 92.0;
 const TOOLS_W: f32 = 880.0;
@@ -499,28 +498,22 @@ pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {
     let c = &s.theme.c;
     let supplies = &s.workspace.supplies;
     let mut layer = Vec::new();
-    let hidden = t.tab == Tab::Edit && s.ui.eeschema.field_editor_sidebar_collapsed;
-    let room = if hidden { width } else { width - SIDE_W };
+    let room = width;
     let compact = room < 660.0;
-    let short = height < 760.0;
     let inline = width >= INLINE_VARIANTS_FROM;
     let variants = (t.tab == Tab::Edit).then(|| variants::strip(t, c, &mut layer, compact, !inline));
     let (above, beside) = if inline { (variants, None) } else { (None, variants) };
-    let (side, body) = match t.tab {
+    let body = match t.tab {
         Tab::Edit => {
             let line = toolbar(t, c, &mut layer, compact);
             let line = if room < TOOLS_W { col().key("fields-tools").w_full().scroll_x().scroll_edge_fade(24.0).child(line.w(TOOLS_W)) } else { line };
             let tools = col().child(line).children(beside);
             let tools = if room < 560.0 { col().w_full().scroll_x().scroll_edge_fade(24.0).child(tools.w(560.0)) } else { tools };
-            let body = col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(tools).child(grid(t, supplies, c, room));
-            (controls(t, supplies, c, short), body)
+            col().grow(1.0).min_w(0.0).min_h(0.0).h_full().child(tools).child(grid(t, supplies, c, room))
         }
-        Tab::Export => (export_view::side(t, c), export_view::body(t, c).h_full()),
+        Tab::Export => export_view::body(t, c).h_full(),
     };
-    let side = if short { crate::shell::chrome::scrolled(col().key("fields-options-scroll").min_h(0.0)).child(side) } else { side };
-    let words = if hidden { "Show the fields panel" } else { "Hide the fields panel" };
-    let sidebar = (t.tab == Tab::Edit).then(|| crate::shell::chrome::icon_button(c, "fields-sidebar".into(), &icons::SIDEBAR, space::ICON_BUTTON, !hidden).role("button").label(words).help(words).on_press(|s: &mut State| s.fields_table_sidebar()));
-    let bar = row().h(BAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(sidebar).child(tabs(t, c)).children(above).child(spacer()).child(actions(s, t, c));
+    let bar = row().h(BAR_H).px(16.0).gap(16.0).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).child(tabs(t, c)).children(above).child(spacer()).child(actions(s, t, c));
     col()
         .key("bom-page")
         .role("region")
@@ -529,7 +522,7 @@ pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {
         .size(width, height)
         .fill(c.panel)
         .child(bar)
-        .child(row().grow(1.0).min_h(0.0).children((!hidden).then(|| side.h_full().w(SIDE_W))).child(body))
+        .child(row().grow(1.0).min_h(0.0).child(body))
         .child(footer(s, t, c))
         .children(layer)
 }

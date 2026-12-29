@@ -123,7 +123,7 @@ impl State {
 
     pub fn fields_table_add_field(&mut self, tx: &mut Tx) {
         let t = table(self);
-        let name = t.new_field.text.clone();
+        let name = t.new_field.as_ref().map(|edit| edit.text.trim().to_owned()).unwrap_or_default();
         if name.is_empty() {
             t.new_error = Some("Field must have a name.".into());
             return;
@@ -141,7 +141,7 @@ impl State {
             Ok(_) => {
                 let t = table(self);
                 t.columns.push(super::Column { name: name.clone(), label: name.clone(), show: true, group_by: false });
-                t.new_field = TextEdit::new("");
+                t.new_field = None;
                 t.new_error = None;
                 t.selected = None;
                 t.say(format!("Added field {name} to every symbol."), true);

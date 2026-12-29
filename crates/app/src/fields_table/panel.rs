@@ -1,43 +1,114 @@
-// Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp: the view controls grid (Show, Group by, label), the Add, Rename and Remove Field buttons, and the DNP and BOM items of the menu, as a list that opens its field in place.
+// Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp: the view controls grid (Show, Group by, label), the Add, Rename and Remove Field buttons, the view presets, and the BOM and cross-probe items of the menu, as the sidebar of the bill of materials.
 
-use rune::{Color, Cursor, El, Key, col, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, TextInput};
+use rune::{Color, Cursor, El, Key, TextEdit, col, el, icon, row, spacer, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, TextInput, glyphs};
 
+use super::export::Tab;
 use super::presets::Preset;
-use super::supply::{NAMES, Supplies};
-use super::{Column, FieldsTable, table};
-use crate::cells::{self, AddField, ROW_H};
-use crate::shell::chrome::{Cut, group_label};
+use super::supply::NAMES;
+use super::{Column, FieldsTable, export_view, table};
+use crate::cells::ROW_H;
+use crate::shell::chrome::{Cut, icon_button, scrolled, swap, weighted};
+use crate::shell::dock::files;
+use crate::shell::keymap::Action;
+use crate::shell::layers_panel::{check_row, disclosure, tab_button};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
-pub const SIDE_W: f32 = 300.0;
+const MARK_W: f32 = 24.0;
+const FOOT_SHARE: f32 = 0.6;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Foot {
+    pub presets: bool,
+    pub supplier: bool,
+    pub options: bool,
+}
+
+pub fn header(s: &State) -> El {
+    let c = &s.theme.c;
+    let covered = files::chosen(s);
+    let export = s.fields_table.as_ref().is_some_and(|t| t.tab == Tab::Export);
+    let name = if export { "Format" } else { "Fields" };
+    let title = if files::offered(s) { tab_button(s, name, !covered, |s| files::choose(s, false)) } else { text(name).font(ty::LABEL_STRONG).color(c.ink).pl(space::ROW_PAD) };
+    let count = s.fields_table.as_ref().filter(|_| !export).map(|t| text(t.columns.len().to_string()).font(ty::FIGURE).color(c.ink));
+    let hide = if covered {
+        files::hide(s)
+    } else {
+        icon_button(c, "fields-hide".into(), &icons::PANEL_HIDE, space::ROW_H, false).label("Hide the sidebar").help("Hide the sidebar").help_keys(s.keymap.caps(Action::ToggleLeftDock)).on_press(|s: &mut State| s.run(Action::ToggleLeftDock))
+    };
+    row().h(space::CONTROL).px(space::STRIP_PAD).gap(crate::theme::step::HALF).items_center().children(files::tab(s)).child(title).children(count).child(spacer()).child(hide)
+}
+
+fn eye(c: &Colors, key: String, name: &str, on: bool, press: impl Fn(&mut State) + 'static) -> El {
+    let words = format!("{} {name}", if on { "Hide" } else { "Show" });
+    el().key(key)
+        .size(MARK_W, MARK_W)
+        .center()
+        .radius(radius::TIP)
+        .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
+        .focusable(true)
+        .role("switch")
+        .checked(on)
+        .label(words.clone())
+        .help(words)
+        .on_press(press)
+        .child(swap(&glyphs::EYE, &glyphs::EYE_OFF, !on, 16.0, if on { c.ink_muted } else { c.ink_muted.alpha(0.7) }))
+}
+
+fn group_mark(c: &Colors, at: usize, column: &Column) -> El {
+    if column.derived() && column.name != "Reference" {
+        return el().size(MARK_W, MARK_W);
+    }
+    let on = column.group_by;
+    let words = if on { format!("Stop grouping by {}", column.label) } else { format!("Group rows by {}", column.label) };
+    el().key(format!("fields-group-{at}"))
+        .size(MARK_W, MARK_W)
+        .center()
+        .radius(radius::TIP)
+        .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
+        .focusable(true)
+        .role("switch")
+        .checked(on)
+        .label(words.clone())
+        .help(words)
+        .on_press(move |s: &mut State| s.fields_table_toggle(at, true))
+        .child(icon(&icons::LAYERS, 16.0).color(if on { c.ink } else { c.ink_muted.alpha(0.35) }))
+}
+
+fn line(c: &Colors, key: String, on: bool) -> El {
+    row().key(key)
+        .h(space::ROW_H)
+        .pl(space::ROW_PAD)
+        .pr(crate::theme::step::HALF)
+        .items_center()
+        .radius(radius::ROW)
+        .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
+        .hover(c.hover)
+        .press(c.pressed)
+        .motion(motion::FAST)
+}
 
 fn field_row(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
-    let k = &t.kit;
     let selected = t.selected == Some(at);
-    let show = Checkbox::new(column.show)
-        .on_toggle(move |s: &mut State| s.fields_table_toggle(at, false))
-        .build(k)
-        .key(format!("fields-show-{at}"))
-        .label(format!("Show {}", column.label));
-    let group = Checkbox::new(column.group_by)
-        .on_toggle(move |s: &mut State| s.fields_table_toggle(at, true))
-        .build(k)
-        .key(format!("fields-group-{at}"))
-        .label(format!("Group by {}", column.label));
-    let own = (column.label != column.name).then(|| Cut::Tail.text(&column.name).font(ty::MICRO).color(c.ink_muted).min_w(0.0));
-    let name = cells::field_name(format!("fields-field-{at}"), &column.label, c)
-        .gap(crate::theme::step::S1H)
-        .children(own)
-        .help(if selected { "Close the field." } else { "Rename, relabel, reorder or remove this field." })
-        .on_press(move |s: &mut State| s.fields_table_select_field(at));
-    let line = row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().radius(radius::TIP).hover(c.hover).press(c.pressed).child(show).child(name).child(group);
-    let body = col().child(line);
-    if !selected {
-        return body;
-    }
-    col().mx(4.0).my(2.0).radius(radius::ROW).fill(c.well).child(body).child(detail(t, at, column, c))
+    let ink = if column.show { c.ink } else { c.ink_muted };
+    let own = if column.label == column.name { String::new() } else { format!(" Field: {}.", column.name) };
+    let help = if selected { "Close the field.".to_owned() } else { format!("Rename, relabel, reorder or remove this field.{own}") };
+    let face = line(c, format!("fields-field-{at}"), selected)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .role("button")
+        .expanded(selected)
+        .label(format!("Edit field {}", column.label))
+        .on_press(move |s: &mut State| s.fields_table_select_field(at))
+        .child(weighted(&column.label, ty::LABEL, ty::LABEL_STRONG, selected, ink).grow(1.0).min_w(0.0).help(help))
+        .child(group_mark(c, at, column))
+        .child(eye(c, format!("fields-show-{at}"), &column.label, column.show, move |s: &mut State| s.fields_table_toggle(at, false)));
+    col().child(face).children(selected.then(|| detail(t, at, column, c).pt(space::STRIP_PAD)))
 }
 
 fn labelled(c: &Colors, name: &str, input: El) -> El {
@@ -107,46 +178,51 @@ fn detail(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
         .control_size(ControlSize::Regular)
         .icon(&icons::REMOVE)
         .disabled(!user)
-        .help(if user { "Every symbol loses this field. Undo brings it back." } else { "Mandatory and generated columns cannot be removed. Untick Show to hide one." })
+        .help(if user { "Every symbol loses this field. Undo brings it back." } else { "Mandatory and generated columns cannot be removed. Hide one with its eye." })
         .on_press(|s: &mut State| s.fields_table_remove_field())
         .build(k)
         .key("fields-remove");
-    col().px(8.0).pb(8.0).gap(6.0).child(labelled(c, "Name", name)).children(error).child(labelled(c, "Label", label)).child(row().gap(2.0).child(up).child(down).child(spacer()).child(remove))
+    col().px(space::ROW_PAD).pb(space::ROW_PAD).gap(crate::theme::step::S1H).child(labelled(c, "Name", name)).children(error).child(labelled(c, "Label", label)).child(row().gap(2.0).child(up).child(down).child(spacer()).child(remove))
 }
 
 fn add_field(t: &FieldsTable, c: &Colors) -> El {
-    let add = AddField {
-        key: "fields",
-        edit: &t.new_field,
-        error: t.new_error.as_deref(),
-        disabled: t.new_field.text.is_empty(),
-        help: "Every symbol gets the field, and the column shows in the table.",
-        field: |s| &mut table(s).new_field,
-        changed: |s| table(s).new_error = None,
-        add: |s, tx| s.fields_table_add_field(tx),
+    let Some(edit) = &t.new_field else {
+        return line(c, "fields-new-open".into(), false)
+            .gap(space::ROW_PAD)
+            .cursor(Cursor::Pointer)
+            .focusable(true)
+            .role("button")
+            .label("Add a field")
+            .help("Every symbol gets the field, and the column shows in the table.")
+            .on_press_tx(|s: &mut State, tx| {
+                table(s).new_field = Some(TextEdit::new(""));
+                tx.focus_when_shown("fields-new", true);
+            })
+            .child(text("Add field\u{2026}").font(ty::LABEL).color(c.ink_muted).grow(1.0))
+            .child(el().size(MARK_W, MARK_W).center().child(icon(&icons::ADD, 16.0).color(c.ink_muted)));
     };
-    cells::add_field(&t.kit, add, c)
-}
-
-fn include(t: &FieldsTable, c: &Colors) -> El {
-    let mode = t.probe;
-    let k = &t.kit;
-    let bom = Checkbox::new(t.includes_excluded_from_bom())
-        .on_toggle(|s: &mut State| s.fields_table_include(false))
-        .build(k)
-        .key("fields-include-bom")
-        .label("Include symbols excluded from the BOM");
-    let line = |check: El, name: &str| row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0));
-    let probe = |key: &'static str, label: &'static str, on: bool, value: i32| {
-        Checkbox::new(on).on_toggle(move |s: &mut State| s.fields_table_cross_probe(value)).build(k).key(key).label(label)
-    };
-    col()
-        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(group_label(c, "Include in the table"))
-        .child(line(bom, "Excluded from the BOM"))
-        .child(group_label(c, "Cross-probe"))
-        .child(line(probe("fields-probe-highlight", "Highlight on cross-probe", mode == 0, 0), "Highlight on canvas"))
-        .child(line(probe("fields-probe-select", "Select on cross-probe", mode == 1, 1), "Select on canvas"))
+    let input = TextInput::new(edit)
+        .width(None)
+        .label("New field name")
+        .placeholder("Name, then Enter")
+        .text_style(ty::LABEL)
+        .height(ROW_H)
+        .invalid(t.new_error.is_some())
+        .on_edit(|s: &mut State| table(s).new_field.get_or_insert_with(|| TextEdit::new("")))
+        .on_change(|s: &mut State, _| table(s).new_error = None)
+        .on_submit(|s: &mut State, tx| s.fields_table_add_field(tx))
+        .on_key(|s: &mut State, ev: &rune::KeyEvent, _| {
+            let close = ev.key == Key::Escape;
+            if close {
+                let t = table(s);
+                (t.new_field, t.new_error) = (None, None);
+            }
+            close
+        })
+        .build(&t.kit)
+        .key("fields-new");
+    let error = t.new_error.as_ref().map(|message| text(message).font(ty::LABEL).color(c.error).wrap().w_full());
+    col().px(space::STRIP_PAD).py(space::STRIP_PAD).gap(space::STRIP_PAD).child(input).children(error)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,10 +260,10 @@ impl Kind {
         }
     }
 
-    fn delete(self, s: &mut State) {
+    fn delete(self, s: &mut State, name: &str) {
         match self {
-            Kind::Bom => s.fields_table_delete_preset(),
-            Kind::Format => s.fields_table_format_delete(),
+            Kind::Bom => s.fields_table_delete_preset(name),
+            Kind::Format => s.fields_table_format_delete(name),
         }
     }
 
@@ -206,134 +282,123 @@ impl Kind {
             Kind::Format => "fields-format",
         }
     }
-
-    fn noun(self) -> &'static str {
-        match self {
-            Kind::Bom => "preset",
-            Kind::Format => "format preset",
-        }
-    }
-
-    fn custom(self) -> &'static str {
-        match self {
-            Kind::Bom => "Custom view",
-            Kind::Format => "Custom format",
-        }
-    }
 }
 
 pub struct PresetList<'a> {
     pub kind: Kind,
-    pub title: &'static str,
     pub presets: &'a [Preset],
     pub current: Option<usize>,
     pub naming: Option<&'a rune::TextEdit>,
     pub error: Option<&'a String>,
 }
 
-fn preset_row(kind: Kind, at: usize, name: &str, on: bool, c: &Colors) -> El {
+fn preset_row(kind: Kind, at: usize, preset: &Preset, on: bool, c: &Colors) -> El {
+    let (name, removed) = (preset.name.clone(), preset.name.clone());
     row().key(format!("{}-{at}", kind.key()))
-        .h(ROW_H)
+        .h(space::ROW_H)
         .px(space::ROW_PAD)
+        .gap(space::ROW_PAD)
         .items_center()
         .radius(radius::ROW)
-        .fill(if on { c.accent_wash } else { Color::TRANSPARENT })
-        .hover(c.hover).press(c.pressed)
         .cursor(Cursor::Pointer)
+        .hover(c.hover)
+        .press(c.pressed)
         .focusable(true)
         .role("radio")
         .checked(on)
-        .label(name.to_owned())
-        .motion(motion::FAST)
-        .child(Cut::Middle.text(name.to_owned()).font(if on { ty::LABEL_STRONG } else { ty::LABEL }).color(if on { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
-        .on_press({
-            let name = name.to_owned();
-            move |s: &mut State| kind.apply(s, &name)
-        })
+        .label(preset.name.clone())
+        .on_press(move |s: &mut State| kind.apply(s, &name))
+        .child(el().w(16.0).children(on.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
+        .child(Cut::Middle.text(preset.name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
+        .children((!preset.read_only).then(|| icon_button(c, format!("{}-delete-{at}", kind.key()), &glyphs::CLOSE, MARK_W, false).label(format!("Delete preset {removed}")).help(format!("Delete preset {removed}")).on_press(move |s: &mut State| kind.delete(s, &removed))))
 }
 
 pub fn presets(t: &FieldsTable, list: &PresetList, c: &Colors) -> El {
-    let (k, kind) = (&t.kit, list.kind);
-    let rows = list.presets.iter().enumerate().map(|(at, preset)| preset_row(kind, at, &preset.name, list.current == Some(at), c));
-    let rows = crate::shell::chrome::scrolled(col().px(4.0).max_h(ROW_H * 5.0)).children(rows);
-    let title = row().h(space::ROW_H).px(space::ROW_PAD).items_center().child(text(list.title).font(ty::MICRO).color(c.ink_muted)).child(spacer()).children(list.current.is_none().then(|| text(kind.custom()).font(ty::MICRO).color(c.ink_muted)));
-    let user = list.current.and_then(|at| list.presets.get(at)).is_some_and(|p| !p.read_only);
-    let actions = match list.naming {
-        None => {
-            let save = Button::new("Save as preset…")
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Regular)
-                .help(format!("Keep this {} in the project under a name.", kind.noun()))
-                .on_press(move |s: &mut State| kind.begin(s))
-                .build(k)
-                .key(format!("{}-save", kind.key()));
-            let delete = Button::new("Delete preset")
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Regular)
-                .icon(&icons::REMOVE)
-                .disabled(!user)
-                .help(if user { "Undo brings the preset back." } else { "A built-in preset cannot be deleted." })
-                .on_press(move |s: &mut State| kind.delete(s))
-                .build(k)
-                .key(format!("{}-delete", kind.key()));
-            row().gap(4.0).child(save).child(spacer()).child(delete)
-        }
-        Some(edit) => {
-            let input = TextInput::new(edit)
-                .width(None)
-                .label("Preset name")
-                .placeholder("Preset name")
-                .text_style(ty::LABEL)
-                .height(ROW_H)
-                .invalid(list.error.is_some())
-                .on_edit(move |s: &mut State| kind.naming(s))
-                .on_change(move |s: &mut State, _| match kind {
-                    Kind::Bom => table(s).preset_error = None,
-                    Kind::Format => table(s).export.preset_error = None,
-                })
-                .on_submit(move |s: &mut State, _| kind.save(s))
-                .on_key(move |s: &mut State, ev: &rune::KeyEvent, _| {
-                    let cancel = ev.key == Key::Escape;
-                    if cancel {
-                        kind.cancel(s);
-                    }
-                    cancel
-                })
-                .build(k)
-                .key(format!("{}-name", kind.key()))
-                .autofocus();
-            let save = Button::new("Save").control_size(ControlSize::Regular).disabled(edit.text.trim().is_empty()).on_press(move |s: &mut State| kind.save(s)).build(k).key(format!("{}-ok", kind.key()));
-            row().gap(6.0).items_center().child(input.grow(1.0).min_w(0.0)).child(save)
-        }
+    let kind = list.kind;
+    let rows = list.presets.iter().enumerate().map(|(at, preset)| preset_row(kind, at, preset, list.current == Some(at), c));
+    let save = match list.naming {
+        None => line(c, format!("{}-save", kind.key()), false)
+            .gap(space::ROW_PAD)
+            .cursor(Cursor::Pointer)
+            .focusable(true)
+            .role("button")
+            .label("Save as preset")
+            .help("Keep the present settings in the project under a name.")
+            .on_press(move |s: &mut State| kind.begin(s))
+            .child(el().w(16.0).child(icon(&icons::ADD, 14.0).color(c.ink_muted)))
+            .child(text("Save as preset\u{2026}").font(ty::LABEL).color(c.ink_muted)),
+        Some(edit) => TextInput::new(edit)
+            .width(None)
+            .label("Preset name")
+            .placeholder("Name, then Enter")
+            .text_style(ty::LABEL)
+            .height(ROW_H)
+            .invalid(list.error.is_some())
+            .on_edit(move |s: &mut State| kind.naming(s))
+            .on_change(move |s: &mut State, _| match kind {
+                Kind::Bom => table(s).preset_error = None,
+                Kind::Format => table(s).export.preset_error = None,
+            })
+            .on_submit(move |s: &mut State, _| kind.save(s))
+            .on_key(move |s: &mut State, ev: &rune::KeyEvent, _| {
+                let cancel = ev.key == Key::Escape;
+                if cancel {
+                    kind.cancel(s);
+                }
+                cancel
+            })
+            .build(&t.kit)
+            .key(format!("{}-name", kind.key()))
+            .autofocus(),
     };
-    let error = list.error.map(|message| text(message).font(ty::LABEL).color(c.error).wrap().w_full());
-    col().pb(8.0).gap(6.0).child(title).child(rows).child(col().px(space::ROW_PAD).gap(6.0).child(actions).children(error))
+    let error = list.error.map(|message| text(message).font(ty::LABEL).color(c.error).wrap().w_full().px(space::ROW_PAD));
+    col().children(rows).child(save).children(error)
 }
 
-fn supplier(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
-    let rows = NAMES.iter().enumerate().map(|(at, name)| {
-        let check = Checkbox::new(supplies.shown[at]).on_toggle(move |s: &mut State| s.workspace.supplies.shown[at] ^= true).build(&t.kit).key(format!("fields-supply-{at}")).label(format!("Show {name}"));
-        row().h(ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(check).child(Cut::Middle.text(*name).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
-    });
-    let body = col().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(group_label(c, "Supplier"));
+fn supplier(s: &State, t: &FieldsTable) -> El {
+    let c = &s.theme.c;
     if t.parts.is_empty() {
-        return body.child(text("Fill an LCSC or Manufacturer Part Number field to see stock and prices.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD).pb(8.0));
+        return col().child(text("Fill an LCSC or Manufacturer Part Number field to see stock and prices.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD).pb(space::ROW_PAD));
     }
-    body.children(rows)
+    let shown = s.workspace.supplies.shown;
+    col().children(NAMES.iter().enumerate().map(move |(at, name)| {
+        line(c, format!("fields-supply-row-{at}"), false)
+            .child(Cut::Tail.text(*name).font(ty::LABEL).color(if shown[at] { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
+            .child(eye(c, format!("fields-supply-{at}"), name, shown[at], move |s: &mut State| s.workspace.supplies.shown[at] ^= true))
+    }))
 }
 
-pub fn controls(t: &FieldsTable, supplies: &Supplies, c: &Colors, short: bool) -> El {
+fn foot(s: &State, t: &FieldsTable) -> El {
+    let c = &s.theme.c;
+    let open = s.workspace.supplies.foot;
+    let list = PresetList { kind: Kind::Bom, presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() };
+    let options = || {
+        col()
+            .child(check_row(s, "fields-include-bom", "Include excluded from BOM", t.includes_excluded_from_bom(), Vec::new(), |s| s.fields_table_include(false)))
+            .child(check_row(s, "fields-probe-highlight", "Highlight the row on the canvas", t.probe == 0, Vec::new(), |s| s.fields_table_cross_probe(0)))
+            .child(check_row(s, "fields-probe-select", "Select the row on the canvas", t.probe == 1, Vec::new(), |s| s.fields_table_cross_probe(1)))
+    };
+    col()
+        .key("fields-foot")
+        .px(space::STRIP_PAD)
+        .py(space::STRIP_PAD)
+        .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
+        .child(disclosure(s, "fields-presets", "Table Presets", Some(t.presets.len()), open.presets, |s| s.workspace.supplies.foot.presets ^= true))
+        .children(open.presets.then(|| presets(t, &list, c)))
+        .child(disclosure(s, "fields-supplier", "Supplier Columns", None, open.supplier, |s| s.workspace.supplies.foot.supplier ^= true))
+        .children(open.supplier.then(|| supplier(s, t)))
+        .child(disclosure(s, "fields-options", "Table Options", None, open.options, |s| s.workspace.supplies.foot.options ^= true))
+        .children(open.options.then(options))
+}
+
+pub fn sidebar(s: &State, room: f32) -> El {
+    let c = &s.theme.c;
+    let Some(t) = s.fields_table.as_ref() else { return col() };
+    let pane = col().key("sidebar-fields").h(room).min_h(0.0).min_w(0.0).child(header(s));
+    if t.tab == Tab::Export {
+        return pane.child(scrolled(col().key("fields-format").grow(1.0).min_h(0.0)).child(export_view::side(t, c)));
+    }
     let rows = t.columns.iter().enumerate().map(|(at, column)| field_row(t, at, column, c));
-    let fields = col().px(4.0).children(rows);
-    let fields = if short { fields } else { crate::shell::chrome::scrolled(fields.grow(1.0).min_h(0.0)) };
-    let titles = row().h(space::ROW_H).px(space::ROW_PAD).gap(8.0).items_center().child(text("Show").font(ty::MICRO).color(c.ink_muted)).child(spacer()).child(text("Group by").font(ty::MICRO).color(c.ink_muted));
-    col().w(SIDE_W)
-        .border_sides([0.0, 0.5, 0.0, 0.0], c.rule)
-        .child(presets(t, &PresetList { kind: Kind::Bom, title: "Preset", presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() }, c))
-        .child(group_label(c, "Fields"))
-        .child(titles)
-        .child(fields)
-        .child(add_field(t, c))
-        .child(supplier(t, supplies, c))
-        .child(include(t, c))
+    let list = scrolled(col().key("fields-list").grow(1.0).min_h(0.0).px(space::STRIP_PAD).pb(space::STRIP_PAD)).children(rows).child(add_field(t, c));
+    pane.child(list).child(scrolled(col().key("fields-foot-scroll").max_h(room * FOOT_SHARE)).child(foot(s, t)))
 }

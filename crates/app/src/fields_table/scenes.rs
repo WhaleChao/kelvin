@@ -145,11 +145,11 @@ pub fn field(s: &mut State) {
         return;
     }
     let mut tx = Tx::default();
-    table(s).new_field = TextEdit::new("MPN");
+    table(s).new_field = Some(TextEdit::new("MPN"));
     s.fields_table_add_field(&mut tx);
     let Some(at) = table(s).columns.iter().position(|c| c.name == "MPN") else { return };
     s.fields_table_select_field(at);
-    table(s).new_field = TextEdit::new("MPN");
+    table(s).new_field = Some(TextEdit::new("MPN"));
     s.fields_table_add_field(&mut tx);
 }
 

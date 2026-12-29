@@ -65,4 +65,14 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
     let supplies = std::mem::take(&mut s.workspace.supplies);
     let cost = table(&mut s).cost(&supplies);
     assert_eq!((cost.total, cost.priced), (10.0 * 0.25 + 5.0 * 0.5, 2), "two of C11 on five boards reach the price of ten, one of C22 does not");
+
+    let found = |s: &mut State, words: &str| -> Vec<String> {
+        table(s).find = rune::TextEdit::new(words);
+        s.fields_table_find();
+        table(s).rows.iter().filter(|row| row.place != crate::fields_table::Place::Child).map(|row| row.cells[0].clone()).collect()
+    };
+    assert_eq!(found(&mut s, "bat43"), ["D2-D7, D11"], "a value is found without its case");
+    assert_eq!(found(&mut s, "d4"), ["D2-D7, D11"], "a reference inside a range is found");
+    assert_eq!(found(&mut s, "led green"), ["D9"], "every word has to be there, in any field");
+    assert_eq!(found(&mut s, "c22"), ["C9"], "a field without a column is found");
 }

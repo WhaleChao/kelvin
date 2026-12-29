@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use serde_json::Value;
+use kelvin_engine::libeval::units::wild_compare_string;
 use kelvin_engine::parts::jlc::Wanted;
 
 use super::supply::Maker;
@@ -42,6 +43,7 @@ pub struct Row {
 pub struct Group {
     pub row: Row,
     pub children: Vec<Row>,
+    pub hidden: bool,
 }
 
 impl Group {
@@ -86,14 +88,23 @@ pub fn read(answer: &Value, columns: &[Column]) -> Vec<Group> {
     let group = |row: &Value| {
         let children: Vec<Row> = row["children"].as_array().into_iter().flatten().map(|child| known(child, Place::Child)).collect();
         let row = known(row, if children.is_empty() { Place::Single } else { Place::Collapsed });
-        let mut group = Group { row, children };
+        let mut group = Group { row, children, hidden: false };
         group.settle(&maker);
         group
     };
     answer["rows"].as_array().into_iter().flatten().map(group).collect()
 }
 
+fn holds(text: &str, word: &str) -> bool {
+    let text = text.to_lowercase();
+    if word.contains(['*', '?']) { wild_compare_string(word, &text, true) } else { text.contains(word) }
+}
+
 impl Row {
+    fn has(&self, word: &str, columns: &[usize]) -> bool {
+        self.members.iter().any(|member| holds(&member.reference, word)) || columns.iter().filter_map(|&at| self.resolved.get(at)).any(|cell| holds(cell, word))
+    }
+
     fn references(&self) -> usize {
         self.members.iter().map(|member| member.reference.as_str()).collect::<HashSet<_>>().len()
     }
@@ -146,9 +157,19 @@ impl FieldsTable {
         self.lay_out_rows();
     }
 
+    pub fn find_rows(&mut self) {
+        let words: Vec<String> = self.find.text.to_lowercase().split_whitespace().map(str::to_owned).collect();
+        let columns: Vec<usize> = self.columns.iter().enumerate().filter(|(_, column)| !column.derived() && !column.attribute()).map(|(at, _)| at).collect();
+        for group in &mut self.groups {
+            let found = |row: &Row| words.iter().all(|word| row.has(word, &columns));
+            group.hidden = !(found(&group.row) || group.children.iter().any(found));
+        }
+        self.lay_out_rows();
+    }
+
     pub fn lay_out_rows(&mut self) {
         let mut rows = Vec::new();
-        for group in &self.groups {
+        for group in self.groups.iter().filter(|group| !group.hidden) {
             let open = !group.children.is_empty() && group.row.members.iter().any(|member| self.open.contains(member));
             rows.push(Row { place: if open { Place::Expanded } else { group.row.place }, ..group.row.clone() });
             if open {

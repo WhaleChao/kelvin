@@ -141,12 +141,13 @@ pub struct FieldsTable {
     pub anchor: Option<(usize, usize)>,
     pub widths: columns::Widths,
     pub head_dragged: bool,
-    pub total: usize,
     pub settings: Map<String, Value>,
     pub scope: Scope,
     pub document: Option<String>,
     pub page: Option<String>,
     pub filter: TextEdit,
+    pub find: TextEdit,
+    focus_find: bool,
     pub active: (usize, usize),
     pub cell: Option<(usize, usize)>,
     pub invalid: Option<(usize, usize)>,
@@ -287,12 +288,13 @@ impl State {
             anchor: None,
             widths: self.ui.eeschema.field_editor_field_widths.clone(),
             head_dragged: false,
-            total: 0,
             settings: Map::new(),
             scope: Scope::All,
             document,
             page,
             filter: TextEdit::new(""),
+            find: TextEdit::new(""),
+            focus_find: false,
             active: (0, 0),
             cell: None,
             invalid: None,
@@ -373,6 +375,10 @@ impl State {
     }
 
     pub fn fields_table_reveal(&mut self, tx: &mut Tx) {
+        if let Some(t) = self.fields_table.as_mut().filter(|t| t.focus_find) {
+            t.focus_find = false;
+            tx.focus_when_shown(view::FIND, true);
+        }
         let Some(t) = self.fields_table.as_mut().filter(|t| t.reveal && !t.rows.is_empty()) else { return };
         t.reveal = false;
         if t.active.0 > 0 {
@@ -410,18 +416,14 @@ impl State {
     }
 
     pub fn fields_table_load(&mut self) {
-        let Some(result) = self.fields_table_query(true, false) else { return };
+        let Some(result) = self.fields_table_query(true) else { return };
         self.fields_table_fill(&result);
     }
 
-    fn fields_table_query(&mut self, with_columns: bool, unfiltered: bool) -> Option<Value> {
+    fn fields_table_query(&mut self, with_columns: bool) -> Option<Value> {
         let t = self.fields_table.as_ref()?;
         let mut args = t.query_args();
-        if unfiltered {
-            let mut preset = t.preset();
-            preset["filter_string"] = json!("");
-            args["preset"] = preset;
-        } else if with_columns && !t.columns.is_empty() {
+        if with_columns && !t.columns.is_empty() {
             args["preset"] = t.preset();
         }
         match self.engine.as_ref().map(|engine| engine.query("symbol.fields_table", &args))? {
@@ -450,7 +452,7 @@ impl State {
             .unwrap_or_default();
         t.groups = groups::read(result, &t.columns);
         t.parts = t.wanted();
-        t.lay_out_rows();
+        t.find_rows();
         if t.settings.is_empty() {
             let mut settings = result["preset"].as_object().cloned().unwrap_or_default();
             settings.remove("fields_ordered");
@@ -463,11 +465,6 @@ impl State {
         let last_row = t.rows.len().saturating_sub(1);
         let last_column = t.columns.len().saturating_sub(1);
         t.active = (t.active.0.min(last_row), t.active.1.min(last_column));
-        if t.filter.text.trim().is_empty() {
-            t.total = t.groups.len();
-        } else if let Some(result) = self.fields_table_query(false, true) {
-            table(self).total = result["rows"].as_array().map_or(0, Vec::len);
-        }
     }
 
     pub fn close_fields_table(&mut self) {
@@ -535,6 +532,27 @@ impl State {
         let t = table(self);
         t.scope = scope;
         self.fields_table_load();
+    }
+
+    pub fn fields_table_find(&mut self) {
+        let t = table(self);
+        let member = t.member_at(t.active.0);
+        t.find_rows();
+        t.anchor = None;
+        t.active.0 = member.and_then(|(member, child)| t.row_of(&member, child)).unwrap_or(0);
+    }
+
+    pub fn fields_table_stop_finding(&mut self) {
+        table(self).find = TextEdit::new("");
+        self.fields_table_find();
+        table(self).reveal = true;
+    }
+
+    pub fn fields_table_focus_find(&mut self) {
+        let t = table(self);
+        if t.tab == export::Tab::Edit {
+            t.focus_find = true;
+        }
     }
 
     pub fn fields_table_filter(&mut self) {
@@ -817,7 +835,7 @@ impl State {
         match result {
             Ok(description) => {
                 t.say(format!("{} {description}.", if redo { "Redone:" } else { "Undone:" }), false);
-                let natural = self.fields_table_query(false, false);
+                let natural = self.fields_table_query(false);
                 let t = table(self);
                 if let Some(natural) = natural {
                     let names: Vec<&str> = natural["columns"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();

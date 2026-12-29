@@ -183,7 +183,7 @@ impl FieldsTable {
     }
 
     pub fn pieces(&self) -> usize {
-        self.groups.iter().map(|group| group.row.populated).sum()
+        self.groups.iter().filter(|group| !group.hidden).map(|group| group.row.populated).sum()
     }
 }
 

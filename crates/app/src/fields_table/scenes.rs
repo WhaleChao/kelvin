@@ -164,8 +164,8 @@ pub fn none(s: &mut State) {
     if s.fields_table.is_none() {
         return;
     }
-    table(s).filter = TextEdit::new("ZZZ*");
-    s.fields_table_filter();
+    table(s).find = TextEdit::new("ZZZ*");
+    s.fields_table_find();
 }
 
 pub fn generate(s: &mut State) {
@@ -199,4 +199,13 @@ pub fn prices(s: &mut State) {
     s.fields_table_load();
     s.workspace.supplies.boards = TextEdit::new("700");
     s.supplies_read();
+}
+
+pub fn finding(s: &mut State) {
+    grouped(s);
+    if s.fields_table.is_none() {
+        return;
+    }
+    table(s).find = TextEdit::new("bat");
+    s.fields_table_find();
 }

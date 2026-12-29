@@ -40,6 +40,10 @@ pub fn takes(s: &mut State, action: Action) -> bool {
             s.fields_table_history(action == Action::Redo);
             true
         }
+        Action::Find => {
+            s.fields_table_focus_find();
+            true
+        }
         Action::SymbolFieldsTable => {
             s.fields_table_tab(super::Tab::Edit);
             true
@@ -54,7 +58,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Tab && !ev.mods.ctrl && !ev.mods.alt && !ev.mods.cmd {
         return false;
     }
-    let wanted = |action: &Action| stays(*action) || leaves_by_key(*action) || matches!(action, Action::Undo | Action::Redo);
+    let wanted = |action: &Action| stays(*action) || leaves_by_key(*action) || matches!(action, Action::Undo | Action::Redo | Action::Find);
     let areas = [s.area(), Area::Schematic, Area::Board];
     let Some(action) = areas.into_iter().flat_map(|area| s.keymap.actions(ev, tx, area)).find(wanted) else { return false };
     tx.instant();

@@ -368,6 +368,21 @@ fn supplier(s: &State, t: &FieldsTable) -> El {
     }))
 }
 
+fn references(t: &FieldsTable, c: &Colors) -> El {
+    let input = TextInput::new(&t.filter)
+        .width(None)
+        .label("Only these references")
+        .placeholder("All, or R1*")
+        .text_style(ty::LABEL)
+        .height(ROW_H - 2.0)
+        .on_edit(|s: &mut State| &mut table(s).filter)
+        .on_submit(|s: &mut State, _| s.fields_table_filter())
+        .build(&t.kit)
+        .key("fields-references")
+        .help("Keeps only these references in the view, its presets and the export. Press Enter to apply.");
+    row().px(space::ROW_PAD).py(space::STRIP_PAD).gap(space::ROW_PAD).items_center().child(text("References").font(ty::LABEL).color(c.ink_muted)).child(input.grow(1.0).min_w(0.0))
+}
+
 fn foot(s: &State, t: &FieldsTable) -> El {
     let c = &s.theme.c;
     let open = s.workspace.supplies.foot;
@@ -375,6 +390,7 @@ fn foot(s: &State, t: &FieldsTable) -> El {
     let options = || {
         let scope = |key: &'static str, scope: Scope, pick: fn(&mut State)| radio_row(s, key, scope.label(), t.scope == scope, "", true, pick);
         col()
+            .child(references(t, c))
             .child(check_row(s, "fields-group-symbols", "Group symbols", t.grouping(), Vec::new(), State::fields_table_group_symbols))
             .child(scope("fields-scope-all", Scope::All, |s| s.fields_table_scope(Scope::All)))
             .child(scope("fields-scope-sheet", Scope::Sheet, |s| s.fields_table_scope(Scope::Sheet)))

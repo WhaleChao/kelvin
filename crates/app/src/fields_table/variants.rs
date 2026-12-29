@@ -2,17 +2,17 @@
 
 use crate::shell::chrome::Cut;
 use kelvin_engine::core::Call;
-use rune::{El, Key, TextEdit, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, Select, SelectAppearance, TextInput};
+use rune::{Cursor, El, Key, TextEdit, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, TextInput};
 use serde_json::{Map, Value, json};
 
 use super::{FieldsTable, table};
-use crate::shell::chrome::icon_button;
-use crate::shell::{State, icons};
-use crate::theme::{Colors, space, text as ty};
+use crate::shell::State;
+use crate::shell::chrome::choice_mark;
+use crate::theme::{Colors, radius, space, text as ty};
 
 pub const DEFAULT: &str = "< Default >";
-const CHOICE_W: f32 = 168.0;
+const CHOICE_W: f32 = 240.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -55,7 +55,6 @@ pub struct Variants {
     pub descriptions: Map<String, Value>,
     pub current: String,
     pub menu: bool,
-    pub actions: bool,
     pub entry: Option<Entry>,
 }
 
@@ -73,26 +72,19 @@ impl Variants {
     }
 }
 
-pub fn choice(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
-    let k = &t.kit;
+pub fn choice(s: &State, t: &FieldsTable, layer: &mut Vec<El>) -> El {
+    let c = &s.theme.c;
     let v = &t.variants;
-    let labels = v.labels();
-    let choice = Select::new("fields-variant", &labels)
-        .appearance(SelectAppearance::Field)
-        .width(CHOICE_W)
-        .current(Some(v.current_label()))
-        .label("Variant")
-        .open(v.menu)
-        .on_toggle(|s: &mut State| {
-            let v = &mut table(s).variants;
-            v.menu = !v.menu;
+    let pick = |label: &str| {
+        let name = label.to_owned();
+        MenuItem::new(label).checked(label == v.current_label()).on_select(move |s: &mut State| {
+            table(s).variants.menu = false;
+            s.fields_table_choose_variant(&name);
         })
-        .on_close(|s: &mut State| table(s).variants.menu = false)
-        .on_choose(|s: &mut State, chosen, _| s.fields_table_choose_variant(chosen))
-        .build(k, layer);
+    };
     let item = |label: &str, disabled: bool, action: Option<Action>| {
         MenuItem::new(label).disabled(disabled).danger(action.is_none()).on_select(move |s: &mut State| {
-            table(s).variants.actions = false;
+            table(s).variants.menu = false;
             match action {
                 Some(action) => s.fields_table_variant_begin(action),
                 None => s.fields_table_variant_delete(),
@@ -100,19 +92,37 @@ pub fn choice(t: &FieldsTable, c: &Colors, layer: &mut Vec<El>) -> El {
         })
     };
     let default = v.is_default();
-    let trigger = icon_button(c, "fields-variant-more".into(), &icons::MORE, space::ICON_BUTTON, v.actions).role("button").label("Variant actions").help("Add, rename, copy or delete a variant").on_press(|s: &mut State| table(s).variants.actions ^= true);
-    let menu = Menu::new("fields-variant-actions")
+    let trigger = row().key("fields-variant")
+        .h(space::ICON_BUTTON)
+        .max_w(CHOICE_W)
+        .px(space::ROW_PAD)
+        .gap(space::STRIP_PAD)
+        .items_center()
+        .radius(radius::BUTTON)
+        .fill(if v.menu { c.active } else { c.hover })
+        .hover(c.hover)
+        .press(c.pressed)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .role("button")
+        .expanded(v.menu)
+        .label(format!("Variant: {}", v.current_label()))
+        .help("The variant that the table shows and edits")
+        .on_press(|s: &mut State| table(s).variants.menu ^= true)
+        .child(text("Variant").font(ty::LABEL).color(c.ink_muted))
+        .child(Cut::Tail.text(v.current_label()).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
+        .child(choice_mark(c, v.menu));
+    let menu = v.labels().into_iter().fold(Menu::new("fields-variants"), |menu, label| menu.item(pick(label)));
+    menu.separator()
         .item(item("Add variant\u{2026}", false, Some(Action::Add)))
         .item(item("Rename\u{2026}", default, Some(Action::Rename)))
         .item(item("Copy\u{2026}", default, Some(Action::Copy)))
         .item(item("Description\u{2026}", default, Some(Action::Description)))
-        .separator()
         .item(item("Delete", default, None))
         .trigger(trigger)
-        .open(v.actions)
-        .on_close(|s: &mut State| table(s).variants.actions = false)
-        .build(k, layer);
-    row().gap(space::STRIP_GAP).items_center().child(text("Variant").font(ty::LABEL).color(c.ink_muted).mr(space::STRIP_PAD)).child(choice.help("The variant that the table shows and edits.")).child(menu)
+        .open(v.menu)
+        .on_close(|s: &mut State| table(s).variants.menu = false)
+        .build(&t.kit, layer)
 }
 
 pub fn naming(t: &FieldsTable, c: &Colors) -> Option<El> {

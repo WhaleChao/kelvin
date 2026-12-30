@@ -837,7 +837,7 @@ kelvin sch export bom -o bom.csv top.kicad_sch
 
 `kelvin pcb update`, `pcb autoroute`, `pcb optimize-tracks` and `pcb stitch` write only when the save checks pass, and an autoroute that stopped early writes nothing. `--force` writes anyway, so use it only when the user asks.
 
-For a one-off change pipe JS to `kelvin do PROJECT - --save`. Omit `--save` to preview. Exit 3 means the save checks held the edit and the shell dropped the draft.
+For a one-off change pipe JS to `kelvin do PROJECT - --save`. Omit `--save` to preview. Exit 3 means the save checks held the edit and the shell dropped the draft. A route that stops early is saved only with `--keep-stopped`.
 
 For a reusable plugin run `kelvin plugin scaffold ID --dir DIR`. Edit `DIR/ID/index.js` with the generated types in that folder. To get the type files separately, save the output of `kelvin plugin api` as kelvin.d.ts and `kelvin plugin api --operations` as kelvin-operations.d.ts. Run `kelvin plugin test DIR/ID --board FILE` on a copy. Then use `kelvin plugin run DIR/ID --board FILE`. Both commands exit 3 for new DRC or ERC errors. The design stays unsaved. Separate exports may already exist.
 

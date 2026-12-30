@@ -61,7 +61,7 @@
   const loadLibrary = globalThis.__loadLibrary;
   const libraries = lazy(() => loadLibrary()({ bad, query, apply, attempt: (body) => attempt(body) }));
   const loadAdd = globalThis.__loadAdd;
-  const adder = lazy(() => loadAdd()({ bad, query, apply, attempt: (body) => attempt(body), holes: (list) => kelvin.board.holes(list), find: (filter) => find(filter) }));
+  const adder = lazy(() => loadAdd()({ bad, query, apply, attempt: (body) => attempt(body), holes: (list) => kelvin.board.holes(list), zone: (args) => placeZone(args), find: (filter) => find(filter) }));
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
   const tuner = lazy(() => loadTune()({ bad, copperState }));
@@ -1039,6 +1039,23 @@
     if (whole.priority <= lowest) return;
     takePriority(id, lowest);
     note(`kelvin.board.pour: the ${whole.net} pour on ${whole.layers} has priority ${lowest}, below the smaller zones of ${[...new Set(smaller.map((zone) => zone.net || "no net"))].join(", ")} inside it, so they keep their copper.`);
+  };
+  const placeZone = ({ priority, ...args }) => {
+    const reply = apply("board.add_zone", args);
+    const id = addedId(reply);
+    if (priority !== undefined) {
+      apply("item.set", { id, property: "Priority", value: priority });
+      return reply;
+    }
+    const zones = copperZones();
+    const made = zones.find((zone) => zone.id === id);
+    if (!made) return reply;
+    const around = zones.filter((zone) => zone.id !== id && zone.net !== made.net && sharesLayer(zone, made) && covers(zone, made));
+    const highest = Math.max(-1, ...around.map((zone) => zone.priority));
+    if (highest < made.priority) return reply;
+    const raised = attempt(() => takePriority(id, highest + 1));
+    if (!raised.ok) log(`kelvin.add: the ${made.net || "no net"} zone on ${made.layers} lies inside a zone of another net with a higher priority and may stay empty: ${raised.error.message ?? raised.error}`);
+    return reply;
   };
   const pour = (spec, note = log, relieve = true) => {
     const hint = 'kelvin.board.pour({net:"GND",layers:["F.Cu","B.Cu"],clearance_mm:0.2})';

@@ -955,3 +955,15 @@ fn page_versions(s: &mut State) {
     s.bots.page.earlier = true;
     s.bots.page.version = Some(2);
 }
+
+#[cfg(test)]
+pub(in crate::shell) fn saved_chat(s: &mut State, folder: &std::path::Path) {
+    member(s);
+    s.bots.store.home = Some(crate::shell::agentbar::Home { config: folder.join("agents.json"), store: folder.join("store"), work: folder.join("work"), dirs: Vec::new(), kelvin: None });
+}
+
+#[cfg(test)]
+pub(in crate::shell) fn draft_on_disk(folder: &std::path::Path) -> String {
+    let home = crate::shell::agentbar::Home { config: folder.join("agents.json"), store: folder.join("store"), work: folder.join("work"), dirs: Vec::new(), kelvin: None };
+    super::store::kept(&home, "now").draft
+}

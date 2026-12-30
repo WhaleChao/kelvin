@@ -234,18 +234,24 @@ def new_things():
     set_up(update={"checked": int(time.time()), "enabled": False, "install": False})
     project = f"{base}/project"
     shutil.rmtree(project, ignore_errors=True)
-    shutil.copytree(os.environ["PROJECT"], project)
-    product, = glob.glob(f"{project}/*.kelvin-assembly")
-    places = lambda: {board["id"]: board["at"] for board in json.loads(pathlib.Path(product).read_text())["boards"]}
-    before = places()
-    start(program, product)
+    share = f"{os.path.dirname(program)}/.." if system == "macos" else glob.glob(f"{os.path.dirname(program)}/app-*")[0]
+    demo, = glob.glob(f"{share}/**/demos/pic_programmer", recursive=True)
+    shutil.copytree(demo, project)
+    text = lambda kind: "".join(pathlib.Path(path).read_text(encoding="utf-8") for path in sorted(glob.glob(f"{project}/*.{kind}")))
+    polygons = text("kicad_pcb").count("(gr_poly")
+    start(program, f"{project}/pic_programmer.kicad_pro")
     shot("open")
     press_through(os.environ["STEPS"])
-    after = places()
-    print("boards", before, "->", after, flush=True)
-    assert after != before, "the moved board was not saved"
-    box = glob.glob(f"{project}/**/*.zip", recursive=True)
-    print("files made", sorted(os.path.relpath(path, project) for path in glob.glob(f"{project}/**/*", recursive=True)), box, flush=True)
+    print("symbols with the typed value", text("kicad_sch").count("CHECKED-034"), "polygons", polygons, "->", text("kicad_pcb").count("(gr_poly"), flush=True)
+    assert "CHECKED-034" in text("kicad_sch"), "the value typed in the BOM was not saved"
+    assert text("kicad_pcb").count("(gr_poly") > polygons, "the shaped trace was not saved"
+    if system == "linux":
+        close_all()
+        plain, = glob.glob(f"{os.path.dirname(program)}/app-*/bin/kelvin")
+        subprocess.run(["script", "-qec", plain, "/dev/null"], env=env, check=True, timeout=20)
+        time.sleep(8)
+        shot("plain-kelvin")
+        assert running(), "plain kelvin did not open the app"
 
 
 try:

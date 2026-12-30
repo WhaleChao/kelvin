@@ -48,6 +48,7 @@ pub fn takes(s: &mut State, action: Action) -> bool {
             s.fields_table_tab(super::Tab::Edit);
             true
         }
+        Action::Save => !s.fields_table_ready_to_save(),
         _ if stays(action) => false,
         _ if of_the_canvas(action) => true,
         _ => !s.leave_fields_table(),

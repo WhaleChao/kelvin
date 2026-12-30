@@ -570,6 +570,10 @@ pub fn action(s: &mut State, a: Action) -> bool {
             s.run(Action::LayerToggle);
             return true;
         }
+        Action::RoutePlaceBlindVia | Action::RoutePlaceMicroVia if !routing && route(s).is_some() => {
+            s.run(Action::LayerToggle);
+            ("route.place_via", json!({ "type": "through" }))
+        }
         Action::RoutePlaceVia => ("route.place_via", json!({ "type": "through" })),
         Action::RoutePlaceBlindVia => ("route.place_via", json!({ "type": "blind" })),
         Action::RoutePlaceMicroVia => ("route.place_via", json!({ "type": "micro" })),
@@ -749,7 +753,9 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
     }
     match result {
         Ok(step) => {
-            if let Some(row) = s.doc.layers.iter().find(|l| l.name == step.layer) {
+            if (step.routing || routing_now(s))
+                && let Some(row) = s.doc.layers.iter().find(|l| l.name == step.layer)
+            {
                 s.doc.active_layer = row.id;
             }
             if route(s).is_some_and(|r| r.routing) && !step.routing {

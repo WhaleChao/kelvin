@@ -98,7 +98,7 @@ Drop a folder on Kelvin, or run **Convert Old Projects**. Every project in it go
 
 The EasyEDA importers also read JLCEDA files, and the gEDA importer reads Lepton EDA files.
 
-ODB++ is made for manufacturing, so some design information is not in it. Kelvin rebuilds the footprints, tracks, vias, zones and nets. Texts come in as lines, and the design rules start at their defaults. Import a `.zip` or `.tgz` package, or the `matrix` file of an unpacked one.
+ODB++ is made for manufacturing, so some design information is not in it. Kelvin rebuilds the footprints, tracks, vias, zones and nets. The empty areas of a zone come in as cutouts, so a refill keeps them empty. Texts come in as lines, and the design rules start at their defaults. Import a `.zip` or `.tgz` package, or the `matrix` file of an unpacked one.
 
 For PADS Logic, use a `.txt` file. The schematic editor treats `.asc` files as LTspice schematics.
 

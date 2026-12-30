@@ -450,7 +450,7 @@ fn zones_of(set: &ShapePolySet, layer: PcbLayerId, net: i32) -> Vec<(f64, Zone)>
             let mut zone = Zone::new();
             zone.net = net;
             zone.set_layer_set(Lset::of(&[layer]));
-            zone.outline.push(line_chain(&polygon[0]));
+            zone.outline.extend(polygon.iter().map(line_chain));
             zone.fills.insert(layer, ZoneFill { outlines: file_poly(&whole).into_iter().flatten().collect(), islands: BTreeSet::new() });
             zone.is_filled = true;
             (area, zone)

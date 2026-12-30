@@ -47,11 +47,11 @@ struct Pin {
     goal: Goal,
 }
 
-fn is_power(symbol: &Symbol, libs: &BTreeMap<String, LibSymbol>) -> bool {
+pub(super) fn is_power(symbol: &Symbol, libs: &BTreeMap<String, LibSymbol>) -> bool {
     libs.get(&symbol.sch_symbol_library_name()).is_some_and(|lib| lib.power != PowerKind::Normal)
 }
 
-fn is_wire(item: &SchItem) -> Option<(V2, V2)> {
+pub(super) fn is_wire(item: &SchItem) -> Option<(V2, V2)> {
     match item {
         SchItem::Line(line) if line.layer == LineLayer::Wire => Some((line.start, line.end)),
         _ => None,
@@ -108,7 +108,7 @@ fn names_a_net(item: &SchItem, libs: &BTreeMap<String, LibSymbol>) -> bool {
     }
 }
 
-fn same_name(a: &SchItem, b: &SchItem) -> bool {
+pub(super) fn same_name(a: &SchItem, b: &SchItem) -> bool {
     match (a, b) {
         (SchItem::Label(a), SchItem::Label(b)) => a.kind != LabelKind::Directive && a.kind == b.kind && a.text.text == b.text.text,
         (SchItem::Symbol(a), SchItem::Symbol(b)) => {

@@ -890,12 +890,12 @@ declare namespace kelvin {
    * A pad named as U1.3 takes size, a number or [width, height] in mm, and drill, a diameter or [width, height] of a slot: kelvin.patch("H1.1,H2.1", {size: 5, drill: 3.2}).
    * pins rewires a part on the schematic, the board follows and the changed nets are routed; without a schematic it rewires the pads. A net name connects the pin, null leaves it unconnected.
    * symbol: "Library:Name" swaps the part's symbol: each net follows the pin of the same name or function (output, +, -, supply), else of the same number. pins_moved and pins_gone say what moved and which nets have no pin now; a unit that the new symbol lacks is removed.
-   * null removes a part from the schematic and the board, with the labels, wire stubs and tracks that then end nowhere: kelvin.patch({R9: null}).
+   * null removes a part from the schematic and the board, with the labels, wire stubs and tracks that then end nowhere: kelvin.patch({R9: null}). The reply lists as nets_renamed ({from, to, pins}) each named net that the remaining pins no longer carry.
    * Example: return kelvin.patch({J2: {pins: {1: "GND", 2: "+5V"}}})
    * Example: return kelvin.patch(["R1","R2","R3"].map(ref => ({ref, value: "4k7"})))
    * Example: return kelvin.patch("R1,R2", {fields: {MPN: "RC0603FR-0710KL"}, dnp: true})
    */
-  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
+  function patch(edits: KelvinPatch | KelvinPatch[], options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied; removed?: string[]; nets_renamed?: {from: string; to: string; pins: string[]}[] };
   function patch(ref: string | string[], change: Omit<KelvinPatch, "ref" | "id">, options?: { preview?: boolean; reroute?: boolean }): { patched: number; names: string[]; pins_moved?: Record<string, string>; pins_gone?: Record<string, string>; symbols_moved_apart?: string[]; routes?: Record<string, unknown>; preview?: Applied };
   function patch(target: object | object[] | string, change: Record<string, unknown> | null, options?: { document?: string }): { patched: number; names: string[] };
 

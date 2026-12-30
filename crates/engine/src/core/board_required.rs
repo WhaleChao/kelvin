@@ -133,6 +133,7 @@ const COMMANDS: &[&str] = &[
     "board_item.outset",
     "board_item.pack_footprints",
     "board.set_distance",
+    "board.set_height_limit",
     "board.release_distance",
     "board_item.position_relative",
     "board_item.remove_from_group",

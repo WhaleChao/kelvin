@@ -255,6 +255,7 @@ board.edit_barcode	change what a printed code encodes
 board.distances	list which parts are held a fixed gap apart|show the locked spacings on the layout
 board.release_distance	let two parts move freely again|remove the fixed spacing between holes or footprints
 board.set_distance	keep two mounting holes exactly 23 mm apart|fix the spacing between two footprints so it survives edits|place a part a precise offset from another
+board.set_height_limit	keep components below a heat sink|check lid clearance over a rectangle|restrict how tall parts can be under the board
 board.add_reference_image	underlay a photo to copy a layout|tracing picture behind the PCB
 board.import_graphics	load a DXF mechanical outline or SVG logo onto a board layer
 board.add_track	place a raw straight copper segment without routing checks

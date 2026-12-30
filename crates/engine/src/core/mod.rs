@@ -567,6 +567,7 @@ pub use commands::{COMMANDS, CommandDef, find_command};
 pub use commit::Commit;
 pub use board_save_as::ensure_board_extension;
 pub use design::{Design, DocId, Item};
+pub use distances::HeightLimit;
 pub use error::{BatchError, CommandError};
 use error::{bad, bad_rows, refused};
 pub use draft::{Draft, DraftMark, Parked, Refill, Stale};

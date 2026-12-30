@@ -47,7 +47,7 @@ mod number_step;
 mod states_scene;
 mod overlays;
 mod scene_table;
-mod actions;
+mod actions; pub(crate) mod assembly;
 mod engine_calls;
 mod look;
 mod rebuild;
@@ -395,7 +395,7 @@ pub struct State {
     Window pub theme: Theme,
     Handed pub ui: Ui,
     Window pub keymap: Keymap,
-    Tab pub doc: Document,
+    Tab pub doc: Document, Tab pub product: Option<Box<assembly::Product>>,
     Tab doc_board: Option<std::sync::Arc<kelvin_engine::pcb::board::Board>>, Tab title_draft: Option<Box<inspector::TitleDraft>>, Tab board_facts: Option<(pcb::Facts, usize)>,
     Tab net_classes: Option<model::NetClassCache>,
     Tab pub engine: Option<Engine>,
@@ -419,7 +419,7 @@ pub struct State {
     Tab pub cursor: LiveText,
     Tab pub zoom: LiveText,
     Carried pub agents: Box<attach::Agents>,
-    Tab pub checks: checks::Checks,
+    Tab pub checks: Box<checks::Checks>,
     Window pub api: Option<Box<api_host::ApiHost>>,
     Tab pub api_staged_shown: bool,
     Tab pub(crate) api_discarded: Vec<api_host::Discarded>,
@@ -615,6 +615,7 @@ pub fn init() -> State {
         }
         return s;
     };
+    if assembly::matches(&path) { assembly::open(&mut s, path); return s; }
     if path.extension().is_some_and(|extension| extension == "kicad_wks") {
         if let Err(message) = drawing_sheet_editor::open(&mut s, &path) {
             s.opening = Opening::Failed { path, message };
@@ -718,7 +719,7 @@ impl State {
                 pl_editor: Box::default(),
                 habits: habits::Habits::load(None),
             },
-            doc: Document::default(),
+            doc: Document::default(), product: None,
             doc_board: None, title_draft: None, board_facts: None,
             net_classes: None,
             engine: None,
@@ -742,7 +743,7 @@ impl State {
             cursor: LiveText::new(""),
             zoom: LiveText::new(""),
             agents: Box::default(),
-            checks: checks::Checks::default(),
+            checks: Box::default(),
             api: None,
             api_staged_shown: false,
             api_discarded: Vec::new(),
@@ -1324,13 +1325,11 @@ mod keyboard;
 pub use keyboard::on_key;
 
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let polled = s.compare_tick(now, tx) | poll_shell(s, now, tx);
+    let polled = assembly::poll(s) | s.compare_tick(now, tx) | poll_shell(s, now, tx);
     native_menu::offer_history(s); polled
 }
 
-pub(crate) fn scroll_settings(s: &State) -> kelvin_app::canvas::Scroll {
-    stage::scroll(s)
-}
+pub(crate) fn scroll_settings(s: &State) -> kelvin_app::canvas::Scroll { stage::scroll(s) }
 
 fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     if s.ds.is_some() {
@@ -1449,6 +1448,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     if agentbar::tasks::shown(s) && !modal_open(s) {
         return agentbar::tasks::root(s, cx, &frame);
     }
+    if let Some(page) = assembly::page(s, cx, &frame, [window_w, window_h]) { return page; }
     let e = space::EDGE;
     let simulator_over = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded);
     let mut root = el().key("shell").w_full().h_full().fill(s.theme.c.ground).accepts_files(os_open::accepts_drop).on_drop_files(|s: &mut State, files, _| s.dropped_files(files)).on_window_focus(stage::window_focus).children((!s.manager.shown).then(|| stage::view(s, &frame, cx.env().scale)));

@@ -397,6 +397,7 @@ const ROWS: &[Row] = &[
     Row(Action::ProjectManager, "common.Control.showProjectManager", "", "File", Scope::Everywhere, "alt+m"),
     Row(Action::NewProject, "kicad.Control.newProject", "", "File", Scope::Everywhere, "mod+n"),
     Row(Action::CloneProject, "kicad.Control.newFromRepository", "", "File", Scope::Everywhere, ""),
+    Row(Action::NewAssembly, "kelvin.Shell.newAssembly", "New assembly of several boards", "File", Scope::Everywhere, ""),
     Row(Action::OpenProject, "kicad.Control.openProject", "", "File", Scope::Everywhere, "mod+o"),
     Row(Action::CloseProject, "kicad.Control.closeProject", "", "File", Scope::Everywhere, ""),
     Row(Action::NewTab, "kelvin.Workspace.newTab", "Open Another Project", "File", Scope::Everywhere, "mod+alt+t"),

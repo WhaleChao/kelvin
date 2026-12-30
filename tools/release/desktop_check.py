@@ -234,7 +234,7 @@ def new_things():
     set_up(update={"checked": int(time.time()), "enabled": False, "install": False})
     project = f"{base}/project"
     shutil.rmtree(project, ignore_errors=True)
-    share = f"{os.path.dirname(program)}/../Resources" if system == "macos" else glob.glob(f"{os.path.dirname(program)}/app-*")[0]
+    share = f"{os.path.dirname(program)}/.." if system == "macos" else glob.glob(f"{os.path.dirname(program)}/app-*")[0]
     demo, = glob.glob(f"{share}/**/demos/pic_programmer", recursive=True)
     shutil.copytree(demo, project)
     text = lambda kind: "".join(pathlib.Path(path).read_text(encoding="utf-8") for path in sorted(glob.glob(f"{project}/*.{kind}")))

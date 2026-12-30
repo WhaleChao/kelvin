@@ -35,6 +35,7 @@ pub fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if s.end_intro() || leaving::close_key(s, ev, tx) {
         return true;
     }
+    if s.product.is_some() && !s.manager.shown && !s.bots.shown && !agentbar::tasks::shown(s) && !modal_open(s) && !s.confirm.is_open() && s.palette.menu.is_none() { return assembly::key(s, ev, tx); }
     if !modal_open(s) && !s.confirm.is_open() && let Some(taken) = crate::vcs::compare::on_key(s, ev, tx) {
         return taken;
     }

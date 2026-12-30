@@ -1,5 +1,8 @@
 mod anchors;
 pub mod apart;
+pub mod assembly;
+pub mod assembly_guide;
+mod box_build;
 mod builtin;
 mod changed;
 mod check;

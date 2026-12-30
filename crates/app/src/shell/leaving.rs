@@ -272,6 +272,7 @@ fn library_unsaved(engine: &Engine) -> bool {
 
 impl State {
     fn project_stamp(&self) -> u64 {
+        if let Some(p) = &self.product { return p.generation; }
         let revision = self.engine.as_ref().map_or(0, |engine| engine.revision());
         revision.wrapping_mul(2) | u64::from(self.symbol_editor.edited)
     }
@@ -303,6 +304,7 @@ impl State {
     }
 
     pub(super) fn unsaved_project(&self) -> bool {
+        if let Some(p) = &self.product { return p.dirty(); }
         self.engine.as_ref().is_some_and(|engine| plot::unsaved(engine) || library_unsaved(engine) || engine.settings_modified()) || (self.symbol_editor.schematic_symbol.is_some() && self.symbol_editor.edited)
     }
 

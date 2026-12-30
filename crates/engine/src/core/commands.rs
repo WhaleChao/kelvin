@@ -606,6 +606,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::pcb_associations::FOOTPRINT_ASSOCIATIONS,
     super::pcb_reannotate::REANNOTATE,
     super::distances::SET,
+    super::distances::SET_HEIGHT,
     super::distances::RELEASE,
     super::pcb_position_relative::POSITION_RELATIVE,
     super::pcb_position_relative::OFFSET,

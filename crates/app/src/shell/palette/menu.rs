@@ -388,7 +388,7 @@ pub enum Pick {
     SymbolBodyStyle(kelvin_engine::kiid::Kiid, i32),
     PinAlt(kelvin_engine::kiid::Kiid, String, String),
     PinHelper(&'static str), Paper(crate::shell::inspector::PaperPick), SymbolPanel(crate::shell::symbol_editor::item::PanelPick),
-    OpenRecent(std::path::PathBuf),
+    AddBoard, OpenRecent(std::path::PathBuf),
     Branch,
     EditHistory,
     MoreActions,
@@ -838,8 +838,8 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
         Pick::SymbolBodyStyle(id, body_style) => s.run_command("symbol.set_body_style", serde_json::json!({ "id": id.to_string(), "body_style": body_style })),
         Pick::PlaceUnit(id, unit) => tools::start_unit_of(s, *id, *unit),
         Pick::PinAlt(id, number, alt) => s.run_command("symbol.pin_alt", serde_json::json!({ "id": id.to_string(), "number": number, "alt": alt })),
-        Pick::OpenRecent(file) => {
-            s.manager.shown = false;
+        Pick::AddBoard => super::super::assembly::choose_board(s, tx),
+        Pick::OpenRecent(file) => { s.manager.shown = false;
             crate::project_manager::open(s, file, false);
         }
         Pick::EditHistory => s.ui.feedback.history_open = true,

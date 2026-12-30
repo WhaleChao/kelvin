@@ -12,6 +12,8 @@ mod page;
 mod picker;
 mod places;
 mod programs;
+mod setup;
+pub(super) use places::install_choices;
 pub(super) mod routines;
 mod preview;
 mod running;
@@ -141,6 +143,7 @@ pub struct Desk {
     store: store::Own,
     window: window::Own,
     found: programs::Own,
+    setup: setup::Setup,
 }
 
 impl Drop for Desk {
@@ -283,7 +286,7 @@ pub(super) fn poll(s: &mut State) -> bool {
     } else {
         running::start(s);
     }
-    let heard = programs::poll(&mut s.bots) | running::poll(s) | accept::poll(s) | delivery::poll(s) | thread::order::poll(s) | thread::reply::poll(s) | preview::poll(s) | window::poll(s);
+    let heard = setup::poll(s) | programs::poll(&mut s.bots) | running::poll(s) | accept::poll(s) | delivery::poll(s) | thread::order::poll(s) | thread::reply::poll(s) | preview::poll(s) | window::poll(s);
     store::sync(&mut s.bots);
     heard
 }

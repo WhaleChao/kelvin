@@ -16,6 +16,14 @@ impl State {
     }
 
     pub(super) fn run_unflashed(&mut self, a: Action) {
+        if self.product.is_some() {
+            match a {
+                Action::Save => { assembly::save(self); return; }
+                Action::Undo | Action::Redo => { assembly::history(self,a==Action::Redo); return; }
+                Action::ToggleChecks => { if let Some(p) = self.product.as_mut() { p.hide_checks = !p.hide_checks; } return; }
+                _ => {}
+            }
+        }
         if self.view_only() {
             if a == Action::Properties {
                 self.show_inspector();
@@ -622,6 +630,7 @@ impl State {
             | Action::NewProject
             | Action::CloneProject
             | Action::OpenProject
+            | Action::NewAssembly
             | Action::CloseProject
             | Action::OpenDemoProject
             | Action::ArchiveProject

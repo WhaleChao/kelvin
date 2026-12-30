@@ -203,6 +203,7 @@ pub enum Action {
     NewProject,
     CloneProject,
     OpenProject,
+    NewAssembly,
     CloseProject,
     NewTab,
     NextTab,

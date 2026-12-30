@@ -55,7 +55,7 @@ fn set_route_costs(commit: &mut Commit, args: &Args) -> Result<(), CommandError>
 }
 
 fn set_track_direction(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let layer = super::pcb_route::copper_layer(commit.design().pcb(), args.text("layer"))?;
+    let layer = super::pcb_route::copper_layer(commit.design().open_board()?, args.text("layer"))?;
     let direction = TrackDirection::of_name(args.text("direction"));
     commit.edit_project(|file| {
         let mut directions = TrackDirections::read(Some(file));

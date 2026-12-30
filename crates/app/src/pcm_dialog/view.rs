@@ -384,8 +384,8 @@ fn metadata(p: &Pcm, c: &Colors, entry: &Row) -> El {
 fn permission(p: &Pcm, c: &Colors, entry: &Row) -> Option<El> {
     if !preflight::is_plugin(&entry.package) { return None; }
     let mut section = col().gap(4.0).key("pcm-permission").border_sides([0.5, 0.0, 0.0, 0.0], c.rule).pt(12.0);
-    if let Some(error) = p.installed.trust_error() {
-        return Some(section.child(text(format!("Plugins are disabled. Could not read the trust list. {error}")).font(ty::LABEL).color(c.error).wrap()));
+    if p.installed.trust_error().is_some() {
+        return Some(section.child(text("Plugins are disabled because Kelvin could not read the list of plugins you trust. Restart Kelvin to try again.").font(ty::LABEL).color(c.error).wrap()));
     }
     let held = p.installed.held(&entry.package.identifier);
     if p.installed_plugin().is_some() && !held { return None; }

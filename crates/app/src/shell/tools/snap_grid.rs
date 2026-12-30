@@ -293,7 +293,7 @@ fn refresh(s: &mut State) {
         Ok(_) => dock::keeping_still(s, |s| {
             s.tools.snap_grid = Some(Box::new(SnapGrid { key, count, focused: None, preview: Preview::Checking { done, progress, ready: s.ui.now + 0.05 } }));
         }),
-        Err(error) => s.say(Kind::Refusal { near: None }, "Could not check grid moves", error.to_string()),
+        Err(_) => s.say(Kind::Refusal { near: None }, "Could not check grid moves", "Your computer could not start another task. Close other programs, then try again."),
     }
 }
 

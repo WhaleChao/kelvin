@@ -5,6 +5,8 @@ mod board_only_tests;
 mod assembly;
 mod crew;
 mod delivery;
+#[cfg(target_os = "linux")]
+mod desktop;
 mod help;
 mod jobs;
 mod recovery;
@@ -106,6 +108,10 @@ fn main() {
     }
     if let Some((_, words)) = words.split_first().filter(|(first, _)| *first == kelvin_ax::opencode::RUN) {
         leave(kelvin_ax::opencode::run(words));
+    }
+    #[cfg(target_os = "linux")]
+    if words.is_empty() && desktop::opened() {
+        return;
     }
     #[cfg(feature = "mem-probe")]
     kelvin_engine::kprobe::start();

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use rune::Tx;
+use rune::{ClipboardContent, Tx};
 
 use super::{FieldsTable, INDETERMINATE, Place, cell_key, row_key, table};
 use crate::shell::State;
@@ -173,16 +173,23 @@ impl State {
         }
     }
 
+    pub fn fields_table_paste_content(&mut self, content: &ClipboardContent) {
+        if self.fields_table.is_some() && !(content.text().is_empty() && content.is_rich()) {
+            self.fields_table_paste(content.text());
+        }
+    }
+
     pub fn fields_table_paste(&mut self, text: &str) {
         let t = table(self);
         let lines = lines_of(text);
         let (rows, columns) = t.range();
-        let one = lines.len() == 1 && lines[0].len() == 1;
-        let shown = t.shown_places();
         let mut wanted = Vec::new();
-        if one {
-            wanted.extend(rows.flat_map(|row| columns.iter().map(move |&column| (row, column))).map(|(row, column)| (row, column, lines[0][0].clone())));
+        if rows.start() != rows.end() || columns.len() > 1 {
+            for (row, line) in rows.zip(lines.iter().cycle()) {
+                wanted.extend(columns.iter().zip(line.iter().cycle()).map(|(&column, cell)| (row, column, cell.clone())));
+            }
         } else {
+            let shown = t.shown_places();
             let first = columns.first().and_then(|column| shown.iter().position(|at| at == column)).unwrap_or(0);
             for (row, line) in (*rows.start()..t.rows.len()).zip(&lines) {
                 wanted.extend(shown[first..].iter().zip(line).map(|(&column, cell)| (row, column, cell.clone())));

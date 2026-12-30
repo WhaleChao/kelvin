@@ -234,6 +234,10 @@ fn octal(field: &[u8]) -> Option<usize> {
 pub fn untgz(bytes: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
     let mut tar = Vec::new();
     GzDecoder::new(bytes).read_to_end(&mut tar).ok()?;
+    untar(&tar)
+}
+
+pub fn untar(tar: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
     let mut entries = Vec::new();
     let mut at = 0;
     let mut long_name: Option<String> = None;

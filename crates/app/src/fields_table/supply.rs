@@ -287,12 +287,12 @@ impl State {
 
     pub fn supplies_refresh(&mut self) {
         if let Some(job) = self.workspace.supplies.job.take().filter(|job| job.asks) {
-            table(self).say(format!("Stopped. Prices of {} of {} parts are new.", job.answered, job.total), false);
+            self.fields_table_say("Stopped. Prices of %s of %s parts are new.", &[&job.answered.to_string(), &job.total.to_string()], false);
             return;
         }
         let wanted = table(self).parts.clone();
         if wanted.is_empty() {
-            table(self).refuse("No symbol has an LCSC number or a manufacturer part number.");
+            self.fields_table_refuse("No symbol has an LCSC number or a manufacturer part number.", &[]);
             return;
         }
         table(self).status = None;
@@ -342,10 +342,13 @@ impl State {
         for (part, offer) in learnt {
             supplies.learn(part, offer.supply, offer.read);
         }
-        if done && let Some(job) = supplies.job.take().filter(|job| job.asks) && let Some(t) = self.fields_table.as_mut() {
+        if done && let Some(job) = supplies.job.take().filter(|job| job.asks) && self.fields_table.is_some() {
             match &job.problem {
-                Some(problem) => t.refuse(format!("No new price for {} of {} parts. {problem}", job.failed, job.total)),
-                None => t.say(format!("Prices of {} parts read.", job.total), false),
+                Some(problem) => {
+                    let problem = self.tr(problem).to_owned();
+                    self.fields_table_refuse("No new price for %s of %s parts. %s", &[&job.failed.to_string(), &job.total.to_string(), &problem]);
+                }
+                None => self.fields_table_say("Prices of %s parts read.", &[&job.total.to_string()], false),
             }
         }
         changed

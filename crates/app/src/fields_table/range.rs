@@ -177,13 +177,13 @@ impl State {
         }
         if edits.is_empty() {
             if skipped > 0 && skipped == asked {
-                t.refuse("These cells cannot be changed here.");
+                self.fields_table_refuse("These cells cannot be changed here.", &[]);
             }
             return;
         }
-        let what = if let [(row, column, _)] = edits.as_slice() { t.cell_name(*row, *column) } else { format!("{} cells", edits.len()) };
+        let what = if let [(row, column, _)] = edits.as_slice() { self.cell_name(*row, *column) } else { self.tr_with("%s cells", &[&edits.len().to_string()]) };
         if self.fields_table_apply(&edits, &what) && skipped > 0 {
-            table(self).say(format!("{what} changed, {skipped} left out: they cannot be changed here."), true);
+            self.fields_table_say("%s changed, %s left out: they cannot be changed here.", &[&what, &skipped.to_string()], true);
         }
     }
 }

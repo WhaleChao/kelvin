@@ -193,16 +193,17 @@ impl State {
 
     pub fn fields_table_format_save(&mut self) {
         let t = table(self);
-        let Some(name) = t.export.naming.as_ref().map(|edit| edit.text.trim()).filter(|name| !name.is_empty()) else { return };
+        let Some(name) = t.export.naming.as_ref().map(|edit| edit.text.trim().to_owned()).filter(|name| !name.is_empty()) else { return };
         if t.export.presets.iter().any(|p| p.read_only && p.name == name) {
-            t.export.preset_error = Some("Default presets cannot be modified. Use a different name.".into());
+            let refusal = self.tr_as("Default presets cannot be modified. Use a different name.", "Default presets cannot be modified.\nPlease use a different name.").replace('\n', " ");
+            table(self).export.preset_error = Some(refusal);
             return;
         }
         let replaced = t.export.presets.iter().any(|p| p.name == name);
         let mut list: Vec<Value> = t.export.presets.iter().filter(|p| !p.read_only && p.name != name).map(|p| p.value.clone()).collect();
         list.push(t.export.format_json(&name));
         list.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        let text = if replaced { format!("Format preset {name} replaced.") } else { format!("Format preset {name} saved.") };
+        let text = self.tr_with(if replaced { "Format preset %s replaced." } else { "Format preset %s saved." }, &[&name]);
         self.fields_table_write_formats(list, text);
     }
 
@@ -210,7 +211,8 @@ impl State {
         let t = table(self);
         let Some(preset) = t.export.presets.iter().find(|p| p.name == name && !p.read_only).cloned() else { return };
         let list: Vec<Value> = t.export.presets.iter().filter(|p| !p.read_only && p.name != preset.name).map(|p| p.value.clone()).collect();
-        self.fields_table_write_formats(list, format!("Format preset {} deleted.", preset.name));
+        let done = self.tr_with("Format preset %s deleted.", &[&preset.name]);
+        self.fields_table_write_formats(list, done);
     }
 
     fn fields_table_write_formats(&mut self, list: Vec<Value>, done: String) {
@@ -231,7 +233,7 @@ impl State {
         let t = table(self);
         let pattern = t.export.output.text.trim().to_owned();
         if pattern.is_empty() {
-            t.refuse("No output file specified in Export tab.");
+            self.fields_table_refuse("No output file specified in Export tab.", &[]);
             return;
         }
         let Some(root) = self.engine.as_ref().and_then(|engine| engine.design().schematic.as_ref().map(|_| engine.design().file(kelvin_engine::core::DocId::Screen(0)).to_path_buf())) else { return };
@@ -252,11 +254,16 @@ impl State {
         let target = path.clone();
         let work = move || write_bom(&engine, args, shown, &target);
         let file = path.clone();
-        let then = move |s: &mut State, written: Result<(), String>| {
+        let then = move |s: &mut State, written: Result<(), Unwritten>| {
             if written.is_ok() {
                 crate::usage::counted(s, crate::usage::Counter::Exports);
             }
-            let done = written.map(|()| format!("Wrote BOM output to '{}'", file.display()));
+            let done = match written {
+                Ok(()) => Ok(s.tr_with("Wrote BOM output to '%s'", &[&file.display().to_string()])),
+                Err(Unwritten::Folder(path)) => Err(s.tr_with("Could not open/create path '%s'.", &[&path])),
+                Err(Unwritten::File(path)) => Err(s.tr_with("Could not create BOM output '%s'.", &[&path])),
+                Err(Unwritten::Engine(error)) => Err(error),
+            };
             match (s.fields_table.as_mut(), done) {
                 (Some(t), Ok(message)) => t.say(message, false),
                 (Some(t), Err(message)) => t.refuse(message),
@@ -290,7 +297,7 @@ impl State {
         let named = PathBuf::from(&typed);
         let name = named.file_name().map(|name| name.to_string_lossy().into_owned()).filter(|name| !name.contains("${"));
         let options = rune::FileDialogOptions {
-            title: "Bill of Materials Output File".into(),
+            title: self.tr("Bill of Materials Output File").into(),
             directory: named.parent().filter(|parent| parent.is_absolute()).map(Path::to_path_buf).or_else(|| Some(directory.clone())),
             file_name: Some(name.unwrap_or_else(|| "bom.csv".to_owned())),
             ..rune::FileDialogOptions::default()
@@ -312,17 +319,23 @@ fn exported(engine: &Engine, args: &Value) -> Result<String, String> {
     Ok(result["export"].as_str().unwrap_or_default().to_owned())
 }
 
-fn write_bom(engine: &Engine, args: Option<Value>, shown: String, path: &Path) -> Result<(), String> {
+enum Unwritten {
+    Folder(String),
+    File(String),
+    Engine(String),
+}
+
+fn write_bom(engine: &Engine, args: Option<Value>, shown: String, path: &Path) -> Result<(), Unwritten> {
     let text = match args {
-        Some(args) => exported(engine, &args)?,
+        Some(args) => exported(engine, &args).map_err(Unwritten::Engine)?,
         None => shown,
     };
     if let Some(directory) = path.parent().filter(|directory| !directory.as_os_str().is_empty())
         && std::fs::create_dir_all(directory).is_err()
     {
-        return Err(format!("Could not open/create path '{}'.", directory.display()));
+        return Err(Unwritten::Folder(directory.display().to_string()));
     }
-    atomic_file::write(path, text.as_bytes()).map_err(|_| format!("Could not create BOM output '{}'.", path.display()))
+    atomic_file::write(path, text.as_bytes()).map_err(|_| Unwritten::File(path.display().to_string()))
 }
 
 fn resolved(path: &str, base: &Path) -> PathBuf {

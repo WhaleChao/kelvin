@@ -1826,7 +1826,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("simulator-user-signal-complete", crate::simulator::scenes::user_signal_complete),
     ("symbol-fields-table", crate::fields_table::scenes::open),
     ("symbol-fields-table-grouped", crate::fields_table::scenes::grouped),
-    ("symbol-fields-table-expanded", crate::fields_table::scenes::expanded), ("bom-prices", crate::fields_table::scenes::prices), ("bom-search", crate::fields_table::scenes::finding), ("symbol-fields-table-inherited", crate::fields_table::scenes::inherited),
+    ("symbol-fields-table-expanded", crate::fields_table::scenes::expanded), ("bom-prices", crate::fields_table::scenes::prices), ("bom-search", crate::fields_table::scenes::finding), ("bom-spanish", stage::bom_spanish), ("symbol-fields-table-inherited", crate::fields_table::scenes::inherited),
     ("symbol-fields-table-probe", crate::fields_table::scenes::probe),
     ("symbol-fields-table-variants", crate::fields_table::scenes::variants),
     ("symbol-fields-table-preset-name", crate::fields_table::scenes::preset_naming),

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
 
 use super::view::EXPANDER_W;
-use super::{FieldsTable, table};
+use super::{Column, FieldsTable, table};
 use crate::dialogs::save_app_settings;
 use crate::shell::State;
 
@@ -34,40 +34,60 @@ const HEAD_CHAR_W: f32 = 7.2;
 const CELL_PAD: f32 = 20.0;
 const SORT_W: f32 = 14.0;
 const NATURAL_MOST_W: f32 = 460.0;
-const TIGHT_W: f32 = 64.0;
-const MARKED_REFERENCE_W: f32 = 150.0;
+const TIGHT_W: f32 = 56.0;
+const MARKED_REFERENCE_W: f32 = 88.0;
+const MARK_CHAR_W: f32 = 6.2;
+
+const HEAD_MOST_W: f32 = 164.0;
+const HEADINGS: [(&str, &str); 11] = [
+    ("Reference", "Reference"),
+    ("Value", "Value"),
+    ("Footprint", "Footprint"),
+    ("Datasheet", "Datasheet"),
+    ("Description", "Description"),
+    ("Qty", "Qty"),
+    ("Do Not Place", "Do not populate"),
+    ("Exclude from BOM", "Exclude From BOM"),
+    ("Exclude from Board", "Exclude from Board"),
+    ("Exclude from Simulation", "Exclude from Simulation"),
+    ("Exclude from Position Files", "Exclude from Position Files"),
+];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Natural {
-    pub tight: f32,
-    pub least: f32,
-    pub full: f32,
+struct Natural {
+    tight: f32,
+    least: f32,
+    full: f32,
 }
 
 impl FieldsTable {
     pub fn measure_columns(&mut self) {
-        let chars = |text: &str| text.chars().count() as f32;
-        self.naturals = self
+        self.contents = self
             .columns
             .iter()
             .enumerate()
             .map(|(at, column)| {
-                let reference = column.name == "Reference";
-                let least = chars(&column.label) * HEAD_CHAR_W + CELL_PAD + SORT_W + if reference { EXPANDER_W } else { 0.0 };
-                if reference {
-                    let marked = self.groups.iter().any(|group| group.row.excluded > 0);
-                    let least = if marked { least.max(MARKED_REFERENCE_W) } else { least };
-                    return Natural { tight: least, least, full: self.reference_w.max(least) };
-                }
                 let rows = self.groups.iter().flat_map(|group| std::iter::once(&group.row).chain(&group.children));
-                let widest = if column.attribute() { 0.0 } else { rows.filter_map(|row| row.resolved.get(at)).map(|cell| chars(cell)).fold(0.0, f32::max) };
-                Natural { tight: least.min(TIGHT_W), least, full: (widest * CELL_CHAR_W + CELL_PAD).clamp(least, NATURAL_MOST_W.max(least)) }
+                let widest = if column.attribute() { 0 } else { rows.filter_map(|row| row.resolved.get(at)).map(|cell| cell.chars().count()).max().unwrap_or(0) };
+                widest as f32 * CELL_CHAR_W + CELL_PAD
             })
             .collect();
+        self.marked = self.groups.iter().any(|group| group.row.excluded > 0);
     }
 
-    pub fn fitted(&self, room: f32) -> Vec<(usize, f32)> {
-        let shown: Vec<(usize, Natural, bool)> = self.shown().into_iter().map(|(at, column)| (at, self.naturals.get(at).copied().unwrap_or_default(), !(column.derived() || column.attribute()))).collect();
+    fn natural(&self, at: usize, column: &Column, heading: &str, mark: &str) -> Natural {
+        let reference = column.name == "Reference";
+        let least = (heading.chars().count() as f32 * HEAD_CHAR_W + CELL_PAD + SORT_W).min(HEAD_MOST_W) + if reference { EXPANDER_W } else { 0.0 };
+        if reference {
+            let least = if self.marked { least.max(MARKED_REFERENCE_W + mark.chars().count() as f32 * MARK_CHAR_W) } else { least };
+            return Natural { tight: least, least, full: self.reference_w.max(least) };
+        }
+        let content = self.contents.get(at).copied().unwrap_or_default();
+        Natural { tight: least.min(TIGHT_W), least, full: content.clamp(least, NATURAL_MOST_W) }
+    }
+
+    pub fn fitted<'a>(&'a self, heading: impl Fn(&'a Column) -> &'a str, mark: &str, room: f32) -> Vec<(usize, f32)> {
+        let shown: Vec<(usize, Natural, bool)> = self.shown().into_iter().map(|(at, column)| (at, self.natural(at, column, heading(column), mark), !(column.derived() || column.attribute()))).collect();
         let full: f32 = shown.iter().map(|(_, natural, _)| natural.full).sum();
         if full <= room {
             let elastic: f32 = shown.iter().filter(|(_, _, grows)| *grows).map(|(_, natural, _)| natural.full).sum();
@@ -91,6 +111,15 @@ impl FieldsTable {
 }
 
 impl State {
+    pub fn heading<'a>(&'a self, column: &'a Column) -> &'a str {
+        let own = &column.label;
+        HEADINGS.iter().find(|(label, _)| label == own && !column.user_field()).map_or(own, |(_, message)| self.tr_as(own, message))
+    }
+
+    pub fn heading_in<'a>(&'a self, template: &str, column: &'a Column) -> &'a str {
+        if self.tr(template) == template { &column.label } else { self.heading(column) }
+    }
+
     pub fn fields_table_toggle_fit(&mut self) {
         self.supplies_keep(|kept| kept.fit = !kept.fit);
     }

@@ -104,16 +104,17 @@ impl State {
 
     pub fn fields_table_save_preset(&mut self) {
         let t = table(self);
-        let Some(name) = t.naming.as_ref().map(|edit| edit.text.trim()).filter(|name| !name.is_empty()) else { return };
+        let Some(name) = t.naming.as_ref().map(|edit| edit.text.trim().to_owned()).filter(|name| !name.is_empty()) else { return };
         if t.presets.iter().any(|p| p.read_only && p.name == name) {
-            t.preset_error = Some("Default presets cannot be modified. Use a different name.".into());
+            let refusal = self.tr_as("Default presets cannot be modified. Use a different name.", "Default presets cannot be modified.\nPlease use a different name.").replace('\n', " ");
+            table(self).preset_error = Some(refusal);
             return;
         }
         let replaced = t.presets.iter().any(|p| p.name == name);
         let mut list: Vec<Value> = t.presets.iter().filter(|p| !p.read_only && p.name != name).map(|p| p.value.clone()).collect();
         list.push(t.view_json(&name));
         list.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
-        let text = if replaced { format!("Preset {name} replaced.") } else { format!("Preset {name} saved.") };
+        let text = self.tr_with(if replaced { "Preset %s replaced." } else { "Preset %s saved." }, &[&name]);
         self.fields_table_write_presets(list, text);
     }
 
@@ -121,7 +122,8 @@ impl State {
         let t = table(self);
         let Some(preset) = t.presets.iter().find(|p| p.name == name && !p.read_only).cloned() else { return };
         let list: Vec<Value> = t.presets.iter().filter(|p| !p.read_only && p.name != preset.name).map(|p| p.value.clone()).collect();
-        self.fields_table_write_presets(list, format!("Preset {} deleted.", preset.name));
+        let done = self.tr_with("Preset %s deleted.", &[&preset.name]);
+        self.fields_table_write_presets(list, done);
     }
 
     fn fields_table_write_presets(&mut self, list: Vec<Value>, done: String) {

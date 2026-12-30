@@ -151,7 +151,8 @@ pub struct FieldsTable {
     pub find: TextEdit,
     focus_find: bool,
     pub reference_w: f32,
-    naturals: Vec<columns::Natural>,
+    contents: Vec<f32>,
+    marked: bool,
     pub more: bool,
     pub active: (usize, usize),
     pub cell: Option<(usize, usize)>,
@@ -243,16 +244,6 @@ impl FieldsTable {
         Some((row.members.first()?.clone(), row.place == Place::Child))
     }
 
-    fn cell_name(&self, row: usize, column: usize) -> String {
-        let mut references: Vec<&str> = self.rows[row].members.iter().map(|m| m.reference.as_str()).collect();
-        references.dedup();
-        let label = &self.columns[column].label;
-        match references.as_slice() {
-            [one] => format!("{label} of {one}"),
-            many => format!("{label} of {} symbols", many.len()),
-        }
-    }
-
     pub fn tool_at(&self, row: usize, column: usize) -> Option<CellTool> {
         let (c, r) = (self.columns.get(column)?, self.rows.get(row)?);
         let shown = r.resolved.get(column)?;
@@ -276,9 +267,30 @@ impl FieldsTable {
 }
 
 impl State {
+    fn fields_table_say(&mut self, template: &str, words: &[&str], undo: bool) {
+        let text = self.tr_with(template, words);
+        table(self).say(text, undo);
+    }
+
+    fn fields_table_refuse(&mut self, template: &str, words: &[&str]) {
+        let text = self.tr_with(template, words);
+        table(self).refuse(text);
+    }
+
+    fn cell_name(&self, row: usize, column: usize) -> String {
+        let t = self.fields_table.as_ref().expect("the fields table is open");
+        let mut references: Vec<&str> = t.rows[row].members.iter().map(|m| m.reference.as_str()).collect();
+        references.dedup();
+        let heading = |template: &str| self.heading_in(template, &t.columns[column]);
+        match references.as_slice() {
+            [one] => self.tr_with("%s of %s", &[heading("%s of %s"), one]),
+            many => self.tr_with("%s of %s symbols", &[heading("%s of %s symbols"), &many.len().to_string()]),
+        }
+    }
+
     pub fn open_fields_table(&mut self) {
         if self.engine.as_ref().is_none_or(|engine| engine.design().schematic.is_none()) {
-            self.say(Kind::Refusal { near: None }, TITLE, "Open a project with a schematic first.");
+            self.say(Kind::Refusal { near: None }, self.tr_as(TITLE, "Bill of Materials").to_owned(), self.tr("Open a project with a schematic first.").to_owned());
             return;
         }
         let (document, page) = form::sheet_of(self);
@@ -302,7 +314,8 @@ impl State {
             find: TextEdit::new(""),
             focus_find: false,
             reference_w: 0.0,
-            naturals: Vec::new(),
+            contents: Vec::new(),
+            marked: false,
             more: false,
             active: (0, 0),
             cell: None,
@@ -504,10 +517,10 @@ impl State {
             if c.group_by {
                 c.group_by = false;
             } else if c.name == "${QUANTITY}" {
-                t.refuse("The Quantity column cannot be grouped by.");
+                self.fields_table_refuse("The Quantity column cannot be grouped by.", &[]);
                 return;
             } else if c.name == "${ITEM_NUMBER}" {
-                t.refuse("The Item Number column cannot be grouped by.");
+                self.fields_table_refuse("The Item Number column cannot be grouped by.", &[]);
                 return;
             } else {
                 c.group_by = true;
@@ -668,12 +681,12 @@ impl State {
                 name if name != "${ITEM_NUMBER}" => "This column shows a value that the symbols give.",
                 _ => "The item number follows the order of the rows.",
             };
-            t.status = Some(Status { text: reason.into(), error: false, undo: false });
+            self.fields_table_say(reason, &[], false);
             return;
         }
         if c.attribute() {
             if r.inherited.get(column) == Some(&true) {
-                t.status = Some(Status { text: "A sheet of the hierarchy sets this attribute for every symbol of the row. Change it on the sheet.".into(), error: false, undo: false });
+                self.fields_table_say("A sheet of the hierarchy sets this attribute for every symbol of the row. Change it on the sheet.", &[], false);
                 return;
             }
             let value = if shown == "1" { "0" } else { "1" };
@@ -733,7 +746,7 @@ impl State {
     }
 
     fn fields_table_set(&mut self, row: usize, column: usize, value: &str) -> bool {
-        let what = table(self).cell_name(row, column);
+        let what = self.cell_name(row, column);
         self.fields_table_apply(&[(row, column, value.to_owned())], &what)
     }
 
@@ -763,11 +776,12 @@ impl State {
         self.defer_refresh = false;
         let t = table(self);
         let accepted = result.is_ok();
-        let place = if t.variants.is_default() { String::new() } else { format!(" in the variant {}", t.variants.current) };
+        let variant = t.variants.current.clone();
         match result {
-            Ok(Some(_)) => t.say(format!("{what} changed{place}."), true),
+            Ok(Some(_)) if variant.is_empty() => self.fields_table_say("%s changed.", &[what], true),
+            Ok(Some(_)) => self.fields_table_say("%s changed in the variant %s.", &[what, &variant], true),
             Ok(None) => t.status = None,
-            Err(error) => t.refuse(format!("{what} not changed. {error}")),
+            Err(error) => self.fields_table_refuse("%s not changed. %s", &[what, &error]),
         }
         if accepted {
             self.fields_table_put(edits);
@@ -841,10 +855,9 @@ impl State {
         self.defer_refresh = true;
         let result = self.history_apply(redo);
         self.defer_refresh = false;
-        let t = table(self);
         match result {
             Ok(description) => {
-                t.say(format!("{} {description}.", if redo { "Redone:" } else { "Undone:" }), false);
+                self.fields_table_say(if redo { "Redone: %s." } else { "Undone: %s." }, &[&description], false);
                 let natural = self.fields_table_query(false);
                 let t = table(self);
                 if let Some(natural) = natural {
@@ -855,7 +868,7 @@ impl State {
                 self.fields_table_load_format_presets();
                 self.fields_table_load();
             }
-            Err(reason) => t.refuse(format!("{} {reason}", if redo { "Nothing to redo." } else { "Nothing to undo." })),
+            Err(reason) => self.fields_table_refuse(if redo { "Nothing to redo. %s" } else { "Nothing to undo. %s" }, &[&reason.to_string()]),
         }
     }
 }

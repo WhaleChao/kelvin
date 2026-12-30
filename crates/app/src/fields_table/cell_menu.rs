@@ -3,6 +3,7 @@
 use rune::Tx;
 
 use super::{CellTool, Place, table};
+use crate::shell::chrome::ellipsis;
 use crate::shell::keymap::Action;
 use crate::shell::palette::menu::{Menu, Pick, Row};
 use crate::shell::{State, View};
@@ -20,8 +21,8 @@ pub enum CellPick {
     HideColumn,
 }
 
-fn item(label: impl Into<String>, keys: Vec<String>, off: Option<&'static str>, pick: CellPick) -> Row {
-    Row::Item { label: label.into(), keys, pick: Pick::Cell(pick), disabled: off, checked: None }
+fn item(label: &str, keys: Vec<String>, off: Option<&'static str>, pick: CellPick) -> Row {
+    Row::Item { label: ellipsis(label), keys, pick: Pick::Cell(pick), disabled: off, checked: None }
 }
 
 impl State {
@@ -34,38 +35,39 @@ impl State {
         if !t.in_range(row, column) {
             self.fields_table_activate(row, column, tx);
         }
-        let t = table(self);
+        let t = self.fields_table.as_ref().expect("the fields table is open");
         let (rows, columns) = t.range();
         let one = rows.start() == rows.end() && columns.len() == 1;
         let fixed = (!t.range_editable()).then_some("These cells cannot be changed here.");
         let place = t.rows[row].place;
-        let name = t.columns[column].label.clone();
+        let name = self.heading_in("Hide Column %s", &t.columns[column]);
         let tool = t.tool_at(row, column).filter(|_| one);
         let caps = |action: Action| self.keymap.caps(action);
+        let s = &*self;
         let mut menu = Vec::new();
         if one {
-            menu.push(item("Edit", Vec::new(), fixed, CellPick::Edit));
+            menu.push(item(s.tr("Edit"), Vec::new(), fixed, CellPick::Edit));
         }
         match tool {
-            Some(CellTool::Footprint) => menu.push(item("Choose Footprint\u{2026}", Vec::new(), None, CellPick::Tool)),
-            Some(CellTool::Document) => menu.push(item("Open Document", Vec::new(), None, CellPick::Tool)),
+            Some(CellTool::Footprint) => menu.push(item(s.tr("Choose Footprint..."), Vec::new(), None, CellPick::Tool)),
+            Some(CellTool::Document) => menu.push(item(s.tr("Open Document"), Vec::new(), None, CellPick::Tool)),
             None => {}
         }
         if !menu.is_empty() {
             menu.push(Row::Separator);
         }
-        menu.push(item("Cut", caps(Action::Cut), fixed, CellPick::Cut));
-        menu.push(item("Copy", caps(Action::Copy), None, CellPick::Copy));
-        menu.push(item("Paste", caps(Action::Paste), fixed, CellPick::Paste));
-        menu.push(item("Clear", caps(Action::Delete), fixed, CellPick::Clear));
+        menu.push(item(s.tr("Cut"), caps(Action::Cut), fixed, CellPick::Cut));
+        menu.push(item(s.tr("Copy"), caps(Action::Copy), None, CellPick::Copy));
+        menu.push(item(s.tr("Paste"), caps(Action::Paste), fixed, CellPick::Paste));
+        menu.push(item(s.tr("Clear"), caps(Action::Delete), fixed, CellPick::Clear));
         menu.push(Row::Separator);
         match place {
-            Place::Collapsed => menu.push(item("Expand Group", Vec::new(), None, CellPick::Expand(true))),
-            Place::Expanded => menu.push(item("Collapse Group", Vec::new(), None, CellPick::Expand(false))),
+            Place::Collapsed => menu.push(item(s.tr("Expand Group"), Vec::new(), None, CellPick::Expand(true))),
+            Place::Expanded => menu.push(item(s.tr("Collapse Group"), Vec::new(), None, CellPick::Expand(false))),
             Place::Single | Place::Child => {}
         }
-        menu.push(item(if self.ui.view == View::Board { "Show on Board" } else { "Show in Schematic" }, Vec::new(), None, CellPick::Locate));
-        menu.push(item(format!("Hide Column {name}"), Vec::new(), None, CellPick::HideColumn));
+        menu.push(item(s.tr(if s.ui.view == View::Board { "Show on Board" } else { "Show in Schematic" }), Vec::new(), None, CellPick::Locate));
+        menu.push(item(&s.tr_with("Hide Column %s", &[name]), Vec::new(), None, CellPick::HideColumn));
         self.palette.menu = Some(Menu { at, rows: menu, open: None, open_sub: None, clear: None, anchor: None });
     }
 

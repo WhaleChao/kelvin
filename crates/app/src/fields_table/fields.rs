@@ -57,15 +57,18 @@ impl State {
             return;
         }
         if name.is_empty() {
-            t.field_error = Some("Field must have a name.".into());
+            let refusal = self.tr("Field must have a name.").to_owned();
+            table(self).field_error = Some(refusal);
             return;
         }
         if t.named(&name) {
-            t.field_error = Some(format!("Field name {name} already exists."));
+            let refusal = self.tr_with("Field name %s already exists.", &[&name]);
+            table(self).field_error = Some(refusal);
             return;
         }
         if name.starts_with("${") {
-            t.field_error = Some("A name in ${\u{2026}} is a variable, not a field.".into());
+            let refusal = self.tr("A name in ${\u{2026}} is a variable, not a field.").to_owned();
+            table(self).field_error = Some(refusal);
             return;
         }
         let call = Call { command: "symbol.rename_field".into(), args: json!({ "from": c.name, "to": name, "keep_empty": true }) };
@@ -81,7 +84,7 @@ impl State {
                 }
                 t.field_error = None;
                 if done.is_some() {
-                    t.say(format!("Renamed field {} to {name}.", c.name), true);
+                    self.fields_table_say("Renamed field %s to %s.", &[&c.name, &name], true);
                 }
                 self.fields_table_load();
             }
@@ -113,10 +116,13 @@ impl State {
                 t.columns.remove(at);
                 t.selected = None;
                 t.field_error = None;
-                t.say(format!("Removed field {}.", c.name), true);
+                self.fields_table_say("Removed field %s.", &[&c.name], true);
                 self.fields_table_load();
             }
-            Ok(None) => table(self).field_error = Some(format!("No symbol has the field {}: the project's field name templates list it.", c.name)),
+            Ok(None) => {
+                let refusal = self.tr_with("No symbol has the field %s: the project's field name templates list it.", &[&c.name]);
+                table(self).field_error = Some(refusal);
+            }
             Err(error) => table(self).field_error = Some(error),
         }
     }
@@ -125,15 +131,18 @@ impl State {
         let t = table(self);
         let name = t.new_field.as_ref().map(|edit| edit.text.trim().to_owned()).unwrap_or_default();
         if name.is_empty() {
-            t.new_error = Some("Field must have a name.".into());
+            let refusal = self.tr("Field must have a name.").to_owned();
+            table(self).new_error = Some(refusal);
             return;
         }
         if t.named(&name) {
-            t.new_error = Some(format!("Field name '{name}' already in use."));
+            let refusal = self.tr_with("Field name '%s' already in use.", &[&name]);
+            table(self).new_error = Some(refusal);
             return;
         }
         if name.starts_with("${") {
-            t.new_error = Some("A name in ${\u{2026}} is a variable, not a field.".into());
+            let refusal = self.tr("A name in ${\u{2026}} is a variable, not a field.").to_owned();
+            table(self).new_error = Some(refusal);
             return;
         }
         let call = Call { command: "symbol.add_field".into(), args: json!({ "name": name }) };
@@ -144,7 +153,7 @@ impl State {
                 t.new_field = None;
                 t.new_error = None;
                 t.selected = None;
-                t.say(format!("Added field {name} to every symbol."), true);
+                self.fields_table_say("Added field %s to every symbol.", &[&name], true);
                 self.fields_table_load();
                 let t = table(self);
                 if let Some(column) = t.columns.iter().position(|c| c.name == name) {

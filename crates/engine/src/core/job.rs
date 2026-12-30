@@ -151,6 +151,7 @@ impl Job {
     pub(super) fn route_ended(&self) {
         self.routing.store(false, Ordering::Relaxed);
         self.call.lock().expect("the call limit lock is not poisoned").take();
+        self.deadline.lock().expect("the deadline lock is not poisoned").take();
     }
 
     pub fn keep_drafts(&self) {

@@ -191,5 +191,39 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
     if table(&mut s).cell.is_none() {
         faults.push("an edit of a symbol without a number changes one that the table hides");
     }
+    s.fields_table_cancel(&mut tx);
+    s.engine_apply(call("item.set", serde_json::json!({ "id": loose[0], "property": "Value", "value": "alone" }))).unwrap();
+    s.fields_table_follow();
+    s.fields_table_include(true);
+    s.fields_table_group_symbols();
+    s.fields_table_sort(0);
+    let group = table(&mut s).rows.iter().position(|row| row.group() && row.cells[0] != "R?").expect("a group");
+    s.fields_table_expand(group, false);
+    let value = table(&mut s).columns.iter().position(|column| column.name == "Value").unwrap();
+    let loose = table(&mut s).rows.iter().position(|row| row.cells[value] == "alone").expect("the symbol without a number has its own row");
+    assert!(group < loose, "the group stands above the symbol without a number");
+    s.fields_table_begin(loose, field, Some("kept"), &mut tx);
+    s.fields_table_expand(group, true);
+    let at = table(&mut s).cell.map(|(row, _)| table(&mut s).rows[row].cells[value].clone());
+    if at.is_some_and(|value| value != "alone") {
+        faults.push("opening a group moves a refused cell to another symbol");
+    }
+    s.fields_table_cancel(&mut tx);
+
+    s.fields_table_expand(group, true);
+    let symbols = |s: &mut State| table(s).rows[group + 1..group + 4].iter().map(|row| row.cells[field].clone()).collect::<Vec<_>>();
+    let next = symbols(&mut s)[2].clone();
+    (table(&mut s).active, table(&mut s).anchor) = ((group + 2, field), Some((group + 1, field)));
+    s.fields_table_paste("1\n2\n3");
+    if symbols(&mut s) != ["1", "2", next.as_str()] {
+        faults.push("a paste runs past the selected cells");
+    }
+    s.fields_table_paste_content(&rune::ClipboardContent::new("").with_html("<img>"));
+    if symbols(&mut s)[..2] != ["1", "2"] {
+        faults.push("pasting a picture empties the selected cells");
+    }
+    if !crate::fields_table::keys::takes(&mut s, crate::shell::keymap::Action::Paste) || s.fields_table.is_none() {
+        faults.push("Edit > Paste leaves the table and pastes onto the schematic");
+    }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

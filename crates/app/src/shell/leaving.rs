@@ -237,6 +237,7 @@ fn ask(s: &mut State) {
 
 pub fn left(s: &mut State, _: &mut Tx) {
     s.tour_give_up();
+    super::bots::keep(s);
     let accepted = s.leaving.relaunch.take();
     let update = crate::update_notice::plan(s, accepted);
     let resolved = super::workspace::resolved_by_the_user(s);

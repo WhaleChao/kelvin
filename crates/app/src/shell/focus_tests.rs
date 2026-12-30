@@ -181,3 +181,32 @@ fn every_dialog_opens_on_a_field_or_its_main_action_and_escape_closes_it() {
     let _ = std::fs::remove_dir_all(&project);
     assert!(faults.is_empty(), "{faults:#?}");
 }
+
+#[test]
+fn words_typed_just_before_a_quit_are_on_disk_and_typing_does_not_wait_for_the_disk() {
+    let folder = crate::test_ref::scratch("typed-draft");
+    let mut rt = super::layout_tests::runtime(1440.0, 900.0);
+    rt.update(|s: &mut State, _| {
+        s.manager.shown = false;
+        super::bots::scenes::saved_chat(s, &folder);
+    });
+    frames(&mut rt, 10);
+    let kept = || super::bots::scenes::draft_on_disk(&folder);
+    rt.update(|_, tx| tx.focus("bots-input", false));
+    frames(&mut rt, 60);
+    for letter in ["h", "e", "l", "l"] {
+        rt.key(KeyEvent { key: Key::Text(letter.into()), mods: Mods::default() });
+        frames(&mut rt, 1);
+        assert_eq!(kept(), "", "no write on the key press");
+    }
+    for _ in 0..200 {
+        if kept() == "hell" { break; }
+        frames(&mut rt, 1);
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(kept(), "hell", "written after a short rest");
+    rt.key(KeyEvent { key: Key::Text("o".into()), mods: Mods::default() });
+    frames(&mut rt, 1);
+    rt.update(super::leaving::left);
+    assert_eq!(kept(), "hello");
+}

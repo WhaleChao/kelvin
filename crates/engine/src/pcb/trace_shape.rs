@@ -20,6 +20,7 @@ pub enum TraceError {
     NoHeight,
     Plain,
     TaperTooLong { length: i32, trace: f64 },
+    CutsOff(V2),
 }
 
 impl std::fmt::Display for TraceError {
@@ -33,6 +34,7 @@ impl std::fmt::Display for TraceError {
             TraceError::NoHeight => write!(out, "the board has no layer stack to take the dielectric height from: set the layer stack in Board Setup, or give the height"),
             TraceError::Plain => write!(out, "round ends, round corners and one width are what a track has already"),
             TraceError::TaperTooLong { length, trace } => write!(out, "the taper of {} mm is longer than the trace of {:.3} mm", mm(*length), trace / 1e6),
+            TraceError::CutsOff(at) => write!(out, "a curve of this radius would miss the via, pad or track that joins the trace at {}, {} mm: choose a smaller radius", mm(at.x), mm(at.y)),
         }
     }
 }
@@ -100,17 +102,20 @@ fn track_at(board: &Board, index: usize) -> Option<&Track> {
 }
 
 fn stops_at(board: &Board, track: &Track, at: V2) -> bool {
-    let via = board.tracks.iter().any(|item| matches!(item, BoardTrack::Via(via) if via.hit_test(at, 0)));
+    let via = board.tracks.iter().any(|item| matches!(item, BoardTrack::Via(via) if via.is_on_layer(track.layer, board) && via.hit_test(at, 0)));
     via || board.footprints.iter().flat_map(|footprint| &footprint.pads).any(|pad| pad.hit_test_on_layer(at, 0, track.layer, board.design.max_error))
 }
 
+fn every_track(board: &Board) -> impl Iterator<Item = (usize, &Track)> {
+    (0..board.tracks.len()).filter_map(|index| track_at(board, index).map(|track| (index, track))).filter(|(_, track)| track.start != track.end)
+}
+
 pub fn chosen_tracks(board: &Board, ids: &[Kiid], whole: bool) -> BTreeSet<usize> {
-    let every = || (0..board.tracks.len()).filter_map(|index| track_at(board, index).map(|track| (index, track))).filter(|(_, track)| track.start != track.end);
-    let mut chosen: BTreeSet<usize> = every().filter(|(_, track)| ids.contains(&track.uuid)).map(|(index, _)| index).collect();
+    let mut chosen: BTreeSet<usize> = every_track(board).filter(|(_, track)| ids.contains(&track.uuid)).map(|(index, _)| index).collect();
     if !whole {
         return chosen;
     }
-    let meeting = meetings(every());
+    let meeting = meetings(every_track(board));
     let mut open: Vec<usize> = chosen.iter().copied().collect();
     while let Some(index) = open.pop() {
         let Some(track) = track_at(board, index) else { continue };
@@ -134,18 +139,21 @@ struct Trace {
 
 fn traces(board: &Board, chosen: &BTreeSet<usize>) -> Result<Vec<Trace>, TraceError> {
     let chosen_track = |index: usize| track_at(board, index).expect("only tracks are chosen");
-    let meeting = meetings(chosen.iter().map(|&index| (index, chosen_track(index))));
+    let every = meetings(every_track(board));
+    let mut meeting = meetings(chosen.iter().map(|&index| (index, chosen_track(index))));
+    meeting.retain(|at, tracks| tracks.len() > 1 && tracks.len() == every[at].len() && !stops_at(board, chosen_track(tracks[0]), V2::new(at.1, at.2)));
     if let Some((&(_, x, y), _)) = meeting.iter().filter(|(_, tracks)| tracks.len() > 2).min_by_key(|(at, _)| **at) {
         return Err(TraceError::Branches(V2::new(x, y)));
     }
+    let next_at = |index: usize, at: V2| meeting.get(&place(chosen_track(index), at)).and_then(|tracks| tracks.iter().copied().find(|&next| next != index));
     let (mut left, mut found) = (chosen.clone(), Vec::new());
     while let Some(&some) = left.first() {
-        let begins = |index: usize| ends_of(chosen_track(index)).into_iter().find(|&at| meeting[&place(chosen_track(index), at)].len() == 1).map(|at| (index, at));
+        let begins = |index: usize| ends_of(chosen_track(index)).into_iter().find(|&at| next_at(index, at).is_none()).map(|at| (index, at));
         let mut reached = BTreeSet::from([some]);
         let mut open = vec![some];
         while let Some(index) = open.pop() {
             for at in ends_of(chosen_track(index)) {
-                open.extend(meeting[&place(chosen_track(index), at)].iter().copied().filter(|&next| reached.insert(next)));
+                open.extend(next_at(index, at).filter(|&next| reached.insert(next)));
             }
         }
         let (mut index, mut at) = reached.iter().find_map(|&index| begins(index)).ok_or(TraceError::Loop)?;
@@ -156,8 +164,8 @@ fn traces(board: &Board, chosen: &BTreeSet<usize>) -> Result<Vec<Trace>, TraceEr
             let end = if track.start == at { track.end } else { track.start };
             trace.tracks.push(index);
             trace.path.push(Leg { start: at, mid: track.mid, end });
-            match meeting[&place(track, end)].iter().find(|&&next| next != index) {
-                Some(&next) => (index, at) = (next, end),
+            match next_at(index, end) {
+                Some(next) => (index, at) = (next, end),
                 None => break,
             }
         }
@@ -199,6 +207,19 @@ fn path_length(legs: &[Leg], pattern: &Track) -> f64 {
     legs.iter().map(|leg| track_length(&track(leg))).sum()
 }
 
+fn cut_off(board: &Board, trace: &Trace, pattern: &Track, legs: &[Leg]) -> Option<V2> {
+    let vias = board.tracks.iter().filter_map(|item| match item {
+        BoardTrack::Via(via) if via.net == pattern.net && via.is_on_layer(pattern.layer, board) => Some(via.pos),
+        _ => None,
+    });
+    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == pattern.net);
+    let pads = pads.map(|pad| (pad, pad.shape_pos(pattern.layer))).filter(|(pad, at)| pad.hit_test_on_layer(*at, 0, pattern.layer, board.design.max_error)).map(|(_, at)| at);
+    let others = every_track(board).filter(|(index, track)| track.net == pattern.net && track.layer == pattern.layer && !trace.tracks.contains(index));
+    let ends = others.flat_map(|(_, track)| ends_of(track));
+    let covers = |legs: &[Leg], at: V2| legs.iter().any(|leg| Track { start: leg.start, mid: leg.mid, end: leg.end, ..pattern.clone() }.hit_test(at, 0));
+    vias.chain(pads).chain(ends).find(|&at| covers(&trace.path, at) && !covers(legs, at))
+}
+
 fn turned(path: &[Leg]) -> Vec<Leg> {
     path.iter().rev().map(|leg| Leg { start: leg.end, mid: leg.mid, end: leg.start }).collect()
 }
@@ -222,6 +243,11 @@ fn shaped(board: &Board, trace: &Trace, request: &Request) -> Result<Shaped, Tra
         CornerChoice::Curve { radius } => Corners::Curve(radius.unwrap_or_else(|| pattern.width.saturating_mul(RADIUS_IN_WIDTHS))),
     };
     let path = if request.from_other_end { turned(&trace.path) } else { trace.path.clone() };
+    if let Corners::Curve(radius) = corners
+        && let Some(at) = cut_off(board, trace, &pattern, &curved(&path, radius).0)
+    {
+        return Err(TraceError::CutsOff(at));
+    }
     let ids = tracks().map(|track| track.uuid).collect();
     let limited = |corners: &[super::line_shape::Corner]| corners.iter().filter(|corner| corner.limited).count();
     if request.ends == Ends::Round && taper.is_none() {
@@ -247,4 +273,34 @@ pub fn plan(board: &Board, request: &Request) -> Result<Vec<Shaped>, TraceError>
         return Err(TraceError::NoTracks);
     }
     traces(board, &chosen)?.iter().map(|trace| shaped(board, trace, request)).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bend(more: &str) -> Result<Vec<Shaped>, TraceError> {
+        let id = |last: u8| format!("aaaaaaaa-0000-4000-8000-00000000000{last}");
+        let track = |last: u8, points: &str| format!("(segment {points} (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"{}\"))", id(last));
+        let tracks = track(1, "(start 100 100) (end 110 100)") + &track(2, "(start 110 100) (end 110 110)");
+        let layers = "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))";
+        let board = crate::pcb::parse_board(&format!("(kicad_pcb (version 20241229) (generator \"test\") {layers} (net 0 \"\") (net 1 \"A\") {tracks} {more})")).expect("the board loads");
+        let ids = board.tracks.iter().filter_map(|item| if let BoardTrack::Track(track) = item { Some(track.uuid) } else { None }).take(2).collect();
+        plan(&board, &Request { ids, whole: false, ends: Ends::Round, corners: CornerChoice::Curve { radius: Some(5_000_000) }, taper: None, from_other_end: false })
+    }
+
+    #[test]
+    fn a_curved_corner_never_takes_the_trace_off_a_via_or_a_branch() {
+        let via = |x: i32, layers: &str| format!("(via blind (at {x} 100) (size 0.8) (drill 0.4) (layers {layers}) (net 1))");
+        let through = "\"F.Cu\" \"B.Cu\"";
+        let arcs = |made: &[Shaped]| made.iter().map(|shaped| if let Made::Tracks(legs) = &shaped.made { legs.iter().filter(|leg| leg.mid.is_some()).count() } else { 0 }).sum::<usize>();
+        let free = bend("").unwrap();
+        assert_eq!((free.len(), arcs(&free)), (1, 1));
+        for joined in [via(110, through), "(segment (start 110 100) (end 120 100) (width 0.5) (layer \"F.Cu\") (net 1))".to_string()] {
+            let made = bend(&joined).unwrap();
+            assert_eq!((made.len(), arcs(&made)), (2, 0), "{joined}");
+        }
+        assert_eq!(bend(&via(108, through)).err(), Some(TraceError::CutsOff(V2::new(108_000_000, 100_000_000))));
+        assert_eq!(bend(&via(103, through)).map(|made| arcs(&made)), Ok(1));
+    }
 }

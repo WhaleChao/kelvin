@@ -1,4 +1,5 @@
 use kelvin_engine::core::{Engine, plan_traces};
+use kelvin_engine::geom::shape_arc::ShapeArc;
 use kelvin_engine::pcb::trace_shape::Made;
 use serde_json::{Value, json};
 
@@ -13,7 +14,12 @@ pub(crate) fn trace_plan(engine: &Engine, args: &Value) -> Result<Value, Failure
         let (mut outlines, mut path) = (Vec::new(), Vec::new());
         match &shaped.made {
             Made::Copper(made) => outlines = made.copper.cpolygons().iter().flatten().map(|chain| chain.cpoints().iter().map(|at| [at.x, at.y]).collect::<Vec<_>>()).collect(),
-            Made::Tracks(legs) => path = legs.iter().flat_map(|leg| [Some(leg.start), leg.mid]).flatten().chain(legs.last().map(|leg| leg.end)).map(|at| [at.x, at.y]).collect(),
+            Made::Tracks(legs) => {
+                for leg in legs {
+                    let points = leg.mid.map_or_else(|| vec![leg.start, leg.end], |mid| ShapeArc::new(leg.start, mid, leg.end, 0).convert_to_polyline(board.design.max_error, None).cpoints().to_vec());
+                    path.extend(points.into_iter().skip(usize::from(!path.is_empty())).map(|at| [at.x, at.y]));
+                }
+            }
         }
         json!({ "net": board.net_name(shaped.pattern.net), "width": shaped.pattern.width, "length": shaped.length.round() as i64, "limited": shaped.limited, "cut_percent": shaped.cuts, "outlines": outlines, "path": path })
     });

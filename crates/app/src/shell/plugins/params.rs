@@ -189,6 +189,7 @@ impl Panel {
     pub fn values(&self) -> Map<String, Value> {
         self.fields
             .iter()
+            .filter(|field| self.shows(field))
             .filter_map(|field| {
                 let value = match field.param.kind {
                     ParamKind::Bool => Value::Bool(field.on),

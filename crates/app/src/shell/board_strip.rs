@@ -165,7 +165,6 @@ pub(super) static BOARD_FLYOUT: [(&str, &[&str]); 10] = [
             "common.Control.highContrastMode",
             "pcbnew.EditorControl.toggleNetHighlight",
             "pcbnew.Control.zoneDisplayEnable",
-            "pcbnew.Control.zoneDisplayDisable",
             "pcbnew.Control.zoneDisplayOutlines",
             "pcbnew.Control.zoneDisplayTesselation",
             "pcbnew.Control.padDisplayMode",

@@ -1528,7 +1528,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("gerber-xor", |s| s.run(Action::GerbXor)),
     ("board-sketch-all", |s| {
         s.set_view(View::Board);
-        for action in [Action::SketchPads, Action::SketchVias, Action::SketchTracks, Action::SketchGraphics, Action::SketchText, Action::ZoneOutline] {
+        for action in [Action::SketchPads, Action::SketchVias, Action::SketchTracks, Action::SketchGraphics, Action::SketchText, Action::ZoneFilled] {
             s.run(action);
         }
     }),

@@ -718,10 +718,8 @@ impl State {
             | Action::SketchText
             | Action::ShowPadNumbers
             | Action::ZoneFilled
-            | Action::ZoneOutline
             | Action::ZoneFractured
-            | Action::ZoneTriangulated
-            | Action::ZoneToggle => self.display_mode(a),
+            | Action::ZoneTriangulated => self.display_mode(a),
             Action::BoardSetup => self.open_setup(crate::setup::Kind::Board),
             Action::GridOrigin => crate::dialogs::open(self, &crate::dialogs::pcb::GRID_ORIGIN),
             Action::MoveExact => crate::dialogs::open(self, &crate::dialogs::pcb::MOVE_EXACT),

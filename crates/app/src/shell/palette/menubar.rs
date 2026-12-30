@@ -155,7 +155,6 @@ pub const BOARD: &[Menu] = &[
                 "Drawing Mode",
                 &[
                     A("pcbnew.Control.zoneDisplayEnable"),
-                    A("pcbnew.Control.zoneDisplayDisable"),
                     A("pcbnew.Control.zoneDisplayOutlines"),
                     A("pcbnew.Control.zoneDisplayTesselation"),
                     Sep,
@@ -775,7 +774,6 @@ const CHECKS: &[&str] = &[
     "pcbnew.Control.showNetInspector",
     "pcbnew.PcbDesignBlockControl.showDesignBlockPanel",
     "pcbnew.Control.zoneDisplayEnable",
-    "pcbnew.Control.zoneDisplayDisable",
     "pcbnew.Control.padDisplayMode",
     "pcbnew.Control.viaDisplayMode",
     "pcbnew.Control.trackDisplayMode",

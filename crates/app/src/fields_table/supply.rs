@@ -10,7 +10,7 @@ use kelvin_engine::parts::{Fetcher, PartNumber};
 use rune::TextEdit;
 
 use super::panel::Foot;
-use super::groups::{Member, Row};
+use super::groups::{Group, Member, Row};
 use super::{Column, FieldsTable, INDETERMINATE, table};
 use crate::shell::State;
 
@@ -142,7 +142,26 @@ pub fn total_text(value: f64) -> String {
     if value >= 0.01 { dollars(value) } else { price_text(value) }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lines {
+    pub shown: usize,
+    pub all: usize,
+    pub out: usize,
+}
+
+impl Supplies {
+    pub fn knows_any(&self, parts: &[Wanted]) -> bool {
+        parts.iter().any(|part| self.offers.contains_key(part))
+    }
+}
+
 impl FieldsTable {
+    pub fn lines(&self) -> Lines {
+        let shown = || self.groups.iter().filter(|group| !group.hidden);
+        let counted = |group: &&Group| !group.row.out_of_bom();
+        Lines { shown: shown().filter(counted).count(), all: self.groups.iter().filter(counted).count(), out: shown().filter(|group| !counted(group)).count() }
+    }
+
     pub(super) fn wanted(&self) -> Vec<Wanted> {
         let mut seen = HashSet::new();
         let rows = self.groups.iter().flat_map(|group| std::iter::once(&group.row).chain(&group.children));

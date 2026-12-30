@@ -8,10 +8,10 @@ use super::presets::Preset;
 use super::supply::NAMES;
 use super::{Column, FieldsTable, Scope, export_view, table};
 use crate::cells::ROW_H;
-use crate::shell::chrome::{Cut, icon_button, scrolled, swap, weighted};
+use crate::shell::chrome::{Cut, group_label, icon_button, scrolled, swap, weighted};
 use crate::shell::dock::files;
 use crate::shell::keymap::Action;
-use crate::shell::layers_panel::{check_row, disclosure, radio_row, tab_button};
+use crate::shell::layers_panel::{check_row, disclosure, tab_button};
 use crate::shell::{State, icons};
 use crate::theme::{Colors, motion, radius, space, text as ty};
 
@@ -160,7 +160,7 @@ fn detail(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
     let up = IconButton::new(&icons::MOVE_UP)
         .variant(IconButtonVariant::Ghost)
         .label("Move up")
-        .help("Move the column left")
+        .help("Up in this list, left in the table")
         .disabled(at == 0)
         .on_press(|s: &mut State| s.fields_table_move_field(false))
         .build(k)
@@ -168,7 +168,7 @@ fn detail(t: &FieldsTable, at: usize, column: &Column, c: &Colors) -> El {
     let down = IconButton::new(&icons::MOVE_DOWN)
         .variant(IconButtonVariant::Ghost)
         .label("Move down")
-        .help("Move the column right")
+        .help("Down in this list, right in the table")
         .disabled(at >= last)
         .on_press(|s: &mut State| s.fields_table_move_field(true))
         .build(k)
@@ -292,9 +292,8 @@ pub struct PresetList<'a> {
     pub error: Option<&'a String>,
 }
 
-fn preset_row(kind: Kind, at: usize, preset: &Preset, on: bool, c: &Colors) -> El {
-    let (name, removed) = (preset.name.clone(), preset.name.clone());
-    row().key(format!("{}-{at}", kind.key()))
+fn choice_row(c: &Colors, key: String, name: &str, on: bool) -> El {
+    row().key(key)
         .h(space::ROW_H)
         .px(space::ROW_PAD)
         .gap(space::ROW_PAD)
@@ -306,10 +305,15 @@ fn preset_row(kind: Kind, at: usize, preset: &Preset, on: bool, c: &Colors) -> E
         .focusable(true)
         .role("radio")
         .checked(on)
-        .label(preset.name.clone())
-        .on_press(move |s: &mut State| kind.apply(s, &name))
+        .label(name.to_owned())
         .child(el().w(16.0).children(on.then(|| icon(&glyphs::CHECK, 14.0).color(c.ink))))
-        .child(Cut::Middle.text(preset.name.clone()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
+        .child(Cut::Middle.text(name.to_owned()).font(ty::LABEL).color(c.ink).grow(1.0).min_w(0.0))
+}
+
+fn preset_row(kind: Kind, at: usize, preset: &Preset, on: bool, c: &Colors) -> El {
+    let (name, removed) = (preset.name.clone(), preset.name.clone());
+    choice_row(c, format!("{}-{at}", kind.key()), &preset.name, on)
+        .on_press(move |s: &mut State| kind.apply(s, &name))
         .children((!preset.read_only).then(|| icon_button(c, format!("{}-delete-{at}", kind.key()), &glyphs::CLOSE, MARK_W, false).label(format!("Delete preset {removed}")).help(format!("Delete preset {removed}")).on_press(move |s: &mut State| kind.delete(s, &removed))))
 }
 
@@ -352,7 +356,12 @@ pub fn presets(t: &FieldsTable, list: &PresetList, c: &Colors) -> El {
             .autofocus(),
     };
     let error = list.error.map(|message| text(message).font(ty::LABEL).color(c.error).wrap().w_full().px(space::ROW_PAD));
-    col().children(rows).child(save).children(error)
+    let custom = list.current.is_none().then(|| {
+        row().h(space::ROW_H).px(space::ROW_PAD).gap(space::ROW_PAD).items_center().help("The present settings are not one of the presets. Save them to keep them under a name.")
+            .child(el().w(16.0).child(icon(&glyphs::CHECK, 14.0).color(c.ink)))
+            .child(text("Custom").font(ty::LABEL).color(c.ink))
+    });
+    col().children(custom).children(rows).child(save).children(error)
 }
 
 fn supplier(s: &State, t: &FieldsTable) -> El {
@@ -361,7 +370,8 @@ fn supplier(s: &State, t: &FieldsTable) -> El {
         return col().child(text("Fill an LCSC or Manufacturer Part Number field to see stock and prices.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD).pb(space::ROW_PAD));
     }
     let shown = s.workspace.supplies.shown;
-    col().children(NAMES.iter().enumerate().map(move |(at, name)| {
+    let unread = (!s.workspace.supplies.knows_any(&t.parts)).then(|| text("The columns show after Update prices.").font(ty::LABEL).color(c.ink_muted).wrap().px(space::ROW_PAD).pb(space::STRIP_PAD));
+    col().children(unread).children(NAMES.iter().enumerate().map(move |(at, name)| {
         line(c, format!("fields-supply-row-{at}"), false)
             .child(Cut::Tail.text(*name).font(ty::LABEL).color(if shown[at] { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
             .child(eye(c, format!("fields-supply-{at}"), name, shown[at], move |s: &mut State| s.workspace.supplies.shown[at] ^= true))
@@ -388,16 +398,17 @@ fn foot(s: &State, t: &FieldsTable) -> El {
     let open = s.workspace.supplies.foot;
     let list = PresetList { kind: Kind::Bom, presets: &t.presets, current: t.current_preset(), naming: t.naming.as_ref(), error: t.preset_error.as_ref() };
     let options = || {
-        let scope = |key: &'static str, scope: Scope, pick: fn(&mut State)| radio_row(s, key, scope.label(), t.scope == scope, "", true, pick);
+        let scope = |key: &'static str, scope: Scope| choice_row(c, key.into(), scope.label(), t.scope == scope).on_press(move |s: &mut State| s.fields_table_scope(scope));
         col()
             .child(references(t, c))
             .child(check_row(s, "fields-group-symbols", "Group symbols", t.grouping(), Vec::new(), State::fields_table_group_symbols))
-            .child(scope("fields-scope-all", Scope::All, |s| s.fields_table_scope(Scope::All)))
-            .child(scope("fields-scope-sheet", Scope::Sheet, |s| s.fields_table_scope(Scope::Sheet)))
-            .child(scope("fields-scope-down", Scope::SheetDown, |s| s.fields_table_scope(Scope::SheetDown)))
-            .child(check_row(s, "fields-include-bom", "Include excluded from BOM", t.includes_excluded_from_bom(), Vec::new(), |s| s.fields_table_include(false)))
-            .child(check_row(s, "fields-probe-highlight", "Highlight the row on the canvas", t.probe == 0, Vec::new(), |s| s.fields_table_cross_probe(0)))
-            .child(check_row(s, "fields-probe-select", "Select the row on the canvas", t.probe == 1, Vec::new(), |s| s.fields_table_cross_probe(1)))
+            .child(group_label(c, "Sheets"))
+            .child(scope("fields-scope-all", Scope::All))
+            .child(scope("fields-scope-sheet", Scope::Sheet))
+            .child(scope("fields-scope-down", Scope::SheetDown))
+            .child(group_label(c, "The active row on the canvas"))
+            .child(check_row(s, "fields-probe-highlight", "Highlight its first symbol", t.probe == 0, Vec::new(), |s| s.fields_table_cross_probe(0)))
+            .child(check_row(s, "fields-probe-select", "Select all its symbols", t.probe == 1, Vec::new(), |s| s.fields_table_cross_probe(1)))
     };
     col()
         .key("fields-foot")

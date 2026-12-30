@@ -66,6 +66,15 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
     let cost = table(&mut s).cost(&supplies);
     assert_eq!((cost.total, cost.priced), (10.0 * 0.25 + 5.0 * 0.5, 2), "two of C11 on five boards reach the price of ten, one of C22 does not");
 
+    table(&mut s).settings.insert("include_excluded_from_bom".into(), true.into());
+    s.fields_table_load();
+    let before = table(&mut s).lines();
+    s.engine_apply_all(&[call("symbol.set_fields", serde_json::json!({ "edits": [{ "reference": "C9", "field": "${EXCLUDE_FROM_BOM}", "value": "1" }] }))]).unwrap();
+    s.fields_table_follow();
+    let t = table(&mut s);
+    assert!(t.rows.iter().any(|row| row.cells[0] == "C9"), "the row stays in sight");
+    assert_eq!((t.lines().out, t.lines().all, t.cost(&supplies).total), (before.out + 1, before.all - 1, 2.5), "a symbol that the export leaves out is not counted and costs nothing");
+
     let found = |s: &mut State, words: &str| -> Vec<String> {
         table(s).find = rune::TextEdit::new(words);
         s.fields_table_find();

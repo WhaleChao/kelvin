@@ -10,6 +10,12 @@ use super::supply::Maker;
 use super::{Column, FieldsTable, INDETERMINATE, table};
 use crate::shell::State;
 
+const CHAR_W: f32 = 7.0;
+const MARK_CHARS: usize = 12;
+const REFERENCE_PAD: f32 = 44.0;
+const REFERENCE_MIN: f32 = 150.0;
+const REFERENCE_MAX: f32 = 280.0;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Member {
     pub id: String,
@@ -33,6 +39,8 @@ pub struct Row {
     pub overridden: Vec<bool>,
     pub defaults: Vec<String>,
     pub populated: usize,
+    pub dnp: usize,
+    pub excluded: usize,
     pub members: Vec<Member>,
     pub place: Place,
     pub part: Option<Wanted>,
@@ -44,6 +52,12 @@ pub struct Group {
     pub row: Row,
     pub children: Vec<Row>,
     pub hidden: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Mark {
+    Dnp,
+    OutOfBom,
 }
 
 impl Group {
@@ -61,6 +75,7 @@ impl Group {
 fn row_of(answer: &Value, place: Place) -> Row {
     let texts = |key: &str| answer[key].as_array().into_iter().flatten().map(|cell| cell.as_str().unwrap_or_default().to_owned()).collect();
     let flags = |key: &str| answer[key].as_array().into_iter().flatten().map(|flag| flag.as_bool().unwrap_or(false)).collect();
+    let count = |key: &str| answer[key].as_u64().unwrap_or(0) as usize;
     let member = |symbol: &Value| {
         let text = |key: &str| symbol[key].as_str().unwrap_or_default().to_owned();
         Member { id: text("id"), reference: text("reference"), sheet: text("sheet") }
@@ -71,7 +86,9 @@ fn row_of(answer: &Value, place: Place) -> Row {
         inherited: flags("inherited"),
         overridden: flags("overridden"),
         defaults: texts("defaults"),
-        populated: answer["populated"].as_u64().unwrap_or(0) as usize,
+        populated: count("populated"),
+        dnp: count("dnp"),
+        excluded: count("excluded"),
         members: answer["symbols"].as_array().into_iter().flatten().map(member).collect(),
         place,
         part: None,
@@ -109,12 +126,25 @@ impl Row {
         self.members.iter().map(|member| member.reference.as_str()).collect::<HashSet<_>>().len()
     }
 
-    fn put(&mut self, column: usize, value: &str, dnp: bool, of_variant: bool) {
+    pub fn out_of_bom(&self) -> bool {
+        self.excluded > 0 && self.excluded == self.references()
+    }
+
+    fn mark(&mut self, mark: Mark, on: bool) {
+        let all = self.references();
+        *match mark {
+            Mark::Dnp => &mut self.dnp,
+            Mark::OutOfBom => &mut self.excluded,
+        } = if on { all } else { 0 };
+        self.populated = if self.dnp + self.excluded > 0 { 0 } else { all };
+    }
+
+    fn put(&mut self, column: usize, value: &str, mark: Option<Mark>, of_variant: bool) {
         self.cells[column] = value.to_owned();
         self.resolved[column] = value.to_owned();
         self.overridden[column] = of_variant && self.defaults.get(column).is_some_and(|default| default != value);
-        if dnp {
-            self.populated = if value == "1" { 0 } else { self.references() };
+        if let Some(mark) = mark {
+            self.mark(mark, value == "1");
         }
     }
 
@@ -132,7 +162,11 @@ impl FieldsTable {
         let shared = self.variants.is_default();
         let edited: HashSet<(&str, &str)> = members.iter().map(|member| (member.id.as_str(), if shared { "" } else { member.sheet.as_str() })).collect();
         let hit = |row: &Row| row.members.iter().filter(|member| edited.contains(&(member.id.as_str(), if shared { "" } else { member.sheet.as_str() }))).count();
-        let dnp = self.columns[column].name == "${DNP}";
+        let mark = match self.columns[column].name.as_str() {
+            "${DNP}" => Some(Mark::Dnp),
+            "${EXCLUDE_FROM_BOM}" => Some(Mark::OutOfBom),
+            _ => None,
+        };
         let maker = Maker::of(&self.columns);
         for group in &mut self.groups {
             let count = hit(&group.row);
@@ -140,16 +174,17 @@ impl FieldsTable {
                 continue;
             }
             for child in group.children.iter_mut().filter(|child| hit(child) > 0) {
-                child.put(column, value, dnp, !shared);
+                child.put(column, value, mark, !shared);
                 child.part = maker.part(&child.resolved);
             }
             let same = count == group.row.members.len() || group.children.iter().all(|child| child.cells[column] == value);
-            group.row.put(column, if same { value } else { INDETERMINATE }, false, !shared);
+            group.row.put(column, if same { value } else { INDETERMINATE }, mark.filter(|_| group.children.is_empty()), !shared);
             if !group.children.is_empty() {
                 group.row.overridden[column] = group.children.iter().any(|child| child.overridden[column]);
             }
-            if dnp {
-                group.row.populated = if group.children.is_empty() { if value == "1" { 0 } else { group.row.references() } } else { group.children.iter().map(|child| child.populated).sum() };
+            if mark.is_some() && !group.children.is_empty() {
+                let sum = |of: fn(&Row) -> usize| group.children.iter().map(of).sum();
+                (group.row.populated, group.row.dnp, group.row.excluded) = (sum(|child| child.populated), sum(|child| child.dnp), sum(|child| child.excluded));
             }
             group.settle(&maker);
         }
@@ -176,6 +211,11 @@ impl FieldsTable {
                 rows.extend(group.children.iter().cloned());
             }
         }
+        let widest = rows.iter().map(|row: &Row| {
+            let shown = row.cells.get(self.columns.iter().position(|column| column.name == "Reference").unwrap_or(0)).map_or(0, |cell| cell.chars().count());
+            shown + if row.excluded > 0 { MARK_CHARS } else { 0 }
+        });
+        self.reference_w = (widest.max().unwrap_or(0) as f32 * CHAR_W + REFERENCE_PAD).clamp(REFERENCE_MIN, REFERENCE_MAX);
         self.rows = rows;
         self.grouped = self.groups.iter().any(|group| !group.children.is_empty());
     }

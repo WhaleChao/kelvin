@@ -42,7 +42,7 @@ pub(super) const SYMBOL_FIELDS_TABLE: QueryDef = QueryDef {
             "View preset in the project file's shape: name, fields_ordered ({name, label, show, group_by} objects), sort_field, sort_asc, filter_string, group_symbols, exclude_dnp, and include_excluded_from_bom (false when left out), e.g. {\"name\":\"by value\",\"fields_ordered\":[{\"name\":\"Reference\",\"label\":\"Refs\",\"show\":true,\"group_by\":false},{\"name\":\"Value\",\"label\":\"Value\",\"show\":true,\"group_by\":true}],\"sort_field\":\"Value\",\"sort_asc\":true,\"filter_string\":\"\",\"group_symbols\":true,\"exclude_dnp\":false}. Omitted: the project's schematic.bom_settings, else Default Editing.",
         ),
         ArgDef::new("format", ArgKind::Json, "BOM format preset, all keys required: name, field_delimiter, string_delimiter, ref_delimiter, ref_range_delimiter, keep_tabs, keep_line_breaks, e.g. {\"name\":\"CSV\",\"field_delimiter\":\",\",\"string_delimiter\":\"\\\"\",\"ref_delimiter\":\",\",\"ref_range_delimiter\":\"\",\"keep_tabs\":false,\"keep_line_breaks\":false}; the answer then holds `export`, the table as BOM file text. Omitted: no export."),
-        ArgDef::new("detail", ArgKind::Bool, "Add to each row `resolved` (the cells with their variables resolved), `overridden` (true where the current variant sets its own value), `defaults` (the values without the variant, empty when no variant is current), `populated` (the quantity without the DNP symbols) and `children` (the rows of a group, one for each symbol, as the expanded group shows them).").default("false"),
+        ArgDef::new("detail", ArgKind::Bool, "Add to each row `resolved` (the cells with their variables resolved), `overridden` (true where the current variant sets its own value), `defaults` (the values without the variant, empty when no variant is current), `dnp` and `excluded` (how many are marked DNP, and how many are excluded from the BOM and so never exported), `populated` (the quantity without both) and `children` (the rows of a group, one for each symbol, as the expanded group shows them).").default("false"),
         ArgDef::new("resolve", ArgKind::Bool, "Show the text with its variables resolved, as the cell tooltip does.").default("false"),
     ],
     run: symbol_fields_table,
@@ -131,6 +131,8 @@ fn symbol_fields_table(engine: &Engine, args: &Args) -> Result<Value, CommandErr
                 answer["resolved"] = json!(row.resolved);
                 answer["overridden"] = json!(row.overridden);
                 answer["populated"] = json!(row.populated);
+                answer["dnp"] = json!(row.dnp);
+                answer["excluded"] = json!(row.excluded);
                 answer["defaults"] = json!(row.defaults);
             }
             answer

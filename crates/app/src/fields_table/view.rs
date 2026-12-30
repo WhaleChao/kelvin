@@ -5,12 +5,12 @@ use crate::shell::search_pane::chip;
 use std::borrow::Cow;
 
 use rune::{Color, Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, TextEdit, Tx, col, el, icon, row, spacer, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, TextInput, glyphs};
 
 use super::export::Tab;
 use super::export_view;
 use super::variants;
-use super::columns::{LEAST_W, Widths, moved_to};
+use super::columns::{LEAST_W, moved_to};
 use super::supply::{Known, NAMES, Supplies, price_text, total_text};
 use super::{CellTool, Column, FieldsTable, Place, Row, Step, cell_key, row_key, table};
 use crate::cells::{self, ROW_H};
@@ -26,7 +26,10 @@ pub(super) const FIND: &str = "fields-find";
 const BOARDS_W: f32 = 56.0;
 const PRICES_W: f32 = 230.0;
 const SUPPLY_W: f32 = 92.0;
-const TOOLS_W: f32 = 900.0;
+const WIDE_FROM: f32 = 900.0;
+const ONLY_W: f32 = 100.0;
+const NARROWEST: f32 = 700.0;
+const FIND_NARROW_W: f32 = 150.0;
 const HANDLE_W: f32 = 6.0;
 const DRAGGED: f32 = 8.0;
 const GRID_HEAD_H: f32 = ROW_H;
@@ -44,7 +47,7 @@ fn grid_row(s: &State, i: usize) -> El {
         if place > 0 || !t.grouped {
             return face;
         }
-        sized(row().items_center().child(expander(r.place, i, c)).child(face.w_full().min_w(0.0).grow(1.0)), column, count, &t.widths)
+        sized(row().items_center().child(expander(r.place, i, c)).child(face.w_full().min_w(0.0).grow(1.0)), column, count, t)
     });
     let supplies = &s.workspace.supplies;
     let active = t.active.0 == i;
@@ -77,7 +80,7 @@ fn expander(place: Place, at: usize, c: &Colors) -> El {
 }
 
 fn supply_columns(t: &FieldsTable, supplies: &Supplies) -> Vec<usize> {
-    if t.parts.is_empty() { Vec::new() } else { (0..NAMES.len()).filter(|&at| supplies.shown[at]).collect() }
+    if t.parts.is_empty() || !supplies.knows_any(&t.parts) { Vec::new() } else { (0..NAMES.len()).filter(|&at| supplies.shown[at]).collect() }
 }
 
 fn supply_cells(t: &FieldsTable, r: &Row, supplies: &Supplies, c: &Colors) -> Vec<El> {
@@ -90,12 +93,16 @@ fn supply_cells(t: &FieldsTable, r: &Row, supplies: &Supplies, c: &Colors) -> Ve
     let money = |value: Option<f64>, words: fn(f64) -> String| value.map_or_else(|| muted("No price"), |value| (words(value), c.ink));
     let cells: [(String, Color); 3] = match &known {
         Known::Nothing => [muted("\u{2014}"), muted(""), muted("")],
-        Known::NotFetched => [muted("Not read"), muted(""), muted("")],
+        Known::NotFetched => [muted("\u{2014}"), muted(""), muted("")],
         Known::NotSold => [muted("Not listed"), muted(""), muted("")],
         Known::Sold { stock, short, unit, total } => [(stock.to_string(), if *short { c.error } else { c.ink }), money(*unit, price_text), money(*total, total_text)],
         Known::Mixed { total } => [muted("Mixed"), muted(""), total.map_or_else(|| muted(""), |total| (total_text(total), c.ink))],
     };
-    let help = matches!(known, Known::Sold { short: true, .. }).then_some("The stock does not cover this line.");
+    let help = match known {
+        Known::Sold { short: true, .. } => Some("The stock does not cover this line."),
+        Known::NotFetched => Some("Not read yet. Press Update prices."),
+        _ => None,
+    };
     let face = |at: usize| {
         let (words, color) = &cells[at];
         let words = text(words.clone()).font(ty::FIGURE).color(*color);
@@ -108,12 +115,12 @@ fn supply_cells(t: &FieldsTable, r: &Row, supplies: &Supplies, c: &Colors) -> Ve
     columns.into_iter().map(face).collect()
 }
 
-fn width(column: &Column, widths: &Widths) -> Option<f32> {
-    if let Some(chosen) = widths.get(&column.name).filter(|chosen| **chosen > 0) {
+fn width(column: &Column, t: &FieldsTable) -> Option<f32> {
+    if let Some(chosen) = t.widths.get(&column.name).filter(|chosen| **chosen > 0) {
         return Some((*chosen as f32).max(LEAST_W));
     }
     match column.name.as_str() {
-        "Reference" => Some(150.0),
+        "Reference" => Some(t.reference_w),
         "${QUANTITY}" | "${ITEM_NUMBER}" => Some(56.0),
         _ if column.attribute() => Some(96.0),
         _ => None,
@@ -131,12 +138,12 @@ fn floor(shown: usize) -> f32 {
 fn min_total(t: &FieldsTable, supplies: &Supplies) -> f32 {
     let shown = t.shown();
     let floor = floor(shown.len());
-    shown.iter().map(|(_, column)| width(column, &t.widths).unwrap_or(floor)).sum::<f32>() + 16.0 + supply_columns(t, supplies).len() as f32 * SUPPLY_W
+    shown.iter().map(|(_, column)| width(column, t).unwrap_or(floor)).sum::<f32>() + 16.0 + supply_columns(t, supplies).len() as f32 * SUPPLY_W
 }
 
-fn sized(e: El, column: &Column, shown: usize, widths: &Widths) -> El {
+fn sized(e: El, column: &Column, shown: usize, t: &FieldsTable) -> El {
     let floor = floor(shown);
-    match width(column, widths) {
+    match width(column, t) {
         Some(w) => e.w(w).shrink(),
         None if column.name == "Footprint" => e.grow(2.0).min_w(floor),
         None => e.grow(1.0).min_w(floor),
@@ -195,6 +202,11 @@ fn cell_tool(tool: CellTool, c: &Colors) -> El {
     crate::shell::chrome::icon_button(c, "fields-cell-tool".into(), glyph, ROW_H - 6.0, false).role("button").label(words).help(words).on_press(|s: &mut State| s.fields_table_cell_tool())
 }
 
+fn out_mark(r: &Row, c: &Colors) -> Option<El> {
+    let words = if r.out_of_bom() { "Not in BOM".to_owned() } else { format!("{} not in BOM", r.excluded) };
+    (r.excluded > 0).then(|| text(words).font(ty::MICRO).color(c.ink_muted).shrink().help("Excluded from the BOM: left out of the export, the count and the cost."))
+}
+
 pub(super) fn variant_mark(c: &Colors) -> El {
     el().size(space::STRIP_PAD, space::STRIP_PAD).shrink().radius(radius::FULL).fill(c.accent)
 }
@@ -221,13 +233,14 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
             Some(status) => input.description(&status.text),
             None => input,
         };
-        return sized(input, column, columns, &t.widths);
+        return sized(input, column, columns, t);
     }
     let active = t.active == (row_at, column_at);
     let mixed = shown == "-- mixed values --";
     let inherited = r.inherited.get(column_at) == Some(&true);
     let overridden = r.overridden.get(column_at) == Some(&true);
-    let ink = if mixed || column.derived() || inherited { c.ink_muted } else { c.ink };
+    let out = r.out_of_bom();
+    let ink = if mixed || column.derived() || inherited || out { c.ink_muted } else { c.ink };
     let label = if column.attribute() {
         match shown {
             "1" => "Yes",
@@ -256,13 +269,13 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
     let flips = column.attribute();
     let body = if mixed { body.help("The symbols of this row differ here. Type a value to set all of them.") } else { body };
     let tool = active.then(|| t.tool_at(row_at, column_at)).flatten().map(|tool| cell_tool(tool, c));
-    let frame = cells::frame(cell_key(row_at, column_at), active, c).gap(space::STRIP_PAD).children(overridden.then(|| variant_mark(c))).child(body).children(tool);
+    let frame = cells::frame(cell_key(row_at, column_at), active, c).gap(space::STRIP_PAD).children(overridden.then(|| variant_mark(c))).child(body).children((column.name == "Reference").then(|| out_mark(r, c)).flatten()).children(tool);
     let frame = if t.in_range(row_at, column_at) {
         frame.fill(c.active)
     } else {
         frame
     };
-    sized(frame, column, columns, &t.widths)
+    sized(frame, column, columns, t)
         .cursor(if column.derived() { Cursor::Default } else { Cursor::Text })
         .focus_ring(1.5, -1.5, c.accent)
         .label(if mixed { format!("{}: mixed values", column.label) } else { format!("{}: {label}", column.label) })
@@ -358,7 +371,7 @@ fn header(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
         let arrow = place.map(|(_, ascending)| crate::shell::chrome::sort_mark(c, ascending));
         let label = Cut::Tail.text(&column.label).font(ty::LABEL_STRONG).color(if place.is_some() { c.ink } else { c.ink_muted });
         let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(crate::theme::step::HALF).items_center().radius(radius::ROW).children((at == first && t.grouped).then(|| expand_all(t, c))).child(label).children(arrow).child(resizer(at, current, &column.label, c));
-        let head = sized(head, column, columns, &t.widths).on_drag(move |s: &mut State, d: &mut Drag, _| {
+        let head = sized(head, column, columns, t).on_drag(move |s: &mut State, d: &mut Drag, _| {
             let dragged = d.dx.abs() > DRAGGED;
             table(s).head_dragged = dragged;
             if d.phase == Phase::Up && !d.cancelled() && dragged {
@@ -407,7 +420,7 @@ fn grid(t: &FieldsTable, supplies: &Supplies, c: &Colors, room: f32) -> El {
     content
 }
 
-fn finder(t: &FieldsTable, c: &Colors) -> El {
+fn finder(t: &FieldsTable, c: &Colors, width: f32) -> El {
     let searching = !t.find.text.is_empty();
     let input = TextInput::new(&t.find)
         .plain()
@@ -438,7 +451,7 @@ fn finder(t: &FieldsTable, c: &Colors) -> El {
         .autofocus();
     let clear = searching.then(|| crate::shell::chrome::icon_button(c, "fields-find-clear".into(), &glyphs::CLOSE, space::ICON_BUTTON, false).role("button").label("Clear the search").help("Clear the search").on_press(|s: &mut State| s.fields_table_stop_finding()));
     row()
-        .w(FIND_W)
+        .w(width)
         .h(TOOL_H)
         .shrink()
         .pl(space::ROW_PAD)
@@ -451,12 +464,8 @@ fn finder(t: &FieldsTable, c: &Colors) -> El {
         .children(clear)
 }
 
-fn prices(s: &State, t: &FieldsTable, c: &Colors) -> Vec<El> {
-    if t.parts.is_empty() {
-        return Vec::new();
-    }
-    let supplies = &s.workspace.supplies;
-    let boards = TextInput::new(&supplies.boards)
+fn boards(s: &State, t: &FieldsTable, c: &Colors) -> El {
+    let input = TextInput::new(&s.workspace.supplies.boards)
         .plain()
         .width(Some(BOARDS_W))
         .label("Boards")
@@ -466,14 +475,35 @@ fn prices(s: &State, t: &FieldsTable, c: &Colors) -> Vec<El> {
         .build(&t.kit)
         .key("fields-boards")
         .help("The number of boards that the stock and the totals are for.");
-    let (label, help) = match supplies.progress() {
+    row().h(TOOL_H).pl(space::ROW_PAD).items_center().radius(radius::BUTTON).fill(c.hover).focus_within_ring(crate::theme::stroke::RING, 0.0, c.focus_ring).child(text("Boards").font(ty::LABEL).color(c.ink_muted)).child(input)
+}
+
+fn price_words(s: &State) -> (String, &'static str) {
+    match s.workspace.supplies.progress() {
         Some((done, total)) => (format!("Stop ({done} of {total})"), "Stop reading prices."),
         None => ("Update prices".to_owned(), "Read stock and prices from JLCPCB. Only the part numbers are sent."),
-    };
-    vec![
-        row().h(TOOL_H).pl(space::ROW_PAD).items_center().radius(radius::BUTTON).fill(c.hover).focus_within_ring(crate::theme::stroke::RING, 0.0, c.focus_ring).child(text("Boards").font(ty::LABEL).color(c.ink_muted)).child(boards),
-        button(&s.theme.kit, "fields-prices", &label, Weight::Secondary).h(space::BUTTON_H).help(help).on_press(State::supplies_refresh),
-    ]
+    }
+}
+
+fn shows(key: &'static str, words: &'static str, on: bool, help: &'static str, c: &Colors, press: fn(&mut State)) -> El {
+    row().key(key)
+        .h(TOOL_H)
+        .px(space::ROW_PAD)
+        .gap(crate::theme::step::S1H)
+        .items_center()
+        .radius(radius::BUTTON)
+        .fill(if on { c.accent_wash } else { c.hover })
+        .hover(c.hover)
+        .press(c.pressed)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .role("switch")
+        .checked(on)
+        .label(format!("Show {words}"))
+        .help(help)
+        .child(icon(if on { &glyphs::EYE } else { &glyphs::EYE_OFF }, 14.0).color(c.ink_muted))
+        .child(text(words).font(ty::LABEL).color(if on { c.ink } else { c.ink_muted }))
+        .on_press(press)
 }
 
 fn chip_with(words: String, c: &Colors) -> El {
@@ -494,9 +524,10 @@ fn chip_with(words: String, c: &Colors) -> El {
         .child(icon(&glyphs::CLOSE, 12.0).color(c.ink_muted))
 }
 
-fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>) -> El {
+fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>, wide: bool) -> El {
     let c = &s.theme.c;
-    let dnp = chip("fields-include-dnp".into(), "Show DNP", t.includes_dnp(), c).help("Show the symbols marked Do not populate, in the chosen variant. The export follows this choice.").on_press(|s: &mut State| s.fields_table_include(true));
+    let dnp = shows("fields-include-dnp", "DNP", t.includes_dnp(), "Show the symbols marked Do not populate, in the chosen variant. The export follows this choice.", c, |s| s.fields_table_include(true));
+    let excluded = shows("fields-include-bom", "Not in BOM", t.includes_excluded_from_bom(), "Show the symbols that are excluded from the BOM. They are never in the export, the count or the cost.", c, |s| s.fields_table_include(false));
     let regroup = t.loose.then(|| button(&s.theme.kit, "fields-regroup", "Regroup", Weight::Secondary).h(space::BUTTON_H).help("Sort and group the rows again by their new values.").on_press(State::fields_table_regroup));
     let only = (!t.filter.text.trim().is_empty()).then(|| {
         chip_with(format!("Only {}", t.filter.text.trim()), c).help("The view keeps only these references, also in the export. Press to see every symbol; Table Options has the filter.").on_press(|s: &mut State| {
@@ -505,9 +536,25 @@ fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>) -> El {
         })
     });
     let place = if s.ui.view == View::Board { "Show on board" } else { "Show in schematic" };
-    let locate = (!t.rows.is_empty()).then(|| button(&s.theme.kit, "fields-locate", place, Weight::Secondary).h(space::BUTTON_H).help("Go to the symbols of the selected rows.").on_press(State::fields_table_locate));
     let export = button(&s.theme.kit, "fields-tab-export", "Export\u{2026}", Weight::Secondary).h(space::BUTTON_H).help("See the file that the table gives, and write it.").on_press(|s: &mut State| s.fields_table_tab(Tab::Export));
-    row().grow(1.0).gap(space::ROW_PAD).items_center().child(finder(t, c)).child(variants::choice(s, t, layer).h(TOOL_H)).child(dnp.h(TOOL_H)).children(only).children(regroup).child(spacer()).children(prices(s, t, c)).children(locate).child(export)
+    let (label, help) = price_words(s);
+    let priced = !t.parts.is_empty();
+    let line = row().grow(1.0).gap(space::ROW_PAD).items_center().child(finder(t, c, if wide { FIND_W } else { FIND_NARROW_W })).child(variants::choice(s, t, layer).h(TOOL_H)).child(dnp).child(excluded).children(only).children(regroup).child(spacer()).children(priced.then(|| boards(s, t, c)));
+    if wide {
+        let prices = priced.then(|| button(&s.theme.kit, "fields-prices", &label, Weight::Secondary).h(space::BUTTON_H).help(help).on_press(State::supplies_refresh));
+        let locate = (!t.rows.is_empty()).then(|| button(&s.theme.kit, "fields-locate", place, Weight::Secondary).h(space::BUTTON_H).help("Go to the symbols of the selected rows.").on_press(State::fields_table_locate));
+        return line.children(prices).children(locate).child(export);
+    }
+    let item = |words: &str, off: bool, press: fn(&mut State)| {
+        MenuItem::new(words).disabled(off).on_select(move |s: &mut State| {
+            table(s).more = false;
+            press(s);
+        })
+    };
+    let trigger = crate::shell::chrome::icon_button(c, "fields-more".into(), &icons::MORE, space::ICON_BUTTON, t.more).role("button").label("More").help("More").on_press(|s: &mut State| table(s).more ^= true);
+    let menu = Menu::new("fields-more-menu").item(item(place, t.rows.is_empty(), State::fields_table_locate));
+    let menu = if priced { menu.item(item(&label, false, State::supplies_refresh)) } else { menu };
+    line.child(menu.trigger(trigger).open(t.more).on_close(|s: &mut State| table(s).more = false).build(&t.kit, layer)).child(export)
 }
 
 fn plural(count: usize, one: &str, many: &str) -> String {
@@ -532,9 +579,11 @@ fn cost_line(t: &FieldsTable, supplies: &Supplies) -> Option<String> {
 }
 
 fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
-    let shown = t.groups.iter().filter(|group| !group.hidden).count();
-    let every = plural(t.groups.len(), "line", "lines");
-    let lines = if shown == t.groups.len() { every } else { format!("{shown} of {every}") };
+    let count = t.lines();
+    let every = plural(count.all, "line", "lines");
+    let lines = if count.shown == count.all { every } else { format!("{} of {every}", count.shown) };
+    let out = (count.out > 0 && t.tab == Tab::Edit).then(|| text(format!("{} not in the BOM", plural(count.out, "line", "lines"))).font(ty::LABEL).color(c.ink));
+    let unread = (!t.parts.is_empty() && !s.workspace.supplies.knows_any(&t.parts)).then(|| text("Prices not read yet").font(ty::LABEL).color(c.ink_muted));
     let facts = text(format!("{lines} \u{b7} {}", plural(t.pieces(), "part", "parts"))).font(ty::FIGURE).color(c.ink);
     let status = t.status.as_ref().map(|status| Cut::Tail.text(&status.text).font(ty::LABEL).color(if status.error { c.error } else { c.ink }).min_w(0.0).shrink());
     let cost = cost_line(t, &s.workspace.supplies).map(|words| Cut::Tail.text(words).font(ty::LABEL).color(c.ink_muted).min_w(0.0).shrink());
@@ -544,17 +593,18 @@ fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
     let unsaved = s.unsaved_work();
     let status = status.or_else(|| unsaved.then(|| text("Unsaved changes").font(ty::LABEL).color(c.ink_muted)));
     let save = unsaved.then(|| chip("fields-save".into(), "Save", true, c).help("Write the schematic to its files").help_keys(s.keymap.caps(Action::Save)).on_press(State::fields_table_save));
-    row().h(FOOT_H).px(space::EDGE).gap(space::EDGE).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(facts).children(cost).children(legend).child(spacer()).children(status).children(undo).children(save)
+    row().h(FOOT_H).px(space::EDGE).gap(space::EDGE).items_center().border_sides([0.5, 0.0, 0.0, 0.0], c.rule).child(facts).children(out).children(cost).children(unread).children(legend).child(spacer()).children(status).children(undo).children(save)
 }
 
 pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
+    let wide = width >= WIDE_FROM + if t.parts.is_empty() { 0.0 } else { PRICES_W } + if t.filter.text.trim().is_empty() { 0.0 } else { ONLY_W };
     let (tools, body) = match t.tab {
-        Tab::Edit => (variants::naming(t, c).unwrap_or_else(|| table_tools(s, t, &mut layer)), grid(t, &s.workspace.supplies, c, width)),
+        Tab::Edit => (variants::naming(t, c).unwrap_or_else(|| table_tools(s, t, &mut layer, wide)), grid(t, &s.workspace.supplies, c, width)),
         Tab::Export => (export_view::tools(s, t, c), export_view::body(t, c)),
     };
-    let least = if t.tab == Tab::Edit { TOOLS_W + if t.parts.is_empty() { 0.0 } else { PRICES_W } } else { 0.0 };
+    let least = if t.tab == Tab::Edit { NARROWEST } else { 0.0 };
     let bar = row().h(space::CONTROL + space::ROW_PAD).px(space::EDGE).items_center().child(tools);
     let bar = if width < least { col().key("fields-tools").w_full().scroll_x().scroll_edge_fade(24.0).child(bar.w(least)) } else { bar };
     col()

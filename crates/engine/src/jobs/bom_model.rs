@@ -309,6 +309,8 @@ pub struct GridRow {
     pub overridden: Vec<bool>,
     pub defaults: Vec<String>,
     pub populated: usize,
+    pub dnp: usize,
+    pub excluded: usize,
 }
 
 pub struct GridSymbol {
@@ -686,12 +688,10 @@ impl<'n, 'a> DataModel<'n, 'a> {
             {
                 continue;
             }
-            if self.exclude_dnp && self.in_any_variant(|variant| self.dnp(reference, variant) || self.rule_area_flag(reference, |area| area.dnp) || self.sheet_dnp(reference, variant)) {
+            if self.exclude_dnp && self.in_any_variant(|variant| self.is_dnp(reference, variant)) {
                 continue;
             }
-            if !self.include_excluded && self.in_any_variant(|variant| {
-                self.excluded_from_bom(reference, variant) || self.rule_area_flag(reference, |area| area.excluded_from_bom) || self.sheet_excluded_from_bom(reference, variant)
-            }) {
+            if !self.include_excluded && self.in_any_variant(|variant| self.is_out_of_bom(reference, variant)) {
                 continue;
             }
             let sheets = &self.netlist.design.sheets;
@@ -837,20 +837,25 @@ impl<'n, 'a> DataModel<'n, 'a> {
     }
 
     fn detailed_row(&self, row: &Row, resolve_vars: bool) -> GridRow {
+        let variant = self.current_variant.as_str();
         let plain = self.grid_row(row, resolve_vars);
         let resolved = plain.cells.iter().enumerate().map(|(column, cell)| if cell.contains("${") { self.value(row, column, ", ", "-", true, false) } else { cell.clone() }).collect();
         let overridden = (0..self.columns.len()).map(|column| self.row_overridden_by_variant(row, column)).collect();
         let defaults = if self.current_variant.is_empty() { Vec::new() } else { (0..self.columns.len()).map(|column| self.default_of_row(row, column)).collect() };
-        GridRow { resolved, overridden, defaults, populated: self.populated(row), ..plain }
+        GridRow { resolved, overridden, defaults, populated: self.count(row, |reference| !self.is_dnp(reference, variant) && !self.is_out_of_bom(reference, variant)), dnp: self.count(row, |reference| self.is_dnp(reference, variant)), excluded: self.count(row, |reference| self.is_out_of_bom(reference, variant)), ..plain }
     }
 
-    fn populated(&self, group: &Row) -> usize {
-        let variant = &self.current_variant;
-        let refs = group.refs.iter().copied().filter(|&index| {
-            let reference = &self.references[index];
-            !(self.dnp(reference, variant) || self.sheet_dnp(reference, variant) || self.rule_area_flag(reference, |area| area.dnp))
-        });
-        self.sorted_unique_references(&Row { refs: refs.collect(), item_number: None }).len()
+    fn is_dnp(&self, reference: &Reference<'a>, variant: &str) -> bool {
+        self.dnp(reference, variant) || self.rule_area_flag(reference, |area| area.dnp) || self.sheet_dnp(reference, variant)
+    }
+
+    fn is_out_of_bom(&self, reference: &Reference<'a>, variant: &str) -> bool {
+        self.excluded_from_bom(reference, variant) || self.rule_area_flag(reference, |area| area.excluded_from_bom) || self.sheet_excluded_from_bom(reference, variant)
+    }
+
+    fn count(&self, group: &Row, counts: impl Fn(&Reference<'a>) -> bool) -> usize {
+        let refs = group.refs.iter().copied().filter(|&index| counts(&self.references[index])).collect();
+        self.sorted_unique_references(&Row { refs, item_number: None }).len()
     }
 
     fn default_of_row(&self, group: &Row, column: usize) -> String {
@@ -888,6 +893,8 @@ impl<'n, 'a> DataModel<'n, 'a> {
             overridden: Vec::new(),
             defaults: Vec::new(),
             populated: 0,
+            dnp: 0,
+            excluded: 0,
         }
     }
 

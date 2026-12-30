@@ -118,12 +118,12 @@ The table shows the fields of the symbols. An edit goes into the schematic at on
 - **Columns:** drag a heading to move the column and its right edge to size it. Double-click the edge for the automatic width.
 - **Footprints and datasheets:** press the button in the selected cell, or `Cmd+Enter` (`Ctrl+Enter`), to choose a footprint or open the datasheet.
 - **Variants:** choose a variant above the table; the same menu adds, renames, copies or deletes one. While a variant is chosen, an edit changes that variant only. An orange dot marks each value that differs from `< Default >`; hover it to see the default. The dot is not a sign of unsaved work: the title bar shows **Edited** until you save.
-- **DNP:** clear **Show DNP** to leave out the symbols marked Do not populate. The chosen variant decides which ones those are. The exported file leaves them out too.
+- **DNP and Not in BOM:** the two eyes above the table show or hide the symbols marked Do not populate and those excluded from the BOM, in the chosen variant. The export follows the first eye. Symbols excluded from the BOM are never in the export, the count or the cost, and the table marks them **Not in BOM**.
 - **Finding a part:** **Show in schematic** or **Show on board** goes to the symbols of the selected rows.
 
 ### Stock and prices
 
-When symbols have an LCSC part number or a manufacturer part number, the table adds the stock, the unit price and the total of each line. Press **Update prices** to read them from JLCPCB. Kelvin sends only the part numbers, and only when you press the button. Between updates it shows the last prices that it read and how old they are.
+When symbols have an LCSC part number or a manufacturer part number, press **Update prices** to read their stock and prices from JLCPCB. The table then adds the stock, the unit price and the total of each line. Kelvin sends only the part numbers, and only when you press the button. Between updates it shows the last prices that it read and how old they are.
 
 Type the number of **Boards** to see the price for that quantity. A stock that does not cover the line is red. Symbols marked Do not populate cost nothing. Stock and prices are not written into the schematic or into the exported file.
 

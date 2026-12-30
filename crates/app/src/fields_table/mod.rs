@@ -788,6 +788,10 @@ impl State {
     }
 
     fn fields_table_apply(&mut self, edits: &[(usize, usize, String)], what: &str) -> bool {
+        if let Some(reference) = self.fields_table_unnumbered(edits) {
+            self.fields_table_refuse("%s not changed. More symbols are named %s: annotate the schematic first.", &[what, &reference]);
+            return false;
+        }
         let t = table(self);
         let calls: Vec<Call> = if t.variants.is_default() {
             let mut list = Vec::new();
@@ -808,10 +812,6 @@ impl State {
             };
             edits.iter().flat_map(|(row, column, value)| t.rows[*row].members.iter().map(|m| one(m, &t.columns[*column].name, value))).collect()
         };
-        if let Some(reference) = t.unnumbered(edits) {
-            self.fields_table_refuse("%s not changed. More symbols are named %s: annotate the schematic first.", &[what, &reference]);
-            return false;
-        }
         self.defer_refresh = true;
         let result = self.engine_apply_all(&calls);
         self.defer_refresh = false;

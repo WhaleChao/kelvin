@@ -180,5 +180,16 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
     if table(&mut s).cell.is_none() {
         faults.push("an edit of a symbol without a number changes every symbol without a number");
     }
+    s.fields_table_cancel(&mut tx);
+    s.engine_apply(call("item.set", serde_json::json!({ "id": loose[1], "property": "Do not Populate", "value": true }))).unwrap();
+    if table(&mut s).includes_dnp() {
+        s.fields_table_include(true);
+    }
+    let row = place(&mut s, "R?");
+    s.fields_table_begin(row, field, Some("two"), &mut tx);
+    s.fields_table_commit(crate::fields_table::Step::Stay, &mut tx);
+    if table(&mut s).cell.is_none() {
+        faults.push("an edit of a symbol without a number changes one that the table hides");
+    }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

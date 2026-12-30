@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 use kelvin_engine::libeval::units::wild_compare_string;
 use kelvin_engine::parts::jlc::Wanted;
+use kelvin_engine::sch::annotate::symbol_ref;
+use kelvin_engine::sch::screen::SchItem;
 
 use super::supply::Maker;
 use super::{Column, FieldsTable, INDETERMINATE, table};
@@ -246,16 +248,6 @@ impl FieldsTable {
         self.measure_columns();
     }
 
-    pub(super) fn unnumbered(&self, edits: &[(usize, usize, String)]) -> Option<String> {
-        if !self.variants.is_default() {
-            return None;
-        }
-        let edited: HashSet<&Member> = edits.iter().flat_map(|(row, _, _)| &self.rows[*row].members).collect();
-        let named: HashSet<&str> = edited.iter().map(|member| member.reference.as_str()).filter(|reference| reference.ends_with('?')).collect();
-        let mut others = self.groups.iter().flat_map(|group| &group.row.members);
-        others.find(|member| named.contains(member.reference.as_str()) && !edited.contains(member)).map(|member| member.reference.clone())
-    }
-
     pub fn find_rows(&mut self) {
         let words: Vec<String> = self.find.text.to_lowercase().split_whitespace().map(str::to_owned).collect();
         let columns: Vec<usize> = self.columns.iter().enumerate().filter(|(_, column)| !column.derived() && !column.attribute()).map(|(at, _)| at).collect();
@@ -296,6 +288,22 @@ impl FieldsTable {
 }
 
 impl State {
+    pub(super) fn fields_table_unnumbered(&self, edits: &[(usize, usize, String)]) -> Option<String> {
+        let t = self.fields_table.as_ref().filter(|t| t.variants.is_default())?;
+        let edited: Vec<&Member> = edits.iter().flat_map(|(row, _, _)| &t.rows[*row].members).collect();
+        let named: HashSet<&str> = edited.iter().map(|member| member.reference.as_str()).filter(|reference| reference.ends_with('?')).collect();
+        if named.is_empty() {
+            return None;
+        }
+        let ids: HashSet<&str> = edited.iter().map(|member| member.id.as_str()).collect();
+        let schematic = self.engine.as_ref()?.design().schematic.as_ref()?;
+        let others = schematic.hierarchy.iter().flat_map(|sheet| {
+            let symbols = schematic.screens[sheet.screen].screen.items.iter().filter_map(|item| if let SchItem::Symbol(symbol) = item { Some(symbol) } else { None });
+            symbols.map(|symbol| (symbol.uuid.to_string(), symbol_ref(symbol, &sheet.path)))
+        });
+        others.filter(|(id, reference)| named.contains(reference.as_str()) && !ids.contains(id.as_str())).map(|(_, reference)| reference).next()
+    }
+
     pub fn fields_table_expand(&mut self, row: usize, open: bool) {
         let t = table(self);
         let Some(found) = t.rows.get(row).filter(|found| found.place == if open { Place::Collapsed } else { Place::Expanded }) else { return };

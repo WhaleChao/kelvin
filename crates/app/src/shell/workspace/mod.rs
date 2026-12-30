@@ -1,5 +1,4 @@
 use crate::shell::feedback::Kind;
-pub(crate) mod bom;
 pub(crate) mod circuit;
 mod memory;
 pub(crate) mod scenes;
@@ -23,7 +22,7 @@ pub use memory::resident_bytes;
 pub struct Workspace {
     tabs: Vec<Tab>,
     active: usize,
-    pub bom: bom::Bom,
+    pub supplies: crate::fields_table::supply::Supplies,
     pub circuit: Option<circuit::Clip>,
     pub written: Vec<PathBuf>,
     last_disk_poll: f64,
@@ -536,8 +535,7 @@ pub fn left(s: &mut State) {
 
 pub fn poll(s: &mut State, now: f64) -> bool {
     measure(s);
-    bom::refresh(s);
-    let mut changed = split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
+    let mut changed = s.fields_table_follow() | s.supplies_poll() | split::follow(s) | split::build_model(s) | sync::poll(s, now) | shared::spread(s);
     changed |= poll_disk(s, now);
     shared::announce(s);
     shared::ask_when_due(s);
@@ -585,7 +583,7 @@ pub fn run(s: &mut State, action: Action) {
         Action::CloseSplit => split::close_split(s),
         Action::ToggleBoardCheck => sync::toggle(s),
         Action::FullWidthPane => split::full_width(s),
-        Action::ToggleBom => bom::toggle(s),
+        Action::ToggleBom => s.toggle_bom(),
         Action::CopyCircuit => circuit::copy(s),
         Action::PasteCircuit => circuit::paste(s),
         _ => {}

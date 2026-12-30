@@ -109,6 +109,18 @@ Each lane edits only its own section, so that merges stay clean.
 - Outputs: a covered cell (span 0 in a column or a row) of an edited schematic table holds the empty text where the file of KiCad holds the colour text. Nothing else differs: the texts of the cells that are shown, the lines, the widths and the order of the cells are those of KiCad.
 - Decided: 2026-11-22 11:03, the relay
 
+### Symbol fields table: a copied cell with a tab or a line break
+
+- Lane: schematic
+- Reason class: loses or corrupts work
+- KiCad source: `common/grid_tricks.cpp` (`cutcopy`, `paste_text`)
+- KiCad does: the copy joins the raw cell texts with tabs and line breaks, and the paste splits at every one of them. A cell that holds a line break becomes two rows, so the paste writes the rest of it into the next symbol.
+- Kelvin does: `FieldsTable::range_text` and `lines_of` (`crates/app/src/fields_table/range.rs`) quote and read such cells as spreadsheets do: a cell that holds a tab or a line break, or starts with a quote, is wrapped in quotes and its quotes are doubled.
+- Why: a copy and a paste inside one table would overwrite the fields of other symbols.
+- Test: `cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows` (`crates/app/src/shell/fields_table_tests.rs`).
+- Outputs: no output changes. Only the clipboard text of a cell that holds a tab or a line break, or starts with a quote, differs from KiCad's.
+- Decided: 2026-12-30, the orchestrator.
+
 ## Lane checks
 
 ### DRC rule editor: an unsaved edit survives a change of the selected rule

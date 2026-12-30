@@ -34,18 +34,19 @@ Kelvin opens and saves the project's KiCad 10 files directly. If another program
 
 ## Views
 
-Use the view switch in the title bar to pick one of six editors for the open project:
+Use the view switch in the title bar to pick one of seven views for the open project:
 
 | View | What it edits |
 | --- | --- |
 | **Schematic** | The schematic sheets (`.kicad_sch`) |
 | **Board** | The PCB (`.kicad_pcb`) |
 | **3D** | The board in 3D |
+| **BOM** | The [bill of materials](schematic.md#bill-of-materials): the fields of every symbol in one table |
 | **Gerber** | Gerber and drill files, for inspecting fabrication output |
 | **Footprint** | Library footprints |
 | **Symbol** | Library symbols |
 
-Press `Ctrl+1` for **Schematic** or `Ctrl+2` for **Board**. On a Mac, use `⌘1` and `⌘2`. These shortcuts switched places in 0.2.7 to match the tabs. Press `Alt+3` to open the **3D** view and `Ctrl+3` to open the **Gerber** viewer. To open the **Footprint** or **Symbol** view, run **Footprint Editor** or **Symbol Editor** from the command palette. In a narrow window, the view switch collapses into a **Views** menu.
+Press `Ctrl+1` for **Schematic** or `Ctrl+2` for **Board**. On a Mac, use `⌘1` and `⌘2`. These shortcuts switched places in 0.2.7 to match the tabs. Press `Alt+3` to open the **3D** view, `Alt+B` to open or leave the **BOM** and `Ctrl+3` to open the **Gerber** viewer. To open the **Footprint** or **Symbol** view, run **Footprint Editor** or **Symbol Editor** from the command palette. In a narrow window, the view switch collapses into a **Views** menu.
 
 ## Split view
 

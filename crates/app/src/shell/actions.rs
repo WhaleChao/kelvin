@@ -46,6 +46,9 @@ impl State {
         if self.ds.is_some() && drawing_sheet_editor::run(self, a) {
             return;
         }
+        if self.bom_shown() && crate::fields_table::keys::takes(self, a) {
+            return;
+        }
         if a == Action::RouteAutoroute { workspace::split::focus(self, View::Board); }
         let view = self.ui.view.canvas();
         if self.ui.view == View::Footprint && (tools::pad_action(self, a) || tools::draw_action(self, a)) {

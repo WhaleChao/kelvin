@@ -26,6 +26,7 @@ fn breaking_a_locked_track_asks_first_and_the_confirmation_breaks_it_in_one_undo
         })
     });
     s.ui.pointer = Some(screen(&s, middle.expect("the track")));
+    s.set_active_layer(LayerId::B_CU);
     let before = count(&s);
     s.run(Action::BreakTrack);
     assert_eq!(count(&s), before, "a locked track is not broken before the answer");
@@ -38,6 +39,12 @@ fn breaking_a_locked_track_asks_first_and_the_confirmation_breaks_it_in_one_undo
     super::super::break_card::on_key(&mut s, &rune::KeyEvent { key: rune::Key::Enter, mods: rune::Mods::default() }, &mut tx);
     assert!(s.tools.break_ask.is_none(), "Enter answers the confirmation");
     assert!(count(&s) > before, "Break Track splits the locked track");
+    assert_eq!(s.doc.active_layer, LayerId::B_CU, "Break Track leaves the active layer");
     s.history_apply(false).unwrap();
     assert_eq!(count(&s), before, "one undo step");
+    s.ui.pointer = None;
+    s.run(Action::RouteSingleTrack);
+    s.run(Action::RouteWidthNext);
+    assert!(!routing_now(&s), "the route tool waits for its first click");
+    assert_eq!(s.doc.active_layer, LayerId::B_CU, "a width key before the first click leaves the active layer");
 }

@@ -749,7 +749,9 @@ fn shown(s: &mut State, name: &str, result: Result<kelvin_engine::core::RouteSte
     }
     match result {
         Ok(step) => {
-            if let Some(row) = s.doc.layers.iter().find(|l| l.name == step.layer) {
+            if (step.routing || routing_now(s))
+                && let Some(row) = s.doc.layers.iter().find(|l| l.name == step.layer)
+            {
                 s.doc.active_layer = row.id;
             }
             if route(s).is_some_and(|r| r.routing) && !step.routing {

@@ -848,6 +848,7 @@ pub(super) fn tick(s: &State, before: f64, tx: &mut rune::Tx) -> bool {
     }
     jobs::tick(s, tx);
     routines::tick(s, tx);
+    crate::shell::bots::tick(s, tx);
     let Some(started) = s.agent_bar.started() else { return false };
     let since = |now: f64| (now - started).max(0.0).floor();
     tx.wake_at(started + since(s.ui.now) + 1.0);

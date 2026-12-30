@@ -238,11 +238,13 @@ def new_things():
     demo, = glob.glob(f"{share}/**/demos/pic_programmer", recursive=True)
     shutil.copytree(demo, project)
     text = lambda kind: "".join(pathlib.Path(path).read_text(encoding="utf-8") for path in sorted(glob.glob(f"{project}/*.{kind}")))
+    polygons = text("kicad_pcb").count("(gr_poly")
     start(program, f"{project}/pic_programmer.kicad_pro")
     shot("open")
     press_through(os.environ["STEPS"])
-    print("symbols with the typed value", text("kicad_sch").count("CHECKED-034"), "copper polygons", text("kicad_pcb").count("(gr_poly"), flush=True)
+    print("symbols with the typed value", text("kicad_sch").count("CHECKED-034"), "polygons", polygons, "->", text("kicad_pcb").count("(gr_poly"), flush=True)
     assert "CHECKED-034" in text("kicad_sch"), "the value typed in the BOM was not saved"
+    assert text("kicad_pcb").count("(gr_poly") > polygons, "the shaped trace was not saved"
     if system == "linux":
         close_all()
         plain, = glob.glob(f"{os.path.dirname(program)}/app-*/bin/kelvin")

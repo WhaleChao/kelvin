@@ -555,11 +555,6 @@ impl PcbHandler {
                 results.push((item_status(cmd::ItemStatusCode::IscInvalidData, message), any.clone()));
                 continue;
             }
-            if matches!(item, NewItem::Group(_)) && matches!(container, Container::Board) && create {
-                let message = "Kelvin does not create a group of board items through the API yet";
-                results.push((item_status(cmd::ItemStatusCode::IscInvalidType, message), any.clone()));
-                continue;
-            }
             let ok = item_status(cmd::ItemStatusCode::IscOk, "");
             if create {
                 if let NewItem::Footprint(footprint) = &mut item {

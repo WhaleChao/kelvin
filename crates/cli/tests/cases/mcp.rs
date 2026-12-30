@@ -5,10 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-#[path = "common/folder.rs"]
-mod folder;
-
-use folder::folder;
+use crate::common::folder::folder;
 
 struct Client {
     child: Child,

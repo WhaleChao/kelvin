@@ -305,6 +305,9 @@ impl State {
     }
 
     pub fn fields_table_expand(&mut self, row: usize, open: bool) {
+        if !self.fields_table_settle() {
+            return;
+        }
         let t = table(self);
         let Some(found) = t.rows.get(row).filter(|found| found.place == if open { Place::Collapsed } else { Place::Expanded }) else { return };
         let members = found.members.clone();

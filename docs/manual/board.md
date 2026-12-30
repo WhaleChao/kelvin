@@ -139,7 +139,7 @@ Select a track and run **Route > Trace Shape** (also in the right-click menu and
 
 **Adaptive miter** works the cut out for each corner from the trace width, the height of the dielectric below it and the angle of the bend. It takes the height from the layer stack unless you type one.
 
-With **Whole trace** on, the selection grows to the next pad, via, branch or change of width. Every trace also ends there, so a corner that sits on a pad, a via or a branch keeps its shape. If a bend radius would take the trace off a via, pad or track that joins it, Kelvin says where and changes nothing.
+With **Whole trace** on, the selection grows to the next pad, via, branch or change of width. Every trace also ends there, so a corner that sits on a pad, a via or a branch keeps its shape. If the new shape would come off a via, pad, track or polygon that joins the trace, Kelvin says where and changes nothing.
 
 KiCad tracks always end round. So **Curve** with round ends and no taper stays a track with arcs, and every other shape becomes a copper polygon on the same net and layer. To choose another shape later, undo and run it again: a polygon cannot be turned back into tracks.
 

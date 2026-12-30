@@ -109,7 +109,7 @@
 <tr><th scope="row"><strong>Taper</strong></th><td>The width at one end, over the whole trace or over a length from that end</td></tr>
 </tbody></table></div>
 <p><strong>Adaptive miter</strong> works the cut out for each corner from the trace width, the height of the dielectric below it and the angle of the bend. It takes the height from the layer stack unless you type one.</p>
-<p>With <strong>Whole trace</strong> on, the selection grows to the next pad, via, branch or change of width. Every trace also ends there, so a corner that sits on a pad, a via or a branch keeps its shape. If a bend radius would take the trace off a via, pad or track that joins it, Kelvin says where and changes nothing.</p>
+<p>With <strong>Whole trace</strong> on, the selection grows to the next pad, via, branch or change of width. Every trace also ends there, so a corner that sits on a pad, a via or a branch keeps its shape. If the new shape would come off a via, pad, track or polygon that joins the trace, Kelvin says where and changes nothing.</p>
 <p>KiCad tracks always end round. So <strong>Curve</strong> with round ends and no taper stays a track with arcs, and every other shape becomes a copper polygon on the same net and layer. To choose another shape later, undo and run it again: a polygon cannot be turned back into tracks.</p>
 <h3 id="optimize-tracks">Optimize tracks</h3>
 <p>Run <strong>Optimize tracks</strong> from the command palette to shorten and straighten routed copper. The router&#39;s optimizer merges segments, joins colinear and obtuse corners, and cleans up pad entries and fanouts, wherever the result is shorter or has fewer corners and collides with nothing. The form asks for:</p>

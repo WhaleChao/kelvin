@@ -1,11 +1,15 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::geom::V2;
+use crate::geom::shape::Shape as GeomShape;
+use crate::geom::shape_poly_set::ShapePolySet;
 use crate::kiid::Kiid;
 
 use super::board::Board;
 use super::drc::describe::track_length;
+use super::item::Drawing;
 use super::line_shape::{Corners, Ends, Leg, Line, Outline, Taper, curved, outline};
+use super::pad_geom::PadEffectiveShape;
 use super::setup::StackupItemType;
 use super::track::{BoardTrack, Track};
 
@@ -34,7 +38,7 @@ impl std::fmt::Display for TraceError {
             TraceError::NoHeight => write!(out, "the board has no layer stack to take the dielectric height from: set the layer stack in Board Setup, or give the height"),
             TraceError::Plain => write!(out, "round ends, round corners and one width are what a track has already"),
             TraceError::TaperTooLong { length, trace } => write!(out, "the taper of {} mm is longer than the trace of {:.3} mm", mm(*length), trace / 1e6),
-            TraceError::CutsOff(at) => write!(out, "a curve of this radius would miss the via, pad or track that joins the trace at {}, {} mm: choose a smaller radius", mm(at.x), mm(at.y)),
+            TraceError::CutsOff(at) => write!(out, "this shape would come off the via, pad or copper that joins the trace at {}, {} mm: choose a smaller radius, cut or taper, or round ends", mm(at.x), mm(at.y)),
         }
     }
 }
@@ -207,17 +211,72 @@ fn path_length(legs: &[Leg], pattern: &Track) -> f64 {
     legs.iter().map(|leg| track_length(&track(leg))).sum()
 }
 
-fn cut_off(board: &Board, trace: &Trace, pattern: &Track, legs: &[Leg]) -> Option<V2> {
-    let vias = board.tracks.iter().filter_map(|item| match item {
-        BoardTrack::Via(via) if via.net == pattern.net && via.is_on_layer(pattern.layer, board) => Some(via.pos),
-        _ => None,
-    });
-    let pads = board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == pattern.net);
-    let pads = pads.map(|pad| (pad, pad.shape_pos(pattern.layer))).filter(|(pad, at)| pad.hit_test_on_layer(*at, 0, pattern.layer, board.design.max_error)).map(|(_, at)| at);
-    let others = every_track(board).filter(|(index, track)| track.net == pattern.net && track.layer == pattern.layer && !trace.tracks.contains(index));
-    let ends = others.flat_map(|(_, track)| ends_of(track));
-    let covers = |legs: &[Leg], at: V2| legs.iter().any(|leg| Track { start: leg.start, mid: leg.mid, end: leg.end, ..pattern.clone() }.hit_test(at, 0));
-    vias.chain(pads).chain(ends).find(|&at| covers(&trace.path, at) && !covers(legs, at))
+fn joined(board: &Board, trace: &Trace, pattern: &Track) -> Vec<(V2, GeomShape)> {
+    let (layer, max_error) = (pattern.layer, board.design.max_error);
+    let mut copper = Vec::new();
+    for (index, item) in board.tracks.iter().enumerate() {
+        match item {
+            BoardTrack::Via(via) if via.net == pattern.net && via.is_on_layer(layer, board) => {
+                copper.push((via.pos, GeomShape::Circle(via.effective_shape(layer, !via.conditionally_flashed(layer), board))));
+            }
+            BoardTrack::Track(track) if track.net == pattern.net && track.layer == layer && !trace.tracks.contains(&index) => {
+                copper.push((track.start, track.effective_shape(layer, board)));
+            }
+            _ => {}
+        }
+    }
+    for pad in board.footprints.iter().flat_map(|footprint| &footprint.pads).filter(|pad| pad.net == pattern.net && pad.is_on_layer(layer)) {
+        let mut shapes = pad.build_effective_shapes(max_error);
+        let shape = match pad.effective_shape(&shapes, layer, !pad.conditionally_flashed(layer), board) {
+            PadEffectiveShape::Null => continue,
+            PadEffectiveShape::Hole(hole) => GeomShape::Segment(hole),
+            PadEffectiveShape::Circle(circle) => GeomShape::Circle(circle),
+            PadEffectiveShape::Layer(shown) => GeomShape::Compound(shapes.layers.remove(&shown).expect("a pad has a shape for each of its layers")),
+        };
+        copper.push((pad.shape_pos(layer), shape));
+    }
+    for drawing in board.drawings.iter() {
+        if let Drawing::Shape(shape) = drawing
+            && shape.net == pattern.net
+            && shape.layer == layer
+        {
+            copper.push((shape.base.bounding_box(max_error).center(), GeomShape::Compound(shape.effective_shape(max_error))));
+        }
+    }
+    copper
+}
+
+fn cut_off(board: &Board, trace: &Trace, shaped: &Shaped) -> Option<V2> {
+    let copper = |legs: &[Leg]| legs.iter().map(|leg| Track { start: leg.start, mid: leg.mid, end: leg.end, ..shaped.pattern.clone() }.effective_shape(shaped.pattern.layer, board)).collect::<Vec<_>>();
+    let before = copper(&trace.path);
+    let after = match &shaped.made {
+        Made::Tracks(legs) => copper(legs),
+        Made::Copper(made) => without_holes(&made.copper).into_iter().map(|piece| GeomShape::PolySet(Box::new(piece))).collect(),
+    };
+    let touches = |copper: &[GeomShape], other: &GeomShape| copper.iter().any(|part| part.as_ref().collide(&other.as_ref(), 0, None, None));
+    joined(board, trace, &shaped.pattern).into_iter().find(|(_, other)| touches(&before, other) && !touches(&after, other)).map(|(at, _)| at)
+}
+
+pub fn without_holes(copper: &ShapePolySet) -> Vec<ShapePolySet> {
+    let mut left: Vec<ShapePolySet> = copper.cpolygons().iter().map(ShapePolySet::from_polygon).collect();
+    let mut pieces = Vec::new();
+    while let Some(piece) = left.pop() {
+        let Some(hole) = piece.cpolygons()[0].get(1) else {
+            pieces.push(piece);
+            continue;
+        };
+        let (all, cut) = (piece.bbox(0), hole.bbox(0).center().x);
+        for (from, to) in [(all.x(), cut), (cut, all.right())] {
+            let mut side = ShapePolySet::new();
+            side.new_outline();
+            for (x, y) in [(from, all.y()), (to, all.y()), (to, all.bottom()), (from, all.bottom())] {
+                side.append(V2::new(x, y), -1, -1);
+            }
+            side.boolean_intersection(&piece);
+            left.extend(side.cpolygons().iter().map(ShapePolySet::from_polygon));
+        }
+    }
+    pieces
 }
 
 fn turned(path: &[Leg]) -> Vec<Leg> {
@@ -230,11 +289,6 @@ fn shaped(board: &Board, trace: &Trace, request: &Request) -> Result<Shaped, Tra
     if let Some(other) = tracks().find(|track| track.width != pattern.width) {
         return Err(TraceError::Widths(pattern.width, other.width));
     }
-    let length: f64 = tracks().map(track_length).sum();
-    let taper = request.taper.filter(|taper| taper.width != pattern.width);
-    if let Some(taper) = taper.filter(|taper| f64::from(taper.length) > length) {
-        return Err(TraceError::TaperTooLong { length: taper.length, trace: length });
-    }
     let corners = match request.corners {
         CornerChoice::Round => Corners::Round,
         CornerChoice::Square => Corners::Square,
@@ -243,10 +297,10 @@ fn shaped(board: &Board, trace: &Trace, request: &Request) -> Result<Shaped, Tra
         CornerChoice::Curve { radius } => Corners::Curve(radius.unwrap_or_else(|| pattern.width.saturating_mul(RADIUS_IN_WIDTHS))),
     };
     let path = if request.from_other_end { turned(&trace.path) } else { trace.path.clone() };
-    if let Corners::Curve(radius) = corners
-        && let Some(at) = cut_off(board, trace, &pattern, &curved(&path, radius).0)
-    {
-        return Err(TraceError::CutsOff(at));
+    let length = if let Corners::Curve(radius) = corners { path_length(&curved(&path, radius).0, &pattern) } else { path_length(&path, &pattern) };
+    let taper = request.taper.filter(|taper| taper.width != pattern.width);
+    if let Some(taper) = taper.filter(|taper| f64::from(taper.length) > length) {
+        return Err(TraceError::TaperTooLong { length: taper.length, trace: length });
     }
     let ids = tracks().map(|track| track.uuid).collect();
     let limited = |corners: &[super::line_shape::Corner]| corners.iter().filter(|corner| corner.limited).count();
@@ -255,13 +309,11 @@ fn shaped(board: &Board, trace: &Trace, request: &Request) -> Result<Shaped, Tra
             Corners::Round => return Err(TraceError::Plain),
             Corners::Curve(radius) => {
                 let (legs, corners) = curved(&path, radius);
-                let length = path_length(&legs, &pattern);
                 return Ok(Shaped { pattern, tracks: ids, length, made: Made::Tracks(legs), limited: limited(&corners), cuts: Vec::new() });
             }
             _ => {}
         }
     }
-    let length = if let Corners::Curve(radius) = corners { path_length(&curved(&path, radius).0, &pattern) } else { length };
     let made = outline(&Line { path, width: pattern.width, taper, ends: request.ends, corners }, board.design.max_error);
     let cuts = made.corners.iter().map(|corner| corner.cut_percent).filter(|&cut| cut > 0.0).collect();
     Ok(Shaped { pattern, tracks: ids, length, limited: limited(&made.corners), cuts, made: Made::Copper(made) })
@@ -272,35 +324,54 @@ pub fn plan(board: &Board, request: &Request) -> Result<Vec<Shaped>, TraceError>
     if chosen.is_empty() {
         return Err(TraceError::NoTracks);
     }
-    traces(board, &chosen)?.iter().map(|trace| shaped(board, trace, request)).collect()
+    traces(board, &chosen)?.iter().map(|trace| {
+        let shaped = shaped(board, trace, request)?;
+        cut_off(board, trace, &shaped).map_or(Ok(shaped), |at| Err(TraceError::CutsOff(at)))
+    }).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn bend(more: &str) -> Result<Vec<Shaped>, TraceError> {
-        let id = |last: u8| format!("aaaaaaaa-0000-4000-8000-00000000000{last}");
-        let track = |last: u8, points: &str| format!("(segment {points} (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"{}\"))", id(last));
-        let tracks = track(1, "(start 100 100) (end 110 100)") + &track(2, "(start 110 100) (end 110 110)");
+    const BEND: &[[i32; 4]] = &[[100, 100, 110, 100], [110, 100, 110, 110]];
+
+    fn curve(tracks: &[[i32; 4]], more: &str, change: impl FnOnce(&mut Request)) -> Result<Vec<Shaped>, TraceError> {
+        let track = |(index, [x, y, to_x, to_y]): (usize, &[i32; 4])| format!("(segment (start {x} {y}) (end {to_x} {to_y}) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"aaaaaaaa-0000-4000-8000-00000000000{index}\"))");
+        let chosen: String = tracks.iter().enumerate().map(track).collect();
         let layers = "(layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))";
-        let board = crate::pcb::parse_board(&format!("(kicad_pcb (version 20241229) (generator \"test\") {layers} (net 0 \"\") (net 1 \"A\") {tracks} {more})")).expect("the board loads");
-        let ids = board.tracks.iter().filter_map(|item| if let BoardTrack::Track(track) = item { Some(track.uuid) } else { None }).take(2).collect();
-        plan(&board, &Request { ids, whole: false, ends: Ends::Round, corners: CornerChoice::Curve { radius: Some(5_000_000) }, taper: None, from_other_end: false })
+        let board = crate::pcb::parse_board(&format!("(kicad_pcb (version 20241229) (generator \"test\") {layers} (net 0 \"\") (net 1 \"A\") {chosen} {more})")).expect("the board loads");
+        let ids = board.tracks.iter().filter_map(|item| if let BoardTrack::Track(track) = item { Some(track.uuid) } else { None }).take(tracks.len()).collect();
+        let mut request = Request { ids, whole: false, ends: Ends::Round, corners: CornerChoice::Curve { radius: Some(5_000_000) }, taper: None, from_other_end: false };
+        change(&mut request);
+        plan(&board, &request)
     }
 
     #[test]
-    fn a_curved_corner_never_takes_the_trace_off_a_via_or_a_branch() {
-        let via = |x: i32, layers: &str| format!("(via blind (at {x} 100) (size 0.8) (drill 0.4) (layers {layers}) (net 1))");
-        let through = "\"F.Cu\" \"B.Cu\"";
+    fn a_shaped_trace_keeps_its_connections_its_empty_areas_and_its_taper_length() {
+        let via = |x: i32, y: f64| format!("(via (at {x} {y}) (size 0.8) (drill 0.4) (layers \"F.Cu\" \"B.Cu\") (net 1))");
+        let segment = |points: &str| format!("(segment {points} (width 0.5) (layer \"F.Cu\") (net 1))");
         let arcs = |made: &[Shaped]| made.iter().map(|shaped| if let Made::Tracks(legs) = &shaped.made { legs.iter().filter(|leg| leg.mid.is_some()).count() } else { 0 }).sum::<usize>();
-        let free = bend("").unwrap();
-        assert_eq!((free.len(), arcs(&free)), (1, 1));
-        for joined in [via(110, through), "(segment (start 110 100) (end 120 100) (width 0.5) (layer \"F.Cu\") (net 1))".to_string()] {
-            let made = bend(&joined).unwrap();
-            assert_eq!((made.len(), arcs(&made)), (2, 0), "{joined}");
+        for (joined, parts, bends) in [(String::new(), 1, 1), (via(103, 100.0), 1, 1), (via(110, 100.0), 2, 0), (segment("(start 110 100) (end 120 100)"), 2, 0)] {
+            let made = curve(BEND, &joined, |_| {}).unwrap();
+            assert_eq!((made.len(), arcs(&made)), (parts, bends), "{joined}");
         }
-        assert_eq!(bend(&via(108, through)).err(), Some(TraceError::CutsOff(V2::new(108_000_000, 100_000_000))));
-        assert_eq!(bend(&via(103, through)).map(|made| arcs(&made)), Ok(1));
+        let pad = "(footprint \"P\" (layer \"F.Cu\") (at 107 99.6) (pad \"1\" smd rect (at 0 0) (size 1 0.5) (layers \"F.Cu\") (net 1 \"A\")))";
+        let copper = "(gr_poly (pts (xy 106 99) (xy 108 99) (xy 108 99.8) (xy 106 99.8)) (stroke (width 0) (type solid)) (fill yes) (layer \"F.Cu\") (net 1))";
+        for (joined, x, y) in [(via(108, 100.0), 108_000_000, 100_000_000), (via(108, 99.5), 108_000_000, 99_500_000), (pad.to_string(), 107_000_000, 99_600_000), (copper.to_string(), 107_000_000, 99_400_000)] {
+            assert_eq!(curve(BEND, &joined, |_| {}).err(), Some(TraceError::CutsOff(V2::new(x, y))), "{joined}");
+        }
+        let beside = segment("(start 99.6 90) (end 99.6 110)");
+        let ended = |ends: Ends| curve(BEND, &beside, |request| (request.ends, request.corners) = (ends, CornerChoice::Square)).err();
+        assert_eq!((ended(Ends::Round), ended(Ends::Truncate)), (None, Some(TraceError::CutsOff(V2::new(99_600_000, 90_000_000)))));
+
+        let crossing = curve(&[[100, 100, 110, 100], [110, 100, 110, 110], [110, 110, 105, 110], [105, 110, 105, 98]], "", |request| (request.ends, request.corners) = (Ends::Square, CornerChoice::Square)).unwrap();
+        let Made::Copper(made) = &crossing[0].made else { panic!("a square end needs a polygon") };
+        let pieces = without_holes(&made.copper);
+        assert!(made.copper.has_holes() && pieces.iter().all(|piece| !piece.has_holes()));
+        assert_eq!((pieces.iter().map(ShapePolySet::area).sum::<f64>() / 1e10).round(), 1850.0);
+        let tapered = |length: i32| curve(BEND, "", |request| request.taper = Some(Taper { width: 200_000, length }));
+        assert!(matches!(tapered(19_000_000), Err(TraceError::TaperTooLong { trace, .. }) if (trace - 17_853_982.0).abs() < 2.0));
+        assert!(tapered(17_800_000).is_ok());
     }
 }

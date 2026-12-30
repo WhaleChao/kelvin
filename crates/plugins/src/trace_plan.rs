@@ -1,6 +1,6 @@
 use kelvin_engine::core::{Engine, plan_traces};
 use kelvin_engine::geom::shape_arc::ShapeArc;
-use kelvin_engine::pcb::trace_shape::Made;
+use kelvin_engine::pcb::trace_shape::{Made, without_holes};
 use serde_json::{Value, json};
 
 use crate::error::Failure;
@@ -13,7 +13,7 @@ pub(crate) fn trace_plan(engine: &Engine, args: &Value) -> Result<Value, Failure
     let rows = planned.iter().map(|shaped| {
         let (mut outlines, mut path) = (Vec::new(), Vec::new());
         match &shaped.made {
-            Made::Copper(made) => outlines = made.copper.cpolygons().iter().flatten().map(|chain| chain.cpoints().iter().map(|at| [at.x, at.y]).collect::<Vec<_>>()).collect(),
+            Made::Copper(made) => outlines = without_holes(&made.copper).iter().flat_map(|piece| piece.cpolygons()).flatten().map(|chain| chain.cpoints().iter().map(|at| [at.x, at.y]).collect::<Vec<_>>()).collect(),
             Made::Tracks(legs) => {
                 for leg in legs {
                     let points = leg.mid.map_or_else(|| vec![leg.start, leg.end], |mid| ShapeArc::new(leg.start, mid, leg.end, 0).convert_to_polyline(board.design.max_error, None).cpoints().to_vec());

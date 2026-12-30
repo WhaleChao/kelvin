@@ -193,10 +193,8 @@ pub enum Action {
     SketchText,
     ShowPadNumbers,
     ZoneFilled,
-    ZoneOutline,
     ZoneFractured,
     ZoneTriangulated,
-    ZoneToggle,
     BoardSetup,
     SchematicSetup,
     ProjectManager,
@@ -644,5 +642,5 @@ pub enum Action {
     WorkLikeKicad,
     WorkLikeKelvin,
     Command(&'static str),
-    Focus(super::super::lens::Lens), ToggleXray, Crosstalk, CompareVersions, ViewOnly,
+    Focus(super::super::lens::Lens), ToggleXray, Crosstalk, CompareVersions, Panel(&'static str), ViewOnly,
 }

@@ -43,7 +43,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("plugin-fence-proposal", plugins::scenes::fence_proposal),
     ("plugin-fence-preview", plugins::scenes::fence_preview),
     ("plugin-stitch-preview", plugins::scenes::stitch_preview),
-    ("plugin-panel-preview", plugins::scenes::panel_preview),
+    ("plugin-panel-preview", plugins::scenes::panel_preview), ("plugin-trace-shape", plugins::scenes::trace_preview),
     ("plugin-panel-scored", plugins::scenes::panel_scored),
     ("plugin-panel-written", plugins::scenes::panel_written),
     ("plugin-fab-written", plugins::scenes::fab_written),
@@ -1528,7 +1528,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("gerber-xor", |s| s.run(Action::GerbXor)),
     ("board-sketch-all", |s| {
         s.set_view(View::Board);
-        for action in [Action::SketchPads, Action::SketchVias, Action::SketchTracks, Action::SketchGraphics, Action::SketchText, Action::ZoneOutline] {
+        for action in [Action::SketchPads, Action::SketchVias, Action::SketchTracks, Action::SketchGraphics, Action::SketchText, Action::ZoneFilled] {
             s.run(action);
         }
     }),

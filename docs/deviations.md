@@ -2090,3 +2090,13 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 ## Board2Pdf plot settings
 
 Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kelvin session it wrote a profile under 0.3 while the plot engine read 10.0, so black-and-white exports contained color. For the child process of com.gitlab.dennevi.Board2Pdf, the CLI reports its KiCad compatibility version and reads a private plot profile. The standard CLI still reports Kelvin's version. No user's KiCad color settings change. See [the two-page reproduction](progress/feel033-plugins.md).
+
+## One command for the zone fill display
+
+- KiCad source: `pcbnew/tools/pcb_actions.cpp` (`zoneDisplayEnable`, `zoneDisplayDisable`, `zoneDisplayToggle`), `common/hotkey_store.cpp` (`HOTKEY_STORE::Init`)
+- KiCad does: it lists "Draw Zone Fills", "Draw Zone Outlines" and "Toggle Zone Display" as three commands, each with its own key.
+- Kelvin does: "Draw Zone Fills" switches between fills and outlines, and it is the only one in the menus and the hotkey list. The two other names still run it from a saved toolbar or hotkey file.
+- Why: a user asked for one switch and one key (issue 282). No work is at risk.
+- Outputs: no design file changes. A hotkey file that Kelvin saves has the same key for all three names. When a file has different keys for them, the first one that is set stays.
+- Test: `every_menu_entry_resolves_and_is_listed_once_in_its_palette`
+- Decided: 2026-12-30, the owner's order to finish and merge pull request 291.

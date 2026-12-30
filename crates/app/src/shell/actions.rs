@@ -123,7 +123,7 @@ impl State {
             Action::NextMarker => self.step_marker(true),
             Action::ExcludeMarker => checks::edit::exclude_selected(self),
             Action::HighlightNet => self.highlight_net_under_pointer(),
-            Action::ClearHighlight => self.clear_highlight(), Action::Focus(lens) => self.set_lens(lens), Action::ToggleXray => self.toggle_xray(), Action::Crosstalk => self.show_crosstalk(), Action::CompareVersions => self.toggle_versions(), Action::ExportAllVersions => self.export_all_versions(),
+            Action::ClearHighlight => self.clear_highlight(), Action::Focus(lens) => self.set_lens(lens), Action::ToggleXray => self.toggle_xray(), Action::Crosstalk => self.show_crosstalk(), Action::Panel(id) => self.open_plugin(id, &mut rune::Tx::default()), Action::CompareVersions => self.toggle_versions(), Action::ExportAllVersions => self.export_all_versions(),
             Action::HighlightNetSelection => self.highlight_net_selection(),
             Action::ToggleNetHighlight => self.toggle_net_highlight(),
             Action::ToggleLastNetHighlight => self.toggle_last_net_highlight(),
@@ -721,10 +721,8 @@ impl State {
             | Action::SketchText
             | Action::ShowPadNumbers
             | Action::ZoneFilled
-            | Action::ZoneOutline
             | Action::ZoneFractured
-            | Action::ZoneTriangulated
-            | Action::ZoneToggle => self.display_mode(a),
+            | Action::ZoneTriangulated => self.display_mode(a),
             Action::BoardSetup => self.open_setup(crate::setup::Kind::Board),
             Action::GridOrigin => crate::dialogs::open(self, &crate::dialogs::pcb::GRID_ORIGIN),
             Action::MoveExact => crate::dialogs::open(self, &crate::dialogs::pcb::MOVE_EXACT),

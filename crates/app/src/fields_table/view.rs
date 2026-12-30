@@ -13,14 +13,14 @@ use super::export::Tab;
 use super::range::cell_under;
 use super::export_view;
 use super::variants;
-use super::columns::{LEAST_W, moved_to};
+use super::columns::{LEAST_W, Lifted};
 use super::supply::{Known, NAMES, Supplies, price_text, total_text};
 use super::{CellTool, Column, FieldsTable, Place, Row, Step, cell_key, row_key, table};
 use crate::cells::{self, ROW_H};
 use crate::shell::model::typed_text;
 use crate::shell::keymap::Action;
 use crate::shell::{State, View, icons};
-use crate::theme::{Colors, radius, space, text as ty};
+use crate::theme::{Colors, motion, radius, space, text as ty};
 
 const FOOT_H: f32 = ROW_H;
 const NOT_IN_BOM: (&str, &str) = ("Not in BOM", "Excluded from BOM");
@@ -56,13 +56,19 @@ fn grid_row(s: &State, i: usize) -> El {
     let cells = shown.into_iter().enumerate().map(|(place, (column_at, column))| {
         let face = with_pointer(cell(s, t, i, column_at, column, count, &fit), t, (i, column_at), &widths);
         if place > 0 || !t.grouped {
-            return face;
+            return slid(face, t, column_at, c);
         }
-        sized(row().items_center().child(expander(s, r.place, i)).child(face.w_full().min_w(0.0).grow(1.0)), column, column_at, count, t, &fit)
+        slid(sized(row().items_center().child(expander(s, r.place, i)).child(face.w_full().min_w(0.0).grow(1.0)), column, column_at, count, t, &fit), t, column_at, c)
     });
     let active = t.active.0 == i;
     let line = row().h(ROW_H).grow(1.0).min_w(0.0).items_center().px(space::STRIP_PAD).radius(radius::ROW).fill(if active { c.accent_wash } else { crate::shell::chrome::stripe(s, i, Color::TRANSPARENT) }).hover(c.hover).press(c.hover).children(cells).children(supply_cells(s, t, r));
     row().h(ROW_H).px(space::STRIP_PAD).child(line)
+}
+
+fn slid(e: El, t: &FieldsTable, at: usize, c: &Colors) -> El {
+    let Some(lifted) = &t.lifted else { return e };
+    let e = e.offset(lifted.shift(at), 0.0);
+    if at == lifted.from { e.offset_motion(motion::AT_ONCE).h(ROW_H).radius(radius::MARK).fill(c.raised).border_sides([0.0, 0.5, 0.0, 0.5], c.edge).paint_order(1) } else { e.offset_motion(motion::MODERATE) }
 }
 
 fn expander(s: &State, place: Place, at: usize) -> El {
@@ -442,17 +448,23 @@ fn header(s: &State, t: &FieldsTable, fit: &Fit) -> El {
         let arrow = place.map(|(_, ascending)| crate::shell::chrome::sort_mark(c, ascending));
         let label = Cut::Tail.text(heading).help_when_truncated(heading).font(ty::LABEL_STRONG).color(if place.is_some() { c.ink } else { c.ink_muted });
         let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(crate::theme::step::HALF).items_center().radius(radius::ROW).children((at == first && t.grouped).then(|| expand_all(s, t))).child(label).children(arrow).child(resizer(s, at, &widths, heading));
-        let head = sized(head, column, at, columns, t, fit).on_drag(move |s: &mut State, d: &mut Drag, _| {
-            let dragged = d.dx.abs() > DRAGGED;
-            table(s).head_dragged = dragged;
-            if d.phase == Phase::Up && !d.cancelled() && dragged {
-                s.fields_table_move_column(at, moved_to(&widths, at, d.dx));
+        let head = sized(head, column, at, columns, t, fit).on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| {
+            let t = table(s);
+            t.head_dragged = d.phase != Phase::Down && (t.head_dragged || d.dx.abs() > DRAGGED);
+            t.lifted = t.head_dragged.then(|| Lifted::new(&widths, at, d.dx)).flatten();
+            if d.phase == Phase::Up
+                && let Some(lifted) = t.lifted.take()
+                && !d.cancelled()
+            {
+                tx.instant();
+                s.fields_table_move_column(at, lifted.to);
             }
         });
+        let head = slid(head, t, at, c);
         if column.name == "${ITEM_NUMBER}" {
             return head;
         }
-        head.hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true).role("button").label(s.tr_with("Sort by %s", &[s.heading_in("Sort by %s", column)])).on_key(|s: &mut State, _: &KeyEvent, _| {
+        head.hover(c.hover).press(c.pressed).cursor(if t.lifted.is_some() { Cursor::Grabbing } else { Cursor::Pointer }).focusable(true).role("button").label(s.tr_with("Sort by %s", &[s.heading_in("Sort by %s", column)])).on_key(|s: &mut State, _: &KeyEvent, _| {
             table(s).head_dragged = false;
             false
         }).on_press(move |s: &mut State| {

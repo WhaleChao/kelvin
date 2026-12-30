@@ -100,9 +100,8 @@ impl State {
         if to >= t.columns.len() {
             return;
         }
-        t.columns.swap(at, to);
+        t.move_column(at, to);
         t.selected = Some(to);
-        self.fields_table_load();
     }
 
     pub fn fields_table_remove_field(&mut self) {

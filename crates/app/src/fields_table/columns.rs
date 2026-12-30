@@ -29,6 +29,35 @@ pub fn moved_to(widths: &[(usize, f32)], from: usize, travel: f32) -> usize {
     widths[to].0
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lifted {
+    pub from: usize,
+    pub to: usize,
+    travel: f32,
+    width: f32,
+}
+
+impl Lifted {
+    pub fn new(widths: &[(usize, f32)], from: usize, travel: f32) -> Option<Lifted> {
+        let place = widths.iter().position(|(at, _)| *at == from)?;
+        let sum = |part: &[(usize, f32)]| part.iter().map(|(_, width)| width).sum::<f32>();
+        let travel = travel.clamp(-sum(&widths[..place]), sum(&widths[place + 1..]));
+        Some(Lifted { from, to: moved_to(widths, from, travel), travel, width: widths[place].1 })
+    }
+
+    pub fn shift(&self, at: usize) -> f32 {
+        if at == self.from {
+            self.travel
+        } else if (self.from + 1..=self.to).contains(&at) {
+            -self.width
+        } else if (self.to..self.from).contains(&at) {
+            self.width
+        } else {
+            0.0
+        }
+    }
+}
+
 const CELL_CHAR_W: f32 = 6.7;
 const HEAD_CHAR_W: f32 = 7.2;
 const CELL_PAD: f32 = 20.0;
@@ -153,11 +182,9 @@ impl State {
         if from == to || from.max(to) >= t.columns.len() {
             return;
         }
-        let column = t.columns.remove(from);
-        t.columns.insert(to, column);
+        t.move_column(from, to);
         t.active.1 = to;
         t.anchor = None;
         t.selected = None;
-        self.fields_table_load();
     }
 }

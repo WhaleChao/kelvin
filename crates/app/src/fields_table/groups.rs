@@ -148,6 +148,21 @@ impl Row {
         }
     }
 
+    fn move_column(&mut self, from: usize, to: usize) {
+        fn step<T>(list: &mut Vec<T>, from: usize, to: usize) {
+            if from.max(to) < list.len() {
+                let moved = list.remove(from);
+                list.insert(to, moved);
+            }
+        }
+        for texts in [&mut self.cells, &mut self.resolved, &mut self.defaults] {
+            step(texts, from, to);
+        }
+        for flags in [&mut self.inherited, &mut self.overridden] {
+            step(flags, from, to);
+        }
+    }
+
     pub fn has_variables(&self) -> bool {
         self.cells.iter().any(|cell| cell.contains("${"))
     }
@@ -158,6 +173,20 @@ impl Row {
 }
 
 impl FieldsTable {
+    pub fn move_column(&mut self, from: usize, to: usize) {
+        let column = self.columns.remove(from);
+        self.columns.insert(to, column);
+        self.cell = None;
+        for group in &mut self.groups {
+            group.row.move_column(from, to);
+            for child in &mut group.children {
+                child.move_column(from, to);
+            }
+        }
+        self.lay_out_rows();
+        self.measure_columns();
+    }
+
     pub fn put(&mut self, members: &[Member], column: usize, value: &str) {
         let shared = self.variants.is_default();
         let edited: HashSet<(&str, &str)> = members.iter().map(|member| (member.id.as_str(), if shared { "" } else { member.sheet.as_str() })).collect();

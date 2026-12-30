@@ -8,12 +8,16 @@ use kelvin_engine::fab::parts_order::{MOST_BOARDS, Supply, dollars};
 use kelvin_engine::parts::jlc::Wanted;
 use kelvin_engine::parts::{Fetcher, PartNumber};
 use rune::TextEdit;
+use serde_json::{Value, json};
 
 use super::panel::Foot;
 use super::groups::{Group, Member, Row};
 use super::{Column, FieldsTable, INDETERMINATE, table};
 use crate::shell::State;
 
+pub const SECTION: &str = "bom";
+const SHOWN: &str = "supplier_columns";
+const OPEN: &str = "open_sections";
 const AT_ONCE: usize = 4;
 const NEW_FOR: Duration = Duration::from_secs(10 * 60);
 const DAY_SECONDS: u64 = 24 * 60 * 60;
@@ -213,7 +217,30 @@ fn read_saved(wanted: Vec<Wanted>) -> Vec<(Wanted, Offer)> {
     wanted.into_iter().filter_map(saved).collect()
 }
 
+pub fn restore(s: &mut State, section: &serde_json::Map<String, Value>) {
+    let flags = |key: &str| -> Option<[bool; 3]> { section.get(key)?.as_array()?.iter().map(Value::as_bool).collect::<Option<Vec<bool>>>()?.try_into().ok() };
+    let supplies = &mut s.workspace.supplies;
+    if let Some(shown) = flags(SHOWN) {
+        supplies.shown = shown;
+    }
+    if let Some([presets, supplier, options]) = flags(OPEN) {
+        supplies.foot = Foot { presets, supplier, options };
+    }
+}
+
 impl State {
+    pub fn supplies_keep(&mut self, change: impl FnOnce(&mut Supplies)) {
+        let supplies = &mut self.workspace.supplies;
+        change(supplies);
+        let Foot { presets, supplier, options } = supplies.foot;
+        let kept = [(SHOWN, supplies.shown), (OPEN, [presets, supplier, options])];
+        if let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) {
+            for (key, flags) in kept {
+                crate::update_notice::remember_in(&dir, SECTION, key, json!(flags));
+            }
+        }
+    }
+
     fn supply_job(&mut self, wanted: Vec<Wanted>, asks: bool, work: impl FnOnce(Vec<Wanted>, &AtomicBool, &(dyn Fn(Heard) + Sync)) + Send + 'static) {
         let (send, heard) = channel();
         let stop = Arc::new(AtomicBool::new(false));

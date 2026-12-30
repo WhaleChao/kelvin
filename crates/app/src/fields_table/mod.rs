@@ -2,6 +2,7 @@
 
 use crate::shell::feedback::Kind;
 
+pub mod cell_menu;
 mod columns;
 mod export;
 mod export_view;
@@ -141,6 +142,7 @@ pub struct FieldsTable {
     pub anchor: Option<(usize, usize)>,
     pub widths: columns::Widths,
     pub head_dragged: bool,
+    pub cell_dragged: bool,
     pub settings: Map<String, Value>,
     pub scope: Scope,
     pub document: Option<String>,
@@ -290,6 +292,7 @@ impl State {
             anchor: None,
             widths: self.ui.eeschema.field_editor_field_widths.clone(),
             head_dragged: false,
+            cell_dragged: false,
             settings: Map::new(),
             scope: Scope::All,
             document,

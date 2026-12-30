@@ -49,12 +49,52 @@ impl FieldsTable {
             .join("\n")
     }
 
+    pub fn range_editable(&self) -> bool {
+        let (rows, columns) = self.range();
+        rows.into_iter().any(|row| columns.iter().any(|&column| self.accepts(row, column)))
+    }
+
     fn accepts(&self, row: usize, column: usize) -> bool {
         self.columns.get(column).is_some_and(|c| !c.derived() && (c.attribute() || !c.generated())) && self.rows.get(row).is_some_and(|r| r.inherited.get(column) != Some(&true))
     }
 }
 
+pub fn cell_under(widths: &[(usize, f32)], from: (usize, usize), at: [f32; 2], row_h: f32, rows: usize) -> (usize, usize) {
+    let row = (from.0 as f32 + (at[1] / row_h).floor()).clamp(0.0, rows.saturating_sub(1) as f32) as usize;
+    let mut place = widths.iter().position(|(column, _)| *column == from.1).unwrap_or(0);
+    let mut x = at[0];
+    while x < 0.0 && place > 0 {
+        place -= 1;
+        x += widths[place].1;
+    }
+    while place + 1 < widths.len() && x >= widths[place].1 {
+        x -= widths[place].1;
+        place += 1;
+    }
+    (row, widths.get(place).map_or(from.1, |(column, _)| *column))
+}
+
 impl State {
+    pub fn fields_table_drag(&mut self, from: (usize, usize), to: (usize, usize), tx: &mut Tx) {
+        let t = table(self);
+        if !t.cell_dragged {
+            if from == to {
+                return;
+            }
+            self.fields_table_commit(super::Step::Stay, tx);
+            let t = table(self);
+            if t.cell.is_some() {
+                return;
+            }
+            t.cell_dragged = true;
+            t.active = from;
+            t.anchor = None;
+        }
+        if table(self).active != to {
+            self.fields_table_extend(to.0, to.1, tx);
+        }
+    }
+
     pub fn fields_table_extend(&mut self, row: usize, column: usize, tx: &mut Tx) {
         let t = table(self);
         if t.anchor.is_none() {

@@ -374,7 +374,7 @@ fn supplier(s: &State, t: &FieldsTable) -> El {
     col().children(unread).children(NAMES.iter().enumerate().map(move |(at, name)| {
         line(c, format!("fields-supply-row-{at}"), false)
             .child(Cut::Tail.text(*name).font(ty::LABEL).color(if shown[at] { c.ink } else { c.ink_muted }).grow(1.0).min_w(0.0))
-            .child(eye(c, format!("fields-supply-{at}"), name, shown[at], move |s: &mut State| s.workspace.supplies.shown[at] ^= true))
+            .child(eye(c, format!("fields-supply-{at}"), name, shown[at], move |s: &mut State| s.supplies_keep(|kept| kept.shown[at] ^= true)))
     }))
 }
 
@@ -415,11 +415,11 @@ fn foot(s: &State, t: &FieldsTable) -> El {
         .px(space::STRIP_PAD)
         .py(space::STRIP_PAD)
         .border_sides([0.5, 0.0, 0.0, 0.0], c.rule)
-        .child(disclosure(s, "fields-presets", "Table Presets", Some(t.presets.len()), open.presets, |s| s.workspace.supplies.foot.presets ^= true))
+        .child(disclosure(s, "fields-presets", "Table Presets", Some(t.presets.len()), open.presets, |s| s.supplies_keep(|kept| kept.foot.presets ^= true)))
         .children(open.presets.then(|| presets(t, &list, c)))
-        .child(disclosure(s, "fields-supplier", "Supplier Columns", None, open.supplier, |s| s.workspace.supplies.foot.supplier ^= true))
+        .child(disclosure(s, "fields-supplier", "Supplier Columns", None, open.supplier, |s| s.supplies_keep(|kept| kept.foot.supplier ^= true)))
         .children(open.supplier.then(|| supplier(s, t)))
-        .child(disclosure(s, "fields-options", "Table Options", None, open.options, |s| s.workspace.supplies.foot.options ^= true))
+        .child(disclosure(s, "fields-options", "Table Options", None, open.options, |s| s.supplies_keep(|kept| kept.foot.options ^= true)))
         .children(open.options.then(options))
 }
 

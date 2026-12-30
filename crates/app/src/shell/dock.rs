@@ -587,6 +587,7 @@ pub fn load(s: &mut State, dir: &Path) {
         chat::restore(s, value);
     }
     files::restore(s, &section);
+    crate::fields_table::supply::restore(s, &crate::update_notice::section(dir, crate::fields_table::supply::SECTION));
     s.workspace.split_dock = section.get("split").filter(|v| v.is_object()).map(|v| Layout::from_value(v, 0));
     reflect(s);
 }

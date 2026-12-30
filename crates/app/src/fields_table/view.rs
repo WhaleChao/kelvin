@@ -3,11 +3,13 @@
 use crate::shell::chrome::{Cut, Weight, button};
 use crate::shell::search_pane::chip;
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use rune::{Color, Cursor, Drag, El, GrowthSpec, Key, KeyEvent, Phase, TextEdit, Tx, col, el, icon, row, spacer, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Menu, MenuItem, TextInput, glyphs};
 
 use super::export::Tab;
+use super::range::cell_under;
 use super::export_view;
 use super::variants;
 use super::columns::{LEAST_W, moved_to};
@@ -42,8 +44,9 @@ fn grid_row(s: &State, i: usize) -> El {
     let Some(r) = t.rows.get(i) else { return el() };
     let shown = t.shown();
     let count = shown.len();
+    let widths: Rc<[(usize, f32)]> = head_widths(t).into();
     let cells = shown.into_iter().enumerate().map(|(place, (column_at, column))| {
-        let face = cell(t, i, column_at, column, count, c);
+        let face = with_pointer(cell(t, i, column_at, column, count, c), t, (i, column_at), &widths);
         if place > 0 || !t.grouped {
             return face;
         }
@@ -151,6 +154,7 @@ fn sized(e: El, column: &Column, shown: usize, t: &FieldsTable) -> El {
 }
 
 fn cell_keys(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    table(s).cell_dragged = false;
     let top = ev.mods.cmd || ev.mods.ctrl;
     let row = table(s).active.0;
     match &ev.key {
@@ -280,6 +284,9 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
         .focus_ring(1.5, -1.5, c.accent)
         .label(if mixed { format!("{}: mixed values", column.label) } else { format!("{}: {label}", column.label) })
         .on_press_tx(move |s: &mut State, tx| {
+            if std::mem::take(&mut table(s).cell_dragged) {
+                return;
+            }
             s.fields_table_commit(Step::Stay, tx);
             if tx.mods().shift {
                 s.fields_table_extend(row_at, column_at, tx);
@@ -292,6 +299,31 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
             }
         })
         .on_key(cell_keys)
+}
+
+fn head_widths(t: &FieldsTable) -> Vec<(usize, f32)> {
+    t.shown().iter().map(|(at, _)| (*at, rune::memo::layout_size(&format!("fields-head-{at}")).map_or(FLOOR, |[w, _]| w))).collect()
+}
+
+fn with_pointer(face: El, t: &FieldsTable, from: (usize, usize), widths: &Rc<[(usize, f32)]>) -> El {
+    if t.cell == Some(from) {
+        return face;
+    }
+    let (widths, rows) = (widths.clone(), t.rows.len());
+    face.on_drag(move |s: &mut State, d: &mut Drag, tx: &mut Tx| {
+        if s.fields_table.is_none() {
+            return;
+        }
+        match d.phase {
+            Phase::Down => table(s).cell_dragged = false,
+            Phase::Move => {
+                tx.instant();
+                s.fields_table_drag(from, cell_under(&widths, from, [d.x, d.y], ROW_H, rows), tx);
+            }
+            Phase::Up => {}
+        }
+    })
+    .on_secondary_press(move |s: &mut State, at, tx| s.fields_table_cell_menu(from.0, from.1, [at.x, at.y], tx))
 }
 
 fn grid_key(s: &State, i: usize) -> Cow<'_, str> {
@@ -363,7 +395,7 @@ fn header(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
     let sorted = t.sorted_by();
     let first = t.shown().first().map_or(0, |(at, _)| *at);
     let columns = t.shown().len();
-    let widths: Vec<(usize, f32)> = t.shown().iter().map(|(at, _)| (*at, rune::memo::layout_size(&format!("fields-head-{at}")).map_or(FLOOR, |[w, _]| w))).collect();
+    let widths = head_widths(t);
     let heads = t.shown().into_iter().map(|(at, column)| {
         let widths = widths.clone();
         let current = widths.iter().find(|(shown, _)| *shown == at).map_or(FLOOR, |(_, w)| *w);

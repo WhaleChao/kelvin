@@ -30,7 +30,7 @@ const ROWS: &[Row] = &[
     Row(Action::TogglePartsPanel, "kelvin.Shell.partsPanel", "Show parts panel", "View", Scope::Sheet, "backslash"),
     Row(Action::ShowAllBoardLayers, "kelvin.Shell.showAllBoardLayers", "Show all layers", "View", Scope::Board, ""),
     Row(Action::ViewOnly, "kelvin.View.viewOnly", "View only: turn on or off", "View", Scope::Everywhere, ""),
-    Row(Action::CompareVersions, "kelvin.View.compareVersions", "Compare versions", "View", Scope::Everywhere, ""),
+    Row(Action::CompareVersions, "kelvin.View.compareVersions", "Compare versions", "View", Scope::Everywhere, ""), Row(Action::Panel("trace-shape"), "kelvin.Route.traceShape", "Trace Shape: ends, corners, taper", "Route", Scope::Board, ""), Row(Action::Panel("via-stitch"), "kelvin.Route.viaStitching", "Via Stitching", "Route", Scope::Board, ""), Row(Action::Panel("ibom"), "kelvin.File.interactiveBom", "Interactive BOM", "File", Scope::Board, ""),
     Row(Action::ToggleXray, "kelvin.View.xray", "X-ray: where the board loses voltage", "View", Scope::Board, ""),
     Row(Action::Crosstalk, "kelvin.Inspect.crosstalk", "Crosstalk between two selected traces", "Inspect", Scope::Board, ""),
     Row(Action::Focus(super::lens::Lens::PowerRails), "kelvin.Focus.powerRails", "Focus power rails", "View", Scope::Board, ""),

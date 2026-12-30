@@ -21,7 +21,7 @@ use crate::reads::{self, Check, PartKind};
 use crate::{datasheet, parts, reference};
 use crate::registry::Plugin;
 use crate::run::{Mode, Script};
-use crate::stitch;
+use crate::{stitch, trace_plan};
 
 mod savepoint;
 mod try_copper;
@@ -298,6 +298,7 @@ const NEEDS: &[(&str, &str, &[Need])] = &[
     ("drc_local", "kelvin.drc.local", &[READS_BOARD]),
     ("review", "kelvin.review", &[READS_BOARD]),
     ("stitch_plan", "kelvin.board.stitchPlan", &[READS_BOARD]),
+    ("trace_plan", "kelvin.board.tracePlan", &[READS_BOARD]),
     ("pours", "kelvin.board.pours", &[READS_BOARD]),
     ("file_write", "kelvin.write", &[WRITES_FILES]),
     ("file_read", "kelvin.read", &[READS_FILES]),
@@ -544,10 +545,8 @@ impl Host<'_> {
             "drc_local" => facade::drc_local(self.engine, parse(op, facade::lengths("kelvin.drc.local", args)?)?),
             "review" => facade::review(self.engine, parse(op, facade::lengths("kelvin.review", args)?)?),
             "stitch_plan" => stitch::stitch_plan(self.engine, parse(op, args)?),
-            "pours" => {
-                let net = args["net"].as_str().unwrap_or_default();
-                stitch::pours(self.engine, &net)
-            }
+            "trace_plan" => trace_plan::trace_plan(self.engine, &args),
+            "pours" => stitch::pours(self.engine, args["net"].as_str().unwrap_or_default()),
             "file_write" => crate::files::write(self.engine, &self.state.reach, &mut self.state.outputs, parse(op, args)?),
             "file_read" => crate::files::read(self.engine, permissions.task.and_then(policy::Job::folder), parse(op, args)?),
             "file_list" => crate::files::list(self.engine, parse(op, args)?),

@@ -108,6 +108,8 @@ pub(super) static BOARD_FLYOUT: [(&str, &[&str]); 10] = [
             "pcbnew.LengthTuner.TuneSingleTrack",
             "pcbnew.LengthTuner.TuneDiffPair",
             "pcbnew.LengthTuner.TuneDiffPairSkew",
+            "kelvin.Route.traceShape",
+            "kelvin.Route.viaStitching",
             "pcbnew.EditorControl.autoTrackWidth",
         ],
     ),
@@ -232,7 +234,7 @@ fn route() -> Tool {
         glyph: &icons::ROUTE,
         label: Some("Route"),
         main: Some(Action::RouteSingleTrack),
-        menu: &[Action::RouteSingleTrack, Action::RouteDiffPair, Action::TuneSingleTrack, Action::TuneDiffPair, Action::TuneDiffPairSkew],
+        menu: &[Action::RouteSingleTrack, Action::RouteDiffPair, Action::TuneSingleTrack, Action::TuneDiffPair, Action::TuneDiffPairSkew, Action::Panel("trace-shape"), Action::Panel("via-stitch")],
     }
 }
 

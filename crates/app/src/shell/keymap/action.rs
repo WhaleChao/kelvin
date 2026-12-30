@@ -644,5 +644,5 @@ pub enum Action {
     WorkLikeKicad,
     WorkLikeKelvin,
     Command(&'static str),
-    Focus(super::super::lens::Lens), ToggleXray, Crosstalk, CompareVersions, ViewOnly,
+    Focus(super::super::lens::Lens), ToggleXray, Crosstalk, CompareVersions, Panel(&'static str), ViewOnly,
 }

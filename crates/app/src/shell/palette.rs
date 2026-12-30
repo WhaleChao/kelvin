@@ -165,7 +165,7 @@ fn plugin_commands(s: &State) -> Vec<Runnable> {
     if !matches!(s.ui.view, View::Board | View::Schematic) {
         return Vec::new();
     }
-    let listed = s.native.listed().map(|plugin| {
+    let listed = s.native.listed().filter(|plugin| s.ui.view != View::Board || !s.keymap.opens_panel(plugin)).map(|plugin| {
         let meta = match plugin.scope {
             kelvin_plugins::Scope::Project => "Project plugin",
             kelvin_plugins::Scope::User => "Plugin",

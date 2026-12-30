@@ -153,7 +153,7 @@
     const sheet = own(onSheet, kind) && !board;
     if (!sheet && !board) throw `a new ${kind} needs a layer on the board`;
     if (board) return { calls: onBoard[kind](given) };
-    const on = documentOf(given.sheet);
+    const on = documentOf(given.sheet ?? (kind === "sheet" ? "/" : undefined));
     return { calls: onSheet[kind](given).map(([command, args]) => [command, on === undefined ? args : { ...args, document: on }]) };
   };
 

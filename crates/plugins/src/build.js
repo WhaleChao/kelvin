@@ -507,7 +507,11 @@
     };
     const sheetOf = (name, part) => {
       const found = typeof name === "string" ? sheetNamed(name) : undefined;
-      if (!found) problem({ part, field: "sheet", why: `sheet ${shown(name)} is not a sheet of this design`, fix: `use one of ${["/", ...sheets.map(({ sheet }) => sheet)].slice(0, 12).join(", ")}` });
+      if (!found) {
+        const bare = String(name).replace(/^\/+|\/+$/g, "");
+        const add = bare && !bare.includes("/") ? `add it first with kelvin.add({kind: "sheet", name: ${JSON.stringify(bare)}, file: ${JSON.stringify(`${bare.toLowerCase().replace(/[^a-z0-9_-]+/g, "_")}.kicad_sch`)}, x: 25.4, y: 25.4, w: 25.4, h: 20.32}), or ` : "";
+        problem({ part, field: "sheet", why: `sheet ${shown(name)} is not a sheet of this design`, fix: `${add}use one of ${["/", ...sheets.map(({ sheet }) => sheet)].slice(0, 12).join(", ")}` });
+      }
       return found ?? top;
     };
     const design = new Map();

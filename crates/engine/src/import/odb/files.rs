@@ -12,48 +12,56 @@ pub const MOST_BYTES: usize = 1 << 30;
 
 pub struct Package {
     files: HashMap<String, Vec<u8>>,
+    left: Cell<usize>,
     too_large: Cell<bool>,
 }
 
 impl Package {
-    pub fn open(path: &Path) -> Option<Package> {
+    pub fn open(path: &Path, most: usize) -> Option<Package> {
+        let refused = || Package { files: HashMap::new(), left: Cell::new(0), too_large: Cell::new(true) };
         let name = path.file_name()?.to_string_lossy().to_lowercase();
         if name == "matrix" || name == "matrix.z" {
             let folder = path.parent().filter(|folder| folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case("matrix")))?;
             let root = folder.parent()?;
             let mut files = Vec::new();
+            let mut left = most;
             for part in ["matrix", "misc", "steps", "symbols"] {
-                read_folder(&root.join(part), part, 0, &mut files);
+                if !read_folder(&root.join(part), part, 0, &mut left, &mut files) {
+                    return Some(refused());
+                }
             }
-            return Package::from_entries(files);
+            return Package::from_entries(files, most);
         }
         let (_, ending) = name.rsplit_once('.').filter(|(_, ending)| ["zip", "tgz", "gz", "tar"].contains(ending))?;
+        if fs::metadata(path).ok()?.len() > most as u64 {
+            return Some(refused());
+        }
         let bytes = fs::read(path).ok()?;
-        match ending {
+        let entries = match ending {
             "zip" => {
                 let entries = zip::entries(&bytes).ok()?;
-                if entries.iter().map(|entry| entry.size).fold(0, u64::saturating_add) > MOST_BYTES as u64 {
-                    let package = Package::from_entries(entries.into_iter().map(|entry| (entry.name, Vec::new())).collect())?;
-                    return Some(Package { too_large: Cell::new(true), ..package });
+                if entries.iter().map(|entry| entry.size).fold(0, u64::saturating_add) > most as u64 {
+                    return Package::from_entries(entries.into_iter().map(|entry| (entry.name, Vec::new())).collect(), 0).map(|_| refused());
                 }
-                Package::from_entries(unzip(&bytes)?)
+                unzip(&bytes)?
             }
-            "tar" => Package::from_entries(untar(&bytes)?),
+            "tar" => untar(&bytes)?,
             _ => {
-                let tar = gunzip(&bytes, MOST_BYTES)?;
-                if tar.len() > MOST_BYTES {
-                    return Some(Package { files: HashMap::new(), too_large: Cell::new(true) });
+                let tar = gunzip(&bytes, most)?;
+                if tar.len() > most {
+                    return Some(refused());
                 }
-                Package::from_entries(untar(&tar)?)
+                untar(&tar)?
             }
-        }
+        };
+        Package::from_entries(entries, most)
     }
 
     pub fn too_large(&self) -> bool {
         self.too_large.get()
     }
 
-    pub fn from_entries(entries: Vec<(String, Vec<u8>)>) -> Option<Package> {
+    fn from_entries(entries: Vec<(String, Vec<u8>)>, most: usize) -> Option<Package> {
         let mut files: HashMap<String, Vec<u8>> = entries.into_iter().map(|(name, data)| (name.replace('\\', "/").trim_start_matches("./").to_lowercase(), data)).collect();
         let root = files
             .keys()
@@ -64,36 +72,44 @@ impl Package {
         if !root.is_empty() {
             files = files.into_iter().filter_map(|(name, data)| Some((name.strip_prefix(&root)?.to_owned(), data))).collect();
         }
-        Some(Package { files, too_large: Cell::new(false) })
+        Some(Package { files, left: Cell::new(most), too_large: Cell::new(false) })
     }
 
     pub fn text(&self, path: &str) -> Option<String> {
         let path = path.to_lowercase();
-        let bytes = match self.files.get(&path) {
-            Some(bytes) => bytes.clone(),
-            None => uncompress(self.files.get(&format!("{path}.z"))?, MOST_BYTES)?,
+        let bytes = if let Some(bytes) = self.files.get(&path) {
+            bytes.clone()
+        } else {
+            let bytes = uncompress(self.files.get(&format!("{path}.z"))?, self.left.get())?;
+            let Some(left) = self.left.get().checked_sub(bytes.len()) else {
+                self.too_large.set(true);
+                return None;
+            };
+            self.left.set(left);
+            bytes
         };
-        if bytes.len() > MOST_BYTES {
-            self.too_large.set(true);
-            return None;
-        }
         Some(String::from_utf8(bytes).unwrap_or_else(|error| error.into_bytes().into_iter().map(char::from).collect()))
     }
 }
 
-fn read_folder(folder: &Path, name: &str, depth: usize, files: &mut Vec<(String, Vec<u8>)>) {
-    let Ok(entries) = fs::read_dir(folder) else { return };
+fn read_folder(folder: &Path, name: &str, depth: usize, left: &mut usize, files: &mut Vec<(String, Vec<u8>)>) -> bool {
+    let Ok(entries) = fs::read_dir(folder) else { return true };
     for entry in entries.flatten() {
-        let Ok(kind) = entry.file_type() else { continue };
+        let Ok(about) = entry.metadata() else { continue };
         let inner = format!("{name}/{}", entry.file_name().to_string_lossy());
-        if kind.is_dir() && depth < DEEPEST_FOLDER {
-            read_folder(&entry.path(), &inner, depth + 1, files);
-        } else if kind.is_file()
-            && let Ok(data) = fs::read(entry.path())
-        {
-            files.push((inner, data));
+        if about.is_dir() && depth < DEEPEST_FOLDER {
+            if !read_folder(&entry.path(), &inner, depth + 1, left, files) {
+                return false;
+            }
+        } else if about.is_file() {
+            let Some(rest) = left.checked_sub(about.len() as usize + inner.len()) else { return false };
+            *left = rest;
+            if let Ok(data) = fs::read(entry.path()) {
+                files.push((inner, data));
+            }
         }
     }
+    true
 }
 
 fn uncompress(bytes: &[u8], most: usize) -> Option<Vec<u8>> {
@@ -172,7 +188,15 @@ mod tests {
         let file = crate::test_ref::scratch("odb-empty-area").join("job.tgz");
         fs::write(&file, tar).unwrap();
         let board = super::super::load_board(&file, &mut Default::default()).unwrap();
-        let _ = fs::remove_dir_all(file.parent().unwrap());
+        let folder = file.parent().unwrap();
+        fs::create_dir_all(folder.join("job/matrix")).unwrap();
+        fs::write(folder.join("job/matrix/matrix"), &matrix).unwrap();
+        fs::write(folder.join("job.tar"), gunzip(&fs::read(&file).unwrap(), MOST_BYTES).unwrap()).unwrap();
+        for opened in ["job.tgz", "job.tar", "job/matrix/matrix"] {
+            let refused = |most: usize| Package::open(&folder.join(opened), most).unwrap().too_large();
+            assert!(refused(100) && !refused(MOST_BYTES), "{opened}");
+        }
+        let _ = fs::remove_dir_all(folder);
         let spans: Vec<i32> = board.zones[0].outline.iter().map(|chain| chain.points.iter().map(|at| at.x).max().unwrap() - chain.points.iter().map(|at| at.x).min().unwrap()).collect();
         assert_eq!(spans, [20_000_000, 4_000_000]);
 

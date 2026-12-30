@@ -14,7 +14,7 @@ use crate::pcb::board::Board;
 use files::{MOST_BYTES, Package};
 
 pub fn can_read_board(path: &Path) -> bool {
-    Package::open(path).is_some()
+    Package::open(path, MOST_BYTES).is_some()
 }
 
 pub fn matrix_file(folder: &Path) -> Option<PathBuf> {
@@ -22,10 +22,10 @@ pub fn matrix_file(folder: &Path) -> Option<PathBuf> {
 }
 
 pub fn load_board(path: &Path, log: &mut WxLog) -> Result<Board, IoError> {
-    let package = Package::open(path).ok_or_else(|| IoError::new(format!("'{}' is not an ODB++ package that Kelvin can read.", path.display())))?;
+    let package = Package::open(path, MOST_BYTES).ok_or_else(|| IoError::new(format!("'{}' is not an ODB++ package that Kelvin can read.", path.display())))?;
     let board = board::load_board(&package, log);
     if package.too_large() {
-        return Err(IoError::new(format!("'{}' unpacks to more than {} GB, which is past what an ODB++ package may hold.", path.display(), MOST_BYTES >> 30)));
+        return Err(IoError::new(format!("'{}' holds more than {} GB of data, which is past what an ODB++ package may hold.", path.display(), MOST_BYTES >> 30)));
     }
     board
 }

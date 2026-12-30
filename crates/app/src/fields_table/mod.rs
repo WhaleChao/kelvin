@@ -838,9 +838,17 @@ impl State {
         }
     }
 
-    pub fn fields_table_save(&mut self) {
+    pub fn fields_table_ready_to_save(&mut self) -> bool {
+        self.fields_table_commit(Step::Stay, &mut Tx::default());
+        if table(self).cell.is_some() {
+            return false;
+        }
         self.fields_table_persist_view();
         self.fields_table_persist_export();
+        true
+    }
+
+    pub fn fields_table_save(&mut self) {
         self.run(crate::shell::keymap::Action::Save);
     }
 
@@ -870,7 +878,7 @@ impl State {
                 self.fields_table_load_format_presets();
                 self.fields_table_load();
             }
-            Err(reason) => self.fields_table_refuse(if redo { "Nothing to redo. %s" } else { "Nothing to undo. %s" }, &[&reason.to_string()]),
+            Err(reason) => self.fields_table_refuse(if redo { "Nothing to redo. %s" } else { "Nothing to undo. %s" }, &[reason]),
         }
     }
 }

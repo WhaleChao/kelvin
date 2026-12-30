@@ -202,11 +202,11 @@ impl FieldsTable {
             if count == 0 {
                 continue;
             }
-            for child in group.children.iter_mut().filter(|child| hit(child) > 0) {
+            for child in group.children.iter_mut().filter(|child| hit(child) > 0 && child.inherited.get(column) != Some(&true)) {
                 child.put(column, value, mark, !shared);
                 child.part = maker.part(&child.resolved);
             }
-            let same = count == group.row.members.len() || group.children.iter().all(|child| child.cells[column] == value);
+            let same = group.children.iter().all(|child| child.cells[column] == value);
             group.row.put(column, if same { value } else { INDETERMINATE }, mark.filter(|_| group.children.is_empty()), !shared);
             if !group.children.is_empty() {
                 group.row.overridden[column] = group.children.iter().any(|child| child.overridden[column]);

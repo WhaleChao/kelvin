@@ -84,4 +84,67 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
     assert_eq!(found(&mut s, "d4"), ["D2-D7, D11"], "a reference inside a range is found");
     assert_eq!(found(&mut s, "led green"), ["D9"], "every word has to be there, in any field");
     assert_eq!(found(&mut s, "c22"), ["C9"], "a field without a column is found");
+
+    found(&mut s, "");
+    let mut faults = Vec::new();
+    let field = table(&mut s).columns.iter().position(|column| column.name == "Datasheet").unwrap();
+    let place = |s: &mut State, name: &str| table(s).rows.iter().position(|row| row.cells[0] == name).unwrap_or_else(|| panic!("{name} has a row"));
+    let of = |s: &mut State, name: &str| {
+        let row = place(s, name);
+        table(s).rows[row].cells[field].clone()
+    };
+    let group = place(&mut s, "Q2, Q3");
+    s.fields_table_expand(group, true);
+    table(&mut s).anchor = None;
+    table(&mut s).active = (group, field);
+    s.fields_table_paste("a");
+    s.fields_table_paste("b\na\nc\n");
+    if [of(&mut s, "Q2"), of(&mut s, "Q3")] != ["a", "c"] {
+        faults.push("a pasted value that a symbol already had is lost to the group above it");
+    }
+    let first = place(&mut s, "Q2");
+    table(&mut s).active = (first, field);
+    s.fields_table_paste("\"two\nlines and \"\"quotes\"\"\"\nnext\n");
+    if [of(&mut s, "Q2"), of(&mut s, "Q3")] != ["two\nlines and \"quotes\"", "next"] {
+        faults.push("a line break inside a pasted cell moves the cells after it to other symbols");
+    }
+    table(&mut s).anchor = Some((first + 1, field));
+    let copied = table(&mut s).range_text();
+    s.fields_table_paste(&copied);
+    if table(&mut s).range_text() != copied || of(&mut s, "Q3") != "next" {
+        faults.push("a copied range does not paste back as it was");
+    }
+    table(&mut s).anchor = None;
+    s.fields_table_begin(first, field, Some("typed"), &mut tx);
+    crate::fields_table::keys::takes(&mut s, crate::shell::keymap::Action::Save);
+    if of(&mut s, "Q2") != "typed" {
+        faults.push("Save leaves out the text of the open cell");
+    }
+
+    let sheet = s.engine.as_ref().unwrap().design().schematic().screens[0].screen.items.iter().find(|item| matches!(item, kelvin_engine::sch::screen::SchItem::Sheet(_))).map(|item| item.uuid().to_string()).unwrap();
+    s.engine_apply(call("item.set", serde_json::json!({ "id": sheet, "property": "Do not Populate", "value": true }))).unwrap();
+    s.engine_apply_all(&[call("symbol.set_fields", serde_json::json!({ "edits": [{ "reference": "C6", "field": "LCSC", "value": "" }, { "reference": "C9", "field": "Value", "value": "100nF" }, { "reference": "C9", "field": "${EXCLUDE_FROM_BOM}", "value": "0" }, { "reference": "C9", "field": "${DNP}", "value": "1" }] }))]).unwrap();
+    s.fields_table_follow();
+    let dnp = table(&mut s).columns.iter().position(|column| column.name == "${DNP}").unwrap();
+    table(&mut s).columns[dnp].group_by = false;
+    s.fields_table_load();
+    let group = place(&mut s, "C6, C7, C9");
+    table(&mut s).anchor = None;
+    table(&mut s).active = (group, dnp);
+    s.fields_table_paste("0");
+    let counted = |s: &mut State| {
+        let row = place(s, "C6, C7, C9");
+        let row = &table(s).rows[row];
+        (row.populated, row.dnp, row.cells[dnp].clone())
+    };
+    let shown = counted(&mut s);
+    let cost = table(&mut s).cost(&supplies);
+    s.fields_table_load();
+    if shown != counted(&mut s) {
+        faults.push("an edit of a group counts the symbols that their sheet marks as not populated");
+    }
+    if cost.priced != 1 {
+        faults.push("a symbol that is not populated and has no part number hides the cost of its group");
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

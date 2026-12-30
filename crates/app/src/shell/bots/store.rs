@@ -565,8 +565,9 @@ pub(super) fn sync(desk: &mut Desk) {
     say(desk);
 }
 
-pub(super) fn tick(desk: &mut Desk, now: f64) {
-    let Some(home) = desk.store.home.clone() else { return };
+pub(super) fn tick(desk: &mut Desk, now: f64) -> bool {
+    let Some(home) = desk.store.home.clone() else { return false };
+    let shown = desk.problem.clone();
     if desk.store.draft_due.is_none() && !draft_kept(desk) {
         desk.store.draft_due = Some(now + DRAFT_REST);
     }
@@ -578,9 +579,15 @@ pub(super) fn tick(desk: &mut Desk, now: f64) {
         if desk.store.draft_due.is_some_and(|due| now >= due) {
             keep_draft(desk);
         }
-        desk.store.writing = Changed::of(desk, &home).map(|changed| std::thread::spawn(move || changed.write()));
+        if let Some(changed) = Changed::of(desk, &home) {
+            match kelvin_engine::threads::spawn_or_give_back("kelvin-chat-save", move || changed.write()) {
+                Ok(writing) => desk.store.writing = Some(writing),
+                Err(write) => note(desk, write()),
+            }
+        }
     }
     say(desk);
+    desk.problem != shown
 }
 
 pub(super) fn next(desk: &Desk, now: f64) -> Option<f64> {

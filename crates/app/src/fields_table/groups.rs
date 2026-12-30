@@ -1,6 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/fields_data_model.cpp (ExpandRow, CollapseRow, ExpandCollapseRow, IsExpanderColumn, CollapseForSort, ExpandAfterSort): the rows of the table with the symbols of each open group below it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 use kelvin_engine::libeval::units::wild_compare_string;
@@ -61,6 +61,11 @@ enum Mark {
 }
 
 impl Group {
+    fn add_up(&mut self) {
+        let sum = |of: fn(&Row) -> usize| self.children.iter().map(of).sum();
+        (self.row.populated, self.row.dnp, self.row.excluded) = (sum(|child| child.populated), sum(|child| child.dnp), sum(|child| child.excluded));
+    }
+
     fn settle(&mut self, maker: &Maker) {
         match self.children.first() {
             Some(first) => {
@@ -212,14 +217,43 @@ impl FieldsTable {
                 group.row.overridden[column] = group.children.iter().any(|child| child.overridden[column]);
             }
             if mark.is_some() && !group.children.is_empty() {
-                let sum = |of: fn(&Row) -> usize| group.children.iter().map(of).sum();
-                (group.row.populated, group.row.dnp, group.row.excluded) = (sum(|child| child.populated), sum(|child| child.dnp), sum(|child| child.excluded));
+                group.add_up();
             }
             group.settle(&maker);
         }
         self.parts = self.wanted();
         self.lay_out_rows();
         self.measure_columns();
+    }
+
+    pub fn recount(&mut self, fresh: &[Group]) {
+        let leaves = |group: &Group| if group.children.is_empty() { vec![group.row.clone()] } else { group.children.clone() };
+        let counts: HashMap<Member, [usize; 3]> = fresh.iter().flat_map(leaves).filter_map(|row| Some((row.members.first()?.clone(), [row.populated, row.dnp, row.excluded]))).collect();
+        let take = |row: &mut Row| {
+            if let Some(&[populated, dnp, excluded]) = row.members.first().and_then(|member| counts.get(member)) {
+                (row.populated, row.dnp, row.excluded) = (populated, dnp, excluded);
+            }
+        };
+        for group in &mut self.groups {
+            if group.children.is_empty() {
+                take(&mut group.row);
+                continue;
+            }
+            group.children.iter_mut().for_each(take);
+            group.add_up();
+        }
+        self.lay_out_rows();
+        self.measure_columns();
+    }
+
+    pub(super) fn unnumbered(&self, edits: &[(usize, usize, String)]) -> Option<String> {
+        if !self.variants.is_default() {
+            return None;
+        }
+        let edited: HashSet<&Member> = edits.iter().flat_map(|(row, _, _)| &self.rows[*row].members).collect();
+        let named: HashSet<&str> = edited.iter().map(|member| member.reference.as_str()).filter(|reference| reference.ends_with('?')).collect();
+        let mut others = self.groups.iter().flat_map(|group| &group.row.members);
+        others.find(|member| named.contains(member.reference.as_str()) && !edited.contains(member)).map(|member| member.reference.clone())
     }
 
     pub fn find_rows(&mut self) {
@@ -277,6 +311,9 @@ impl State {
     }
 
     pub fn fields_table_expand_all(&mut self) {
+        if !self.fields_table_settle() {
+            return;
+        }
         let t = table(self);
         let member = t.rows.get(t.active.0).and_then(|row| row.members.first()).cloned();
         if t.all_expanded() {

@@ -121,6 +121,30 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
         faults.push("Save leaves out the text of the open cell");
     }
 
+    let lost = |s: &mut State| table(s).cell.is_some() || of(s, "Q2") != "open";
+    for (name, press) in [("Sort", (|s| s.fields_table_sort(0)) as fn(&mut State)), ("Search", |s| { table(s).find = rune::TextEdit::new("bat43"); s.fields_table_find(); }), ("Export", |s| s.fields_table_tab(crate::fields_table::Tab::Export)), ("Variant", |s| s.fields_table_choose_variant("Assembly B"))] {
+        let row = place(&mut s, "Q2");
+        s.fields_table_begin(row, field, Some("open"), &mut tx);
+        press(&mut s);
+        s.fields_table_tab(crate::fields_table::Tab::Edit);
+        found(&mut s, "");
+        s.fields_table_choose_variant(crate::fields_table::DEFAULT_VARIANT);
+        if lost(&mut s) {
+            faults.push(match name { "Sort" => "sorting drops the text of the open cell", "Search" => "a search gives the text of the open cell to another symbol, or drops it", "Export" => "Export drops the text of the open cell", _ => "choosing a variant drops the text of the open cell" });
+        }
+        let row = place(&mut s, "Q2");
+        s.fields_table_begin(row, field, Some("typed"), &mut tx);
+        s.fields_table_commit(crate::fields_table::Step::Stay, &mut tx);
+    }
+    let row = place(&mut s, "Q2");
+    table(&mut s).active = (row, field);
+    s.engine_apply(call("symbol.set_fields", serde_json::json!({ "edits": [{ "reference": "R10", "field": "Value", "value": "22K" }] }))).unwrap();
+    s.fields_table_follow();
+    let row = table(&mut s).active.0;
+    if table(&mut s).rows[row].cells[0] != "Q2" {
+        faults.push("an edit made elsewhere moves the active cell to another symbol");
+    }
+
     let sheet = s.engine.as_ref().unwrap().design().schematic().screens[0].screen.items.iter().find(|item| matches!(item, kelvin_engine::sch::screen::SchItem::Sheet(_))).map(|item| item.uuid().to_string()).unwrap();
     s.engine_apply(call("item.set", serde_json::json!({ "id": sheet, "property": "Do not Populate", "value": true }))).unwrap();
     s.engine_apply_all(&[call("symbol.set_fields", serde_json::json!({ "edits": [{ "reference": "C6", "field": "LCSC", "value": "" }, { "reference": "C9", "field": "Value", "value": "100nF" }, { "reference": "C9", "field": "${EXCLUDE_FROM_BOM}", "value": "0" }, { "reference": "C9", "field": "${DNP}", "value": "1" }] }))]).unwrap();
@@ -145,6 +169,16 @@ fn cell_edits_a_pasted_range_and_the_cost_of_the_boards_reach_only_their_rows() 
     }
     if cost.priced != 1 {
         faults.push("a symbol that is not populated and has no part number hides the cost of its group");
+    }
+    let loose: Vec<String> = ["R9", "R10"].iter().map(|name| { let row = table(&mut s).rows.iter().flat_map(|row| &row.members).find(|member| member.reference == *name).unwrap(); row.id.clone() }).collect();
+    s.engine_apply_all(&loose.iter().map(|id| call("item.set", serde_json::json!({ "id": id, "property": "Reference", "value": "R?" }))).collect::<Vec<_>>()).unwrap();
+    s.fields_table_follow();
+    s.fields_table_group_symbols();
+    let row = place(&mut s, "R?");
+    s.fields_table_begin(row, field, Some("one"), &mut tx);
+    s.fields_table_commit(crate::fields_table::Step::Stay, &mut tx);
+    if table(&mut s).cell.is_none() {
+        faults.push("an edit of a symbol without a number changes every symbol without a number");
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

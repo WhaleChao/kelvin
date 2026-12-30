@@ -2112,3 +2112,15 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Outputs: no design file changes. A hotkey file that Kelvin saves has the same key for all three names. When a file has different keys for them, the first one that is set stays.
 - Test: `every_menu_entry_resolves_and_is_listed_once_in_its_palette`
 - Decided: 2026-12-30, the owner's order to finish and merge pull request 291.
+
+### A project's own git settings do not start programs
+
+- Lane: outside contribution
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common/git/`, which uses libgit2. libgit2 runs no hook, no file monitor and no filter program.
+- KiCad does: nothing with those settings.
+- Kelvin does: it runs the `git` program, which obeys them. `Programs` (`crates/engine/src/vcs/programs.rs`) reads the repository's own configuration first. Hooks and the file monitor are off. An operation that would start a filter, merge driver, credential helper or another program from the repository's own configuration is refused, and so is a push with a pre-push hook. The local history in `.history` runs none of them and never refuses. `git config --global --add kelvin.trustedRepository <folder>` brings git's normal behavior back for one repository.
+- Why: opening a project from a ZIP file or a shared folder ran a program that the project named.
+- Test: `programs_named_by_a_project_s_own_git_settings_do_not_run`
+- Outputs: none differ.
+- Decided: pending review upstream, 2026-12-30.

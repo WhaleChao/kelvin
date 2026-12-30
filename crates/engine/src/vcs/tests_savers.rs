@@ -397,14 +397,11 @@ fn a_history_write_or_add_that_fails_makes_no_commit_no_save_mark_and_says_so() 
     assert!(!manager.wait_for_pending_save());
     set_read_only(&copy, false);
 
-    let attributes = dir.join(".history").join(".git").join("info").join("attributes");
-    history_git(&dir, &["config", "filter.refuse.clean", "false"]);
-    history_git(&dir, &["config", "filter.refuse.required", "true"]);
-    std::fs::create_dir_all(attributes.parent().unwrap()).unwrap();
-    std::fs::write(&attributes, "a.kicad_sch filter=refuse\n").unwrap();
+    let index_lock = dir.join(".history").join(".git").join("index.lock");
+    std::fs::write(&index_lock, "").unwrap();
     assert!(!manager.run_registered_savers_and_commit("PCB Save", "pcb"));
     unchanged("a git add that fails");
-    std::fs::remove_file(&attributes).unwrap();
+    std::fs::remove_file(&index_lock).unwrap();
     assert!(manager.run_registered_savers_and_commit("PCB Save", "pcb"));
     assert_eq!(history_git(&dir, &["show", "Last_Save_pcb:a.kicad_sch"]), "a2");
 }

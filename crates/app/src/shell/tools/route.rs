@@ -570,7 +570,7 @@ pub fn action(s: &mut State, a: Action) -> bool {
             s.run(Action::LayerToggle);
             return true;
         }
-        Action::RoutePlaceBlindVia | Action::RoutePlaceMicroVia if !routing => {
+        Action::RoutePlaceBlindVia | Action::RoutePlaceMicroVia if !routing && route(s).is_some() => {
             s.run(Action::LayerToggle);
             ("route.place_via", json!({ "type": "through" }))
         }

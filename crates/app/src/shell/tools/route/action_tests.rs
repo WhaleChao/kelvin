@@ -56,6 +56,8 @@ fn breaking_a_locked_track_asks_first_and_the_confirmation_breaks_it_in_one_undo
             })
         });
         s.set_active_layer(from);
+        s.run(key);
+        assert_eq!(s.doc.active_layer, from, "a blind or micro via key without the route tool leaves the active layer");
         s.run(Action::RouteSingleTrack);
         s.run(key);
         assert_eq!(s.doc.active_layer, to, "a via key before the first click switches to the other layer");

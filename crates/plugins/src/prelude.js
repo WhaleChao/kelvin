@@ -1339,6 +1339,7 @@
       text: given => layouts().text(given),
       zonesAt: (points) => call("zones_at", { points: (typeof points?.[0] === "number" ? [points] : [...(points ?? [])]).map(inNm) }),
       stitchPlan: (options) => call("stitch_plan", options ?? {}),
+      tracePlan: (options) => call("trace_plan", options ?? {}),
       pours: (net) => call("pours", { net }),
     }),
     layout: Object.freeze({

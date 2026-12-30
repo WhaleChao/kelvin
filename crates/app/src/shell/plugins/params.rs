@@ -73,6 +73,17 @@ impl Field {
     }
 }
 
+impl Panel {
+    pub(super) fn shows(&self, field: &Field) -> bool {
+        field.param.when.iter().all(|(name, values)| {
+            self.fields.iter().find(|other| &other.param.name == name).is_some_and(|other| match other.param.kind {
+                ParamKind::Bool => values.contains(&other.on.to_string()),
+                _ => values.contains(&other.text.text),
+            })
+        })
+    }
+}
+
 pub struct Consent {
     pub asks: Vec<&'static str>,
     pub python: bool,

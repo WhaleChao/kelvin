@@ -234,7 +234,7 @@ pub const BOARD: &[Menu] = &[
             A("pcbnew.LengthTuner.TuneSingleTrack"),
             A("pcbnew.LengthTuner.TuneDiffPair"),
             A("pcbnew.LengthTuner.TuneDiffPairSkew"),
-            Sep, L("kelvin.Route.viaStitching", "Via Stitching..."), Sep,
+            Sep, L("kelvin.Route.traceShape", "Trace Shape..."), L("kelvin.Route.viaStitching", "Via Stitching..."), Sep,
             A("pcbnew.InteractiveRouter.SettingsDialog"),
         ],
     ),

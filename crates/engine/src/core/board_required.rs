@@ -137,6 +137,7 @@ const COMMANDS: &[&str] = &[
     "board_item.position_relative",
     "board_item.remove_from_group",
     "board_item.set_track_via_properties",
+    "board_item.shape_traces",
     "board_item.simplify_polygons",
     "board_item.subtract_polygons",
     "board_item.swap",

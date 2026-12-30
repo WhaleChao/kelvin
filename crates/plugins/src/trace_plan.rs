@@ -1,0 +1,21 @@
+use kelvin_engine::core::{Engine, plan_traces};
+use kelvin_engine::pcb::trace_shape::Made;
+use serde_json::{Value, json};
+
+use crate::error::Failure;
+
+const OP: &str = "kelvin.board.tracePlan";
+
+pub(crate) fn trace_plan(engine: &Engine, args: &Value) -> Result<Value, Failure> {
+    let Some((_, board)) = engine.design().board.as_ref() else { return Err(Failure::example("no board", OP, "the open design has no board", "open a design with a board first; kelvin.summary() shows what is open", "kelvin.summary()")) };
+    let planned = plan_traces(board, args).map_err(|error| Failure::new("cannot shape the traces", OP, error.to_string(), "the arguments are those of board_item.shape_traces"))?;
+    let rows = planned.iter().map(|shaped| {
+        let (mut outlines, mut path) = (Vec::new(), Vec::new());
+        match &shaped.made {
+            Made::Copper(made) => outlines = made.copper.cpolygons().iter().flatten().map(|chain| chain.cpoints().iter().map(|at| [at.x, at.y]).collect::<Vec<_>>()).collect(),
+            Made::Tracks(legs) => path = legs.iter().flat_map(|leg| [Some(leg.start), leg.mid]).flatten().chain(legs.last().map(|leg| leg.end)).map(|at| [at.x, at.y]).collect(),
+        }
+        json!({ "net": board.net_name(shaped.pattern.net), "width": shaped.pattern.width, "length": shaped.length.round() as i64, "limited": shaped.limited, "cut_percent": shaped.cuts, "outlines": outlines, "path": path })
+    });
+    Ok(Value::Array(rows.collect()))
+}

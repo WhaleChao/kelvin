@@ -1181,6 +1181,12 @@ declare namespace kelvin {
      * Example: return kelvin.board.stitchPlan({net: "GND"})
      */
     function stitchPlan(options: { trace?: string; net?: string; zone?: string; spacing?: number; offset?: number; diameter?: number; drill?: number }): { places: [number, number, boolean][]; blocked: { at: [number, number]; reason: string }[]; diameter: number; drill: number; offset: number; clearance: number };
+
+    /**
+     * What board_item.shape_traces would make of tracks, with the same arguments and nothing changed: the copper outlines, or the path of the new tracks, in nm.
+     * Example: return kelvin.board.tracePlan({ids: kelvin.find("track", "RF").map((row) => row.id), ends: "truncate", corners: "miter"})
+     */
+    function tracePlan(options: { ids: string[]; whole?: boolean; ends?: "round" | "square" | "truncate"; corners?: "round" | "square" | "miter" | "adaptive" | "curve"; miter?: number; radius?: number; height?: number; taper_width?: number; taper_length?: number; from_other_end?: boolean }): { net: string; width: number; length: number; limited: number; cut_percent: number[]; outlines: [number, number][][]; path: [number, number][] }[];
   }
 
   namespace shape {

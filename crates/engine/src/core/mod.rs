@@ -179,6 +179,7 @@ mod pcb_lengths;
 mod pcb_pair;
 mod pcb_fanout;
 mod stitch_vias;
+mod shape_traces;
 mod impedance_targets;
 mod stackup_preset;
 mod signal_type;
@@ -557,6 +558,7 @@ use crate::library::LibraryManager;
 use crate::project::{Project, ProjectError, drawing_sheet::DrawingSheet, local_settings::LocalSettings};
 use crate::sch::{self, LoadError};
 
+pub use shape_traces::plan_traces;
 pub use args::{ArgDef, ArgKind, Args, PROBLEMS_SHOWN, Problem, ProblemKind, call_problems, problem_sentences};
 pub use commands::{COMMANDS, CommandDef, find_command};
 pub use commit::Commit;

@@ -43,6 +43,7 @@ pub mod sim_summary;
 mod saved;
 mod scaffold;
 mod stitch;
+mod trace_plan;
 pub mod sugar;
 mod testing;
 mod trust;

@@ -101,6 +101,16 @@
 <p>If there is no room, the drag stops at the last position that keeps your rules. Kelvin also checks the copper when you hold still and before you drop it. If the drag would have broken a clearance or opened a connection, it goes back to the last clean position.</p>
 <h3 id="tune-length">Tune length</h3>
 <p>Run <strong>Route &gt; Tune Length of a Single Track</strong> (<code>7</code>), <strong>Tune Length of a Differential Pair</strong> (<code>8</code>), or <strong>Tune Skew of a Differential Pair</strong> (<code>9</code>) to add meanders to a track. Press <code>1</code> and <code>2</code> to increase and decrease meander spacing, and <code>3</code> and <code>4</code> to increase and decrease amplitude. Run <strong>Length Tuning Settings</strong> (<code>Ctrl+L</code>) to open the tuner settings.</p>
+<h3 id="trace-ends-corners-and-taper">Trace ends, corners and taper</h3>
+<p>Select a track and run <strong>Route &gt; Trace Shape</strong> (also in the right-click menu and in the <strong>Route</strong> list of the tool strip). The panel shows the new copper on the board before you run it.</p>
+<div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">Option</th><th scope="col">Choices</th></tr></thead><tbody>
+<tr><th scope="row"><strong>Ends</strong></th><td><strong>Round</strong>; <strong>Square</strong>, half a width past the end point; <strong>Truncate</strong>, cut flat at the end point</td></tr>
+<tr><th scope="row"><strong>Corners</strong></th><td><strong>Rounded</strong>, <strong>Square</strong>, <strong>Mitered</strong> with the part of the corner that is cut away in percent, <strong>Adaptive miter</strong>, <strong>Curve</strong> with a bend radius</td></tr>
+<tr><th scope="row"><strong>Taper</strong></th><td>The width at one end, over the whole trace or over a length from that end</td></tr>
+</tbody></table></div>
+<p><strong>Adaptive miter</strong> works the cut out for each corner from the trace width, the height of the dielectric below it and the angle of the bend. It takes the height from the layer stack unless you type one.</p>
+<p>With <strong>Whole trace</strong> on, the selection grows to the next pad, via, branch or change of width.</p>
+<p>KiCad tracks always end round. So <strong>Curve</strong> with round ends and no taper stays a track with arcs, and every other shape becomes a copper polygon on the same net and layer. To choose another shape later, undo and run it again: a polygon cannot be turned back into tracks.</p>
 <h3 id="optimize-tracks">Optimize tracks</h3>
 <p>Run <strong>Optimize tracks</strong> from the command palette to shorten and straighten routed copper. The router&#39;s optimizer merges segments, joins colinear and obtuse corners, and cleans up pad entries and fanouts, wherever the result is shorter or has fewer corners and collides with nothing. The form asks for:</p>
 <ul class="dots">

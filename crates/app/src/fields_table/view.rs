@@ -1,7 +1,6 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp, the Edit tab: the fields and the toolbar and the grid of the dialog in Kelvin's look.
 
 use crate::shell::chrome::{Cut, Weight, button, ellipsis, icon_button};
-use crate::shell::frame::Frame;
 use crate::shell::search_pane::chip;
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -45,20 +44,19 @@ const GRID_HEAD_H: f32 = ROW_H;
 pub(super) const EXPANDER_W: f32 = 20.0;
 const EDIT: &str = "fields-cell-edit";
 
-fn grid_row(s: &State, i: usize) -> El {
+fn grid_row(s: &State, i: usize, fit: &Fit) -> El {
     let c = &s.theme.c;
     let Some(t) = s.fields_table.as_ref() else { return el() };
     let Some(r) = t.rows.get(i) else { return el() };
     let shown = t.shown();
     let count = shown.len();
     let widths: Rc<[(usize, f32)]> = head_widths(t).into();
-    let fit = fit_of(s, t, room_of(s));
     let cells = shown.into_iter().enumerate().map(|(place, (column_at, column))| {
-        let face = with_pointer(cell(s, t, i, column_at, column, count, &fit), t, (i, column_at), &widths);
+        let face = with_pointer(cell(s, t, i, column_at, column, count, fit), t, (i, column_at), &widths);
         if place > 0 || !t.grouped {
             return slid(face, t, column_at, c);
         }
-        slid(sized(row().items_center().child(expander(s, r.place, i)).child(face.w_full().min_w(0.0).grow(1.0)), column, column_at, count, t, &fit), t, column_at, c)
+        slid(sized(row().items_center().child(expander(s, r.place, i)).child(face.w_full().min_w(0.0).grow(1.0)), column, column_at, count, t, fit), t, column_at, c)
     });
     let active = t.active.0 == i;
     let line = row().h(ROW_H).grow(1.0).min_w(0.0).items_center().px(space::STRIP_PAD).radius(radius::ROW).fill(if active { c.accent_wash } else { crate::shell::chrome::stripe(s, i, Color::TRANSPARENT) }).hover(c.hover).press(c.hover).children(cells).children(supply_cells(s, t, r));
@@ -160,10 +158,6 @@ fn min_total(t: &FieldsTable, supplies: &Supplies, fit: &Fit) -> f32 {
     }
     let floor = floor(shown.len());
     shown.iter().map(|(_, column)| width(column, t).unwrap_or(floor)).sum::<f32>() + 16.0 + supply_columns(t, supplies).len() as f32 * SUPPLY_W
-}
-
-fn room_of(s: &State) -> f32 {
-    Frame::of(s, s.ui.window_size).free()[2]
 }
 
 fn fit_of(s: &State, t: &FieldsTable, room: f32) -> Fit {
@@ -495,7 +489,8 @@ fn grid(s: &State, t: &FieldsTable, fit: &Fit, room: f32) -> El {
     if t.shown().is_empty() {
         return col().grow(1.0).center().gap(4.0).child(text(s.tr("No column is shown")).font(ty::BODY_STRONG).color(c.ink)).child(text(s.tr("Show a field with its eye in the sidebar.")).font(ty::LABEL).color(c.ink_muted));
     }
-    let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, grid_row);
+    let shared = fit.clone();
+    let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, move |s: &State, i| grid_row(s, i, &shared));
     let content = col().grow(1.0).min_h(0.0).child(header(s, t, fit)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
     let total = min_total(t, supplies, fit);
     col().key("fields-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(if total > room + 1.0 { total } else { room }))

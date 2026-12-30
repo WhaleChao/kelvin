@@ -190,6 +190,7 @@ impl FieldsTable {
         }
         self.parts = self.wanted();
         self.lay_out_rows();
+        self.measure_columns();
     }
 
     pub fn find_rows(&mut self) {

@@ -151,6 +151,7 @@ pub struct FieldsTable {
     pub find: TextEdit,
     focus_find: bool,
     pub reference_w: f32,
+    naturals: Vec<columns::Natural>,
     pub more: bool,
     pub active: (usize, usize),
     pub cell: Option<(usize, usize)>,
@@ -301,6 +302,7 @@ impl State {
             find: TextEdit::new(""),
             focus_find: false,
             reference_w: 0.0,
+            naturals: Vec::new(),
             more: false,
             active: (0, 0),
             cell: None,
@@ -460,6 +462,7 @@ impl State {
         t.groups = groups::read(result, &t.columns);
         t.parts = t.wanted();
         t.find_rows();
+        t.measure_columns();
         if t.settings.is_empty() {
             let mut settings = result["preset"].as_object().cloned().unwrap_or_default();
             settings.remove("fields_ordered");

@@ -18,6 +18,7 @@ use crate::shell::State;
 pub const SECTION: &str = "bom";
 const SHOWN: &str = "supplier_columns";
 const OPEN: &str = "open_sections";
+const FIT: &str = "fit_columns";
 const AT_ONCE: usize = 4;
 const NEW_FOR: Duration = Duration::from_secs(10 * 60);
 const DAY_SECONDS: u64 = 24 * 60 * 60;
@@ -60,11 +61,12 @@ pub struct Supplies {
     pub boards: TextEdit,
     pub shown: [bool; 3],
     pub foot: Foot,
+    pub fit: bool,
 }
 
 impl Default for Supplies {
     fn default() -> Supplies {
-        Supplies { offers: HashMap::new(), job: None, last: None, boards: TextEdit::new("1"), shown: [true; 3], foot: Foot::default() }
+        Supplies { offers: HashMap::new(), job: None, last: None, boards: TextEdit::new("1"), shown: [true; 3], foot: Foot::default(), fit: true }
     }
 }
 
@@ -223,6 +225,7 @@ pub fn restore(s: &mut State, section: &serde_json::Map<String, Value>) {
     if let Some(shown) = flags(SHOWN) {
         supplies.shown = shown;
     }
+    supplies.fit = section.get(FIT).and_then(Value::as_bool).unwrap_or(true);
     if let Some([presets, supplier, options]) = flags(OPEN) {
         supplies.foot = Foot { presets, supplier, options };
     }
@@ -233,10 +236,10 @@ impl State {
         let supplies = &mut self.workspace.supplies;
         change(supplies);
         let Foot { presets, supplier, options } = supplies.foot;
-        let kept = [(SHOWN, supplies.shown), (OPEN, [presets, supplier, options])];
+        let kept = [(SHOWN, json!(supplies.shown)), (OPEN, json!([presets, supplier, options])), (FIT, json!(supplies.fit))];
         if let Some(dir) = kelvin_engine::project::user_settings_dir().filter(|_| !crate::dialogs::session_only()) {
-            for (key, flags) in kept {
-                crate::update_notice::remember_in(&dir, SECTION, key, json!(flags));
+            for (key, value) in kept {
+                crate::update_notice::remember_in(&dir, SECTION, key, value);
             }
         }
     }

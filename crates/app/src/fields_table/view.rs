@@ -1,6 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/dialogs/dialog_symbol_fields_table_base.cpp, the Edit tab: the fields and the toolbar and the grid of the dialog in Kelvin's look.
 
-use crate::shell::chrome::{Cut, Weight, button};
+use crate::shell::chrome::{Cut, Weight, button, icon_button};
+use crate::shell::frame::Frame;
 use crate::shell::search_pane::chip;
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -26,16 +27,20 @@ const FIND_W: f32 = 240.0;
 const TOOL_H: f32 = space::ICON_BUTTON;
 pub(super) const FIND: &str = "fields-find";
 const BOARDS_W: f32 = 56.0;
-const PRICES_W: f32 = 230.0;
 const SUPPLY_W: f32 = 92.0;
-const WIDE_FROM: f32 = 900.0;
-const ONLY_W: f32 = 100.0;
+const FIND_LEAST_W: f32 = 150.0;
+const FIND_CRAMPED_W: f32 = 100.0;
+const CHAR_W: f32 = 6.8;
+const BUTTON_CHAR_W: f32 = 7.4;
+const BUTTON_PAD: f32 = 26.0;
+const EYE_W: f32 = 20.0;
+
+type Fit = Option<Rc<[(usize, f32)]>>;
 const NARROWEST: f32 = 700.0;
-const FIND_NARROW_W: f32 = 150.0;
 const HANDLE_W: f32 = 6.0;
 const DRAGGED: f32 = 8.0;
 const GRID_HEAD_H: f32 = ROW_H;
-const EXPANDER_W: f32 = 20.0;
+pub(super) const EXPANDER_W: f32 = 20.0;
 const EDIT: &str = "fields-cell-edit";
 
 fn grid_row(s: &State, i: usize) -> El {
@@ -45,12 +50,13 @@ fn grid_row(s: &State, i: usize) -> El {
     let shown = t.shown();
     let count = shown.len();
     let widths: Rc<[(usize, f32)]> = head_widths(t).into();
+    let fit = fit_of(s, t, room_of(s));
     let cells = shown.into_iter().enumerate().map(|(place, (column_at, column))| {
-        let face = with_pointer(cell(t, i, column_at, column, count, c), t, (i, column_at), &widths);
+        let face = with_pointer(cell(t, i, column_at, column, count, &fit, c), t, (i, column_at), &widths);
         if place > 0 || !t.grouped {
             return face;
         }
-        sized(row().items_center().child(expander(r.place, i, c)).child(face.w_full().min_w(0.0).grow(1.0)), column, count, t)
+        sized(row().items_center().child(expander(r.place, i, c)).child(face.w_full().min_w(0.0).grow(1.0)), column, column_at, count, t, &fit)
     });
     let supplies = &s.workspace.supplies;
     let active = t.active.0 == i;
@@ -138,13 +144,28 @@ fn floor(shown: usize) -> f32 {
     if shown > CROWDED { CROWDED_FLOOR } else { FLOOR }
 }
 
-fn min_total(t: &FieldsTable, supplies: &Supplies) -> f32 {
+fn min_total(t: &FieldsTable, supplies: &Supplies, fit: &Fit) -> f32 {
     let shown = t.shown();
+    if let Some(fit) = fit {
+        return fit.iter().map(|(_, width)| width).sum::<f32>() + 2.0 * space::ROW_PAD + supply_columns(t, supplies).len() as f32 * SUPPLY_W;
+    }
     let floor = floor(shown.len());
     shown.iter().map(|(_, column)| width(column, t).unwrap_or(floor)).sum::<f32>() + 16.0 + supply_columns(t, supplies).len() as f32 * SUPPLY_W
 }
 
-fn sized(e: El, column: &Column, shown: usize, t: &FieldsTable) -> El {
+fn room_of(s: &State) -> f32 {
+    Frame::of(s, s.ui.window_size).free()[2]
+}
+
+fn fit_of(s: &State, t: &FieldsTable, room: f32) -> Fit {
+    let supplies = &s.workspace.supplies;
+    supplies.fit.then(|| t.fitted(room - 2.0 * space::ROW_PAD - supply_columns(t, supplies).len() as f32 * SUPPLY_W).into())
+}
+
+fn sized(e: El, column: &Column, at: usize, shown: usize, t: &FieldsTable, fit: &Fit) -> El {
+    if let Some((_, width)) = fit.as_ref().and_then(|fit| fit.iter().find(|(column, _)| *column == at)) {
+        return e.w(*width).shrink();
+    }
     let floor = floor(shown);
     match width(column, t) {
         Some(w) => e.w(w).shrink(),
@@ -215,7 +236,7 @@ pub(super) fn variant_mark(c: &Colors) -> El {
     el().size(space::STRIP_PAD, space::STRIP_PAD).shrink().radius(radius::FULL).fill(c.accent)
 }
 
-fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, columns: usize, c: &Colors) -> El {
+fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, columns: usize, fit: &Fit, c: &Colors) -> El {
     let Some(r) = t.rows.get(row_at) else { return el() };
     let raw = r.cells.get(column_at).map_or("", String::as_str);
     let shown = r.resolved.get(column_at).map_or(raw, String::as_str);
@@ -237,7 +258,7 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
             Some(status) => input.description(&status.text),
             None => input,
         };
-        return sized(input, column, columns, t);
+        return sized(input, column, column_at, columns, t, fit);
     }
     let active = t.active == (row_at, column_at);
     let mixed = shown == "-- mixed values --";
@@ -279,7 +300,7 @@ fn cell(t: &FieldsTable, row_at: usize, column_at: usize, column: &Column, colum
     } else {
         frame
     };
-    sized(frame, column, columns, t)
+    sized(frame, column, column_at, columns, t, fit)
         .cursor(if column.derived() { Cursor::Default } else { Cursor::Text })
         .focus_ring(1.5, -1.5, c.accent)
         .label(if mixed { format!("{}: mixed values", column.label) } else { format!("{}: {label}", column.label) })
@@ -331,7 +352,9 @@ fn grid_key(s: &State, i: usize) -> Cow<'_, str> {
     Cow::Owned(row_key(t, i))
 }
 
-fn resizer(at: usize, current: f32, label: &str, c: &Colors) -> El {
+fn resizer(at: usize, all: &[(usize, f32)], label: &str, c: &Colors) -> El {
+    let current = all.iter().find(|(shown, _)| *shown == at).map_or(FLOOR, |(_, w)| *w);
+    let (all, held): (Rc<[(usize, f32)]>, Rc<[(usize, f32)]>) = (all.into(), all.into());
     el().key(format!("fields-size-{at}"))
         .pin(None, Some(0.0), Some(0.0), Some(0.0))
         .w(HANDLE_W)
@@ -347,6 +370,7 @@ fn resizer(at: usize, current: f32, label: &str, c: &Colors) -> El {
                 Key::Right => 16.0,
                 _ => return false,
             };
+            s.fields_table_hold_widths(&held);
             s.fields_table_resize(at, Some(current + change));
             s.fields_table_keep_widths();
             true
@@ -356,6 +380,9 @@ fn resizer(at: usize, current: f32, label: &str, c: &Colors) -> El {
             if d.phase == Phase::Down {
                 d.data = current;
                 return;
+            }
+            if d.dx != 0.0 || d.clicks == 2 {
+                s.fields_table_hold_widths(&all);
             }
             if d.clicks == 2 {
                 s.fields_table_resize(at, None);
@@ -391,19 +418,18 @@ fn expand_all(t: &FieldsTable, c: &Colors) -> El {
         .on_press(|s: &mut State| s.fields_table_expand_all())
 }
 
-fn header(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
+fn header(t: &FieldsTable, supplies: &Supplies, fit: &Fit, c: &Colors) -> El {
     let sorted = t.sorted_by();
     let first = t.shown().first().map_or(0, |(at, _)| *at);
     let columns = t.shown().len();
     let widths = head_widths(t);
     let heads = t.shown().into_iter().map(|(at, column)| {
         let widths = widths.clone();
-        let current = widths.iter().find(|(shown, _)| *shown == at).map_or(FLOOR, |(_, w)| *w);
         let place = sorted.filter(|(current, _)| *current == at);
         let arrow = place.map(|(_, ascending)| crate::shell::chrome::sort_mark(c, ascending));
-        let label = Cut::Tail.text(&column.label).font(ty::LABEL_STRONG).color(if place.is_some() { c.ink } else { c.ink_muted });
-        let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(crate::theme::step::HALF).items_center().radius(radius::ROW).children((at == first && t.grouped).then(|| expand_all(t, c))).child(label).children(arrow).child(resizer(at, current, &column.label, c));
-        let head = sized(head, column, columns, t).on_drag(move |s: &mut State, d: &mut Drag, _| {
+        let label = Cut::Tail.text(&column.label).help_when_truncated(&column.label).font(ty::LABEL_STRONG).color(if place.is_some() { c.ink } else { c.ink_muted });
+        let head = row().key(format!("fields-head-{at}")).h(GRID_HEAD_H).px(space::ROW_PAD).gap(crate::theme::step::HALF).items_center().radius(radius::ROW).children((at == first && t.grouped).then(|| expand_all(t, c))).child(label).children(arrow).child(resizer(at, &widths, &column.label, c));
+        let head = sized(head, column, at, columns, t, fit).on_drag(move |s: &mut State, d: &mut Drag, _| {
             let dragged = d.dx.abs() > DRAGGED;
             table(s).head_dragged = dragged;
             if d.phase == Phase::Up && !d.cancelled() && dragged {
@@ -425,7 +451,7 @@ fn header(t: &FieldsTable, supplies: &Supplies, c: &Colors) -> El {
     row().h(GRID_HEAD_H).px(space::ROW_PAD).items_center().border_sides([0.0, 0.0, 0.5, 0.0], c.rule).children(heads).children(supply_columns(t, supplies).into_iter().map(|at| row().w(SUPPLY_W).shrink().px(space::ROW_PAD).justify_end().child(text(NAMES[at]).font(ty::LABEL_STRONG).color(c.ink_muted))))
 }
 
-fn grid(t: &FieldsTable, supplies: &Supplies, c: &Colors, room: f32) -> El {
+fn grid(t: &FieldsTable, supplies: &Supplies, fit: &Fit, c: &Colors, room: f32) -> El {
     if t.rows.is_empty() {
         let searching = !t.find.text.trim().is_empty() && !t.groups.is_empty();
         let (title, hint) = if searching {
@@ -444,12 +470,9 @@ fn grid(t: &FieldsTable, supplies: &Supplies, c: &Colors, room: f32) -> El {
         return col().grow(1.0).center().gap(4.0).child(text("No column is shown").font(ty::BODY_STRONG).color(c.ink)).child(text("Show a field with its eye in the sidebar.").font(ty::LABEL).color(c.ink_muted));
     }
     let rows = col().key("fields-rows").growth(GrowthSpec::default()).virtual_rows(t.rows.len(), ROW_H, grid_key, grid_row);
-    let content = col().grow(1.0).min_h(0.0).child(header(t, supplies, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
-    let total = min_total(t, supplies);
-    if total > room {
-        return col().key("fields-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(total));
-    }
-    content
+    let content = col().grow(1.0).min_h(0.0).child(header(t, supplies, fit, c)).child(crate::shell::chrome::scrolled(col().grow(1.0).min_h(0.0)).child(rows));
+    let total = min_total(t, supplies, fit);
+    col().key("fields-scroll").scroll_x().scroll_edge_fade(24.0).w_full().grow(1.0).min_h(0.0).child(content.w(if total > room + 1.0 { total } else { room }))
 }
 
 fn finder(t: &FieldsTable, c: &Colors, width: f32) -> El {
@@ -556,7 +579,15 @@ fn chip_with(words: String, c: &Colors) -> El {
         .child(icon(&glyphs::CLOSE, 12.0).color(c.ink_muted))
 }
 
-fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>, wide: bool) -> El {
+fn button_w(words: &str) -> f32 {
+    words.chars().count() as f32 * BUTTON_CHAR_W + BUTTON_PAD
+}
+
+fn tool_w(words: &str) -> f32 {
+    words.chars().count() as f32 * CHAR_W + 2.0 * space::ROW_PAD
+}
+
+fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>, width: f32) -> El {
     let c = &s.theme.c;
     let dnp = shows("fields-include-dnp", "DNP", t.includes_dnp(), "Show the symbols marked Do not populate, in the chosen variant. The export follows this choice.", c, |s| s.fields_table_include(true));
     let excluded = shows("fields-include-bom", "Not in BOM", t.includes_excluded_from_bom(), "Show the symbols that are excluded from the BOM. They are never in the export, the count or the cost.", c, |s| s.fields_table_include(false));
@@ -571,11 +602,43 @@ fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>, wide: bool) -> E
     let export = button(&s.theme.kit, "fields-tab-export", "Export\u{2026}", Weight::Secondary).h(space::BUTTON_H).help("See the file that the table gives, and write it.").on_press(|s: &mut State| s.fields_table_tab(Tab::Export));
     let (label, help) = price_words(s);
     let priced = !t.parts.is_empty();
-    let line = row().grow(1.0).gap(space::ROW_PAD).items_center().child(finder(t, c, if wide { FIND_W } else { FIND_NARROW_W })).child(variants::choice(s, t, layer).h(TOOL_H)).child(dnp).child(excluded).children(only).children(regroup).child(spacer()).children(priced.then(|| boards(s, t, c)));
-    if wide {
-        let prices = priced.then(|| button(&s.theme.kit, "fields-prices", &label, Weight::Secondary).h(space::BUTTON_H).help(help).on_press(State::supplies_refresh));
+    let fits = icon_button(c, "fields-fit".into(), &icons::COLUMNS, space::ICON_BUTTON, s.workspace.supplies.fit)
+        .role("switch")
+        .checked(s.workspace.supplies.fit)
+        .label("Fit the columns to the window")
+        .help("Fit the columns to the window and to what they hold. Sizing a column by hand turns this off.")
+        .on_press(State::fields_table_toggle_fit);
+    let gap = space::ROW_PAD;
+    let filter = t.filter.text.trim();
+    let marks = 2.0 * (EYE_W + gap);
+    let mut taken = 2.0 * space::EDGE + tool_w("Variant") + tool_w(t.variants.shown_name()).min(variants::CHOICE_W - tool_w("Variant")) + gap + tool_w("DNP") + tool_w("Not in BOM") + marks + space::ICON_BUTTON + gap + button_w("Export") + gap;
+    if !filter.is_empty() {
+        taken += tool_w(filter) + tool_w("Only") + gap;
+    }
+    if t.loose {
+        taken += button_w("Regroup") + gap;
+    }
+    if priced {
+        taken += tool_w("Boards") + BOARDS_W + gap;
+    }
+    let spare = width - taken - FIND_LEAST_W;
+    let more_w = space::ICON_BUTTON + gap;
+    let prices_w = if priced { button_w(&label) + gap } else { 0.0 };
+    let locate_w = if t.rows.is_empty() { 0.0 } else { button_w(place) + gap };
+    let (prices_out, locate_out, left) = if spare >= prices_w + locate_w {
+        (true, true, spare - prices_w - locate_w)
+    } else if spare >= prices_w + more_w {
+        (true, false, spare - prices_w - more_w)
+    } else {
+        (false, false, spare - more_w)
+    };
+    let cramped = left < 0.0;
+    let find_w = if cramped { (FIND_LEAST_W + left + tool_w("Variant")).clamp(FIND_CRAMPED_W, FIND_LEAST_W) } else { (FIND_LEAST_W + left).min(FIND_W) };
+    let line = row().grow(1.0).min_w(0.0).gap(gap).items_center().child(finder(t, c, find_w).shrink().min_w(FIND_CRAMPED_W)).child(variants::choice(s, t, !cramped, layer).h(TOOL_H)).child(dnp).child(excluded).child(fits).children(only).children(regroup).child(spacer()).children(priced.then(|| boards(s, t, c)));
+    let line = line.children((priced && prices_out).then(|| button(&s.theme.kit, "fields-prices", &label, Weight::Secondary).h(space::BUTTON_H).help(help).on_press(State::supplies_refresh)));
+    if locate_out {
         let locate = (!t.rows.is_empty()).then(|| button(&s.theme.kit, "fields-locate", place, Weight::Secondary).h(space::BUTTON_H).help("Go to the symbols of the selected rows.").on_press(State::fields_table_locate));
-        return line.children(prices).children(locate).child(export);
+        return line.children(locate).child(export);
     }
     let item = |words: &str, off: bool, press: fn(&mut State)| {
         MenuItem::new(words).disabled(off).on_select(move |s: &mut State| {
@@ -583,9 +646,9 @@ fn table_tools(s: &State, t: &FieldsTable, layer: &mut Vec<El>, wide: bool) -> E
             press(s);
         })
     };
-    let trigger = crate::shell::chrome::icon_button(c, "fields-more".into(), &icons::MORE, space::ICON_BUTTON, t.more).role("button").label("More").help("More").on_press(|s: &mut State| table(s).more ^= true);
+    let trigger = icon_button(c, "fields-more".into(), &icons::MORE, space::ICON_BUTTON, t.more).role("button").label("More").help("More").on_press(|s: &mut State| table(s).more ^= true);
     let menu = Menu::new("fields-more-menu").item(item(place, t.rows.is_empty(), State::fields_table_locate));
-    let menu = if priced { menu.item(item(&label, false, State::supplies_refresh)) } else { menu };
+    let menu = if priced && !prices_out { menu.item(item(&label, false, State::supplies_refresh)) } else { menu };
     line.child(menu.trigger(trigger).open(t.more).on_close(|s: &mut State| table(s).more = false).build(&t.kit, layer)).child(export)
 }
 
@@ -631,9 +694,8 @@ fn footer(s: &State, t: &FieldsTable, c: &Colors) -> El {
 pub fn page(s: &State, t: &FieldsTable, [x, y, width, height]: [f32; 4]) -> El {
     let c = &s.theme.c;
     let mut layer = Vec::new();
-    let wide = width >= WIDE_FROM + if t.parts.is_empty() { 0.0 } else { PRICES_W } + if t.filter.text.trim().is_empty() { 0.0 } else { ONLY_W };
     let (tools, body) = match t.tab {
-        Tab::Edit => (variants::naming(t, c).unwrap_or_else(|| table_tools(s, t, &mut layer, wide)), grid(t, &s.workspace.supplies, c, width)),
+        Tab::Edit => (variants::naming(t, c).unwrap_or_else(|| table_tools(s, t, &mut layer, width)), grid(t, &s.workspace.supplies, &fit_of(s, t, width), c, width)),
         Tab::Export => (export_view::tools(s, t, c), export_view::body(t, c)),
     };
     let least = if t.tab == Tab::Edit { NARROWEST } else { 0.0 };

@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use kelvin_engine::settings::eeschema_settings::new_eeschema_settings;
 
-use super::table;
+use super::view::EXPANDER_W;
+use super::{FieldsTable, table};
 use crate::dialogs::save_app_settings;
 use crate::shell::State;
 
@@ -28,7 +29,82 @@ pub fn moved_to(widths: &[(usize, f32)], from: usize, travel: f32) -> usize {
     widths[to].0
 }
 
+const CELL_CHAR_W: f32 = 6.7;
+const HEAD_CHAR_W: f32 = 7.2;
+const CELL_PAD: f32 = 20.0;
+const SORT_W: f32 = 14.0;
+const NATURAL_MOST_W: f32 = 460.0;
+const TIGHT_W: f32 = 64.0;
+const MARKED_REFERENCE_W: f32 = 150.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Natural {
+    pub tight: f32,
+    pub least: f32,
+    pub full: f32,
+}
+
+impl FieldsTable {
+    pub fn measure_columns(&mut self) {
+        let chars = |text: &str| text.chars().count() as f32;
+        self.naturals = self
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(at, column)| {
+                let reference = column.name == "Reference";
+                let least = chars(&column.label) * HEAD_CHAR_W + CELL_PAD + SORT_W + if reference { EXPANDER_W } else { 0.0 };
+                if reference {
+                    let marked = self.groups.iter().any(|group| group.row.excluded > 0);
+                    let least = if marked { least.max(MARKED_REFERENCE_W) } else { least };
+                    return Natural { tight: least, least, full: self.reference_w.max(least) };
+                }
+                let rows = self.groups.iter().flat_map(|group| std::iter::once(&group.row).chain(&group.children));
+                let widest = if column.attribute() { 0.0 } else { rows.filter_map(|row| row.resolved.get(at)).map(|cell| chars(cell)).fold(0.0, f32::max) };
+                Natural { tight: least.min(TIGHT_W), least, full: (widest * CELL_CHAR_W + CELL_PAD).clamp(least, NATURAL_MOST_W.max(least)) }
+            })
+            .collect();
+    }
+
+    pub fn fitted(&self, room: f32) -> Vec<(usize, f32)> {
+        let shown: Vec<(usize, Natural, bool)> = self.shown().into_iter().map(|(at, column)| (at, self.naturals.get(at).copied().unwrap_or_default(), !(column.derived() || column.attribute()))).collect();
+        let full: f32 = shown.iter().map(|(_, natural, _)| natural.full).sum();
+        if full <= room {
+            let elastic: f32 = shown.iter().filter(|(_, _, grows)| *grows).map(|(_, natural, _)| natural.full).sum();
+            let spare = if elastic > 0.0 { (room - full) / elastic } else { 0.0 };
+            return shown.into_iter().map(|(at, natural, grows)| (at, natural.full * if grows { 1.0 + spare } else { 1.0 })).collect();
+        }
+        let sum = |of: fn(&Natural) -> f32| shown.iter().map(|(_, natural, _)| of(natural)).sum::<f32>();
+        let (tight, least) = (sum(|natural| natural.tight), sum(|natural| natural.least));
+        if least > room {
+            let part = ((room - tight) / (least - tight).max(1.0)).clamp(0.0, 1.0);
+            return shown.into_iter().map(|(at, natural, _)| (at, natural.tight + (natural.least - natural.tight) * part)).collect();
+        }
+        let capped = |cap: f32| shown.iter().map(|(at, natural, _)| (*at, natural.full.min(cap).max(natural.least))).collect::<Vec<_>>();
+        let (mut low, mut high) = (0.0, NATURAL_MOST_W);
+        for _ in 0..12 {
+            let middle = (low + high) / 2.0;
+            if capped(middle).iter().map(|(_, width)| width).sum::<f32>() > room { high = middle } else { low = middle }
+        }
+        capped(low)
+    }
+}
+
 impl State {
+    pub fn fields_table_toggle_fit(&mut self) {
+        self.supplies_keep(|kept| kept.fit = !kept.fit);
+    }
+
+    pub fn fields_table_hold_widths(&mut self, widths: &[(usize, f32)]) {
+        if !self.workspace.supplies.fit {
+            return;
+        }
+        for (at, width) in widths {
+            self.fields_table_resize(*at, Some(width.floor()));
+        }
+        self.supplies_keep(|kept| kept.fit = false);
+    }
+
     pub fn fields_table_resize(&mut self, column: usize, width: Option<f32>) {
         let t = table(self);
         let Some(name) = t.columns.get(column).map(|c| c.name.clone()) else { return };

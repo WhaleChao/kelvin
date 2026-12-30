@@ -12,7 +12,7 @@ use crate::shell::chrome::choice_mark;
 use crate::theme::{Colors, radius, space, text as ty};
 
 pub const DEFAULT: &str = "< Default >";
-const CHOICE_W: f32 = 240.0;
+pub(super) const CHOICE_W: f32 = 240.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
@@ -67,12 +67,16 @@ impl Variants {
         if self.current.is_empty() { DEFAULT } else { &self.current }
     }
 
+    pub fn shown_name(&self) -> &str {
+        self.current_label()
+    }
+
     pub fn is_default(&self) -> bool {
         self.current.is_empty()
     }
 }
 
-pub fn choice(s: &State, t: &FieldsTable, layer: &mut Vec<El>) -> El {
+pub fn choice(s: &State, t: &FieldsTable, named: bool, layer: &mut Vec<El>) -> El {
     let c = &s.theme.c;
     let v = &t.variants;
     let pick = |label: &str| {
@@ -109,7 +113,7 @@ pub fn choice(s: &State, t: &FieldsTable, layer: &mut Vec<El>) -> El {
         .label(format!("Variant: {}", v.current_label()))
         .help("The variant that the table shows and edits")
         .on_press(|s: &mut State| table(s).variants.menu ^= true)
-        .child(text("Variant").font(ty::LABEL).color(c.ink_muted))
+        .children(named.then(|| text("Variant").font(ty::LABEL).color(c.ink_muted)))
         .child(Cut::Tail.text(v.current_label()).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0))
         .child(choice_mark(c, v.menu));
     let menu = v.labels().into_iter().fold(Menu::new("fields-variants"), |menu, label| menu.item(pick(label)));

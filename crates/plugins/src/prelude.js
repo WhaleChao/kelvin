@@ -1021,6 +1021,25 @@
     return done.ok ? added : null;
   };
 
+  const copperZones = () => [...find({ kind: "zone", fields: ["id", "net", "layers", "priority", "keepout", "teardrop", "x1", "y1", "x2", "y2"], limit: 1000000 })].filter((zone) => !zone.keepout && !zone.teardrop);
+  const sharesLayer = (a, b) => a.layers.split(" ").some((layer) => b.layers.split(" ").includes(layer));
+  const covers = (outer, inner) => outer.x1 <= inner.x1 + 0.001 && outer.y1 <= inner.y1 + 0.001 && outer.x2 >= inner.x2 - 0.001 && outer.y2 >= inner.y2 - 0.001;
+  const takePriority = (id, priority) => {
+    const others = copperZones().filter((zone) => zone.id !== id);
+    if (others.some((zone) => zone.priority === priority)) {
+      for (const zone of others.filter((zone) => zone.priority >= priority)) apply("item.set", { id: zone.id, property: "Priority", value: zone.priority + 1 });
+    }
+    apply("item.set", { id, property: "Priority", value: priority });
+  };
+  const goBelowSmallerZones = (id, note) => {
+    const zones = copperZones();
+    const whole = zones.find((zone) => zone.id === id);
+    const smaller = zones.filter((zone) => zone.net !== whole.net && sharesLayer(zone, whole) && !covers(zone, whole));
+    const lowest = Math.min(...smaller.map((zone) => zone.priority));
+    if (whole.priority <= lowest) return;
+    takePriority(id, lowest);
+    note(`kelvin.board.pour: the ${whole.net} pour on ${whole.layers} has priority ${lowest}, below the smaller zones of ${[...new Set(smaller.map((zone) => zone.net || "no net"))].join(", ")} inside it, so they keep their copper.`);
+  };
   const pour = (spec, note = log, relieve = true) => {
     const hint = 'kelvin.board.pour({net:"GND",layers:["F.Cu","B.Cu"],clearance_mm:0.2})';
     const fail = cause => { throw bad("kelvin.board.pour", cause, hint); };
@@ -1058,6 +1077,7 @@
         if (!id) fail("No zone was added on " + layer);
         return {layer, id};
       });
+      for (const zone of added) goBelowSmallerZones(zone.id, note);
       const fill = apply("zone.fill", {}).output?.[0];
       if (!Array.isArray(fill?.refused) || fill.refused.length) fail("Zone fill failed. " + (fill?.warnings ?? []).join(" "));
       if (fill.refill_converged !== true) fail("Zone refill did not converge. Check the pour priorities and spacing.");

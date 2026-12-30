@@ -111,7 +111,14 @@ To try a circuit that already works, choose **Open example circuit**. Kelvin cop
 
 ## Bill of materials
 
-Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materials in the whole window. Press `Alt+B` again to go back to where you were. **Tools > Bulk Edit Symbol Fields...** opens the same view, and **Tools > Generate Bill of Materials...** opens its **Export...** page.
+Choose **BOM** in the title bar, or press `Alt+B`, to work on the bill of materials in the whole window. Press `Alt+B` again to go back to where you were. **Export...** above the table shows the file and writes it.
+
+**Tools > Bill of Materials** holds the same view and the commands that KiCad has for it:
+
+- **Open Bill of Materials** opens the view.
+- **Bulk Edit Symbol Fields...** opens the view at the table.
+- **Generate Bill of Materials...** opens the view at its export page.
+- **Generate Legacy Bill of Materials...** is a different tool: it runs a BOM script of your own.
 
 The table shows the fields of the symbols. An edit goes into the schematic at once and can be undone. Save with `Cmd+S` (`Ctrl+S`), as in the schematic, or with **Save** at the bottom, which shows while there are unsaved changes.
 

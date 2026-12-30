@@ -17,7 +17,7 @@ Open the **Board** view and choose an output under **File > Fabrication Outputs*
 | **IPC-D-356 Netlist File...** | An IPC-D-356 netlist for bare-board testing |
 | **Bill of Materials...** | A bill of materials generated from the board |
 
-The **File** menu also includes **File > Plot...** and **File > Print...**. In the schematic editor, use **Plot...**, **Print...**, and **Generate Bill of Materials...** for schematic sheets and the schematic BOM.
+The **File** menu also includes **File > Plot...** and **File > Print...**. In the schematic editor, use **Plot...** and **Print...** for the sheets, and [the BOM view](schematic.md#bill-of-materials) for the bill of materials of the schematic.
 
 You can generate the same files from the command line. Each command takes the board file as its last argument, and `-o` sets the output file or folder:
 
@@ -43,9 +43,9 @@ See [Command line](command-line.md#fabrication-files) for the full list of expor
 
 ## Board versions
 
-One design can have several versions (design variants), for example one without the wifi chip. Add them in the symbol fields table.
+One design can have several versions (design variants), for example one without the wifi chip. Add them in [the BOM view](schematic.md#bill-of-materials), from the variant menu above the table.
 
-**Inspect > Compare versions** lists the parts that differ between any two versions, and marks them on the schematic and the board. Choosing a version in the symbol fields table does the same. Click a row to zoom to the part. The marks are only on screen: they are not saved, printed or exported.
+**Inspect > Compare versions** lists the parts that differ between any two versions, and marks them on the schematic and the board. Choosing a version in the BOM view does the same. Click a row to zoom to the part. The marks are only on screen: they are not saved, printed or exported.
 
 **File > Fabrication Outputs > Factory files for all versions** writes a folder (or a ZIP) for the main version and each other version, with the parts list, the position file and the front and back assembly drawings. The Gerber and drill files are written once in `gerbers` when every version gives the same ones. `versions.txt` says which is which. Parts that a version does not fit are left out of its parts list and position file, and crossed out in its drawings.
 

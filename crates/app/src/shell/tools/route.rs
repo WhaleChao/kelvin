@@ -845,15 +845,21 @@ fn highlight(s: &mut State, nets: &[i32]) {
 fn begin(s: &mut State, source: Option<([f32; 2], Mods)>) {
     let Some(&(cursor, _)) = route(s).and_then(|r| r.cursor.as_ref()) else { return };
     let Some(layer) = s.doc.layer(s.doc.active_layer).map(|l| l.name.clone()) else { return };
-    let via = route(s).is_some_and(|r| std::mem::take(&mut r.start_with_via));
+    let copper = s.doc.active_layer.is_copper();
+    let via = route(s).is_some_and(|r| std::mem::take(&mut r.start_with_via) && copper).then(|| ("route.place_via", json!({})));
     let diff_pair = route(s).is_some_and(|r| r.diff_pair);
     let mode = s.tools.router_mode.name();
     let mut args = source.map_or_else(|| json!({ "at": at(s, cursor) }), |(point, mods)| pointer_args(s, cursor, point, mods));
     args["layer"] = json!(layer);
-    args["via"] = json!(via);
     args["mode"] = json!(mode);
     args["diff_pair"] = json!(diff_pair);
-    if start_lent(s, "route.start", args.clone(), cursor) {
+    if start_lent(s, via.iter().cloned().chain([("route.start", args.clone())]).collect(), cursor) {
+        return;
+    }
+    if let (Some((name, args)), Some(engine)) = (via, s.engine.as_mut())
+        && let Err(error) = engine.route_step(name, &args)
+    {
+        shown(s, name, Err(error), Preview::default());
         return;
     }
     if step(s, "route.start", args)

@@ -100,7 +100,7 @@ An agent or script can also read a folder or zip of Gerber and drill files as a 
 
 ## Assembly files
 
-- **Interactive HTML BOM:** Open the command palette (`Ctrl+K`) and run **Interactive Assembly BOM**, or run `kelvin pcb ibom board.kicad_pcb`. It writes one offline HTML file (`board-bom.html` beside the board by default) with the BOM beside front and back board views, search, pin 1 marks, and check boxes. Pass `--tracks` to draw outer tracks and vias, and `-o FILE.html` to name the output file.
+- **Interactive HTML BOM:** Choose **File > Fabrication Outputs > Interactive BOM**. The parts list opens beside the board: pick a line to light its parts, tick lines as you place them, and show the front, the back or both. **Export HTML...** in that panel, or `kelvin pcb ibom board.kicad_pcb`, writes one offline HTML file (`board-bom.html` beside the board by default) with the BOM beside front and back board views, search, pin 1 marks, and check boxes. Pass `--tracks` to draw outer tracks and vias, and `-o FILE.html` to name the output file.
 - **Placement file:** `kelvin pcb place` exposes placement export options in one command: `--units mm|in`, `--only-smd`, `--exclude-th`, `--exclude-dnp`, `--top`, `--bottom`, `--csv`, `--aux-origin`, `--negate-bottom-x`, and `--variant NAME`, with `-o FILE`.
 - **Schematic BOM:** `kelvin sch export bom schematic.kicad_sch -o bom.csv` accepts `--fields`, `--labels`, `--group-by`, `--sort-field`, `--exclude-dnp`, and delimiter options.
 - **Panels:** The **Panelizer** plugin builds a panel from one board or a mix of two, with mouse-bite tabs or V-score lines, rails, fiducials, and tooling holes. It writes a KiCad board beside the original and checks it with DRC.

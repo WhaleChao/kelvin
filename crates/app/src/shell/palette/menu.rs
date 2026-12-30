@@ -449,12 +449,12 @@ fn action_item(s: &State, name: &str, checked: Option<bool>) -> Option<Row> {
 }
 
 fn command_item(s: &State, name: &str, checked: Option<bool>) -> Option<Row> {
-    let (target, action) = (target_of(s, name)?, find_action(name)?);
+    let (target, label) = (target_of(s, name)?, find_action(name).map(|action| action.get_menu_label()).or_else(|| s.keymap.binds.iter().find(|bind| bind.id == name).map(|bind| bind.name.as_ref()))?);
     let keys = match target {
         Target::Command(a) => s.keymap.caps(a),
         _ => Vec::new(),
     };
-    Some(Row::Item { label: s.tr(action.get_menu_label()).to_owned(), keys, disabled: disabled(s, &target), pick: Pick::Run(target), checked })
+    Some(Row::Item { label: s.tr(label).to_owned(), keys, disabled: disabled(s, &target), pick: Pick::Run(target), checked })
 }
 
 fn symbol_toggle(s: &State, name: &str) -> Option<bool> {

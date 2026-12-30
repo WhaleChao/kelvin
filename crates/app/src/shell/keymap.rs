@@ -656,7 +656,7 @@ pub enum Action {
     WorkLikeKicad,
     WorkLikeKelvin,
     Command(&'static str),
-    Focus(super::lens::Lens), ToggleXray, Crosstalk, CompareVersions,
+    Focus(super::lens::Lens), ToggleXray, Crosstalk, CompareVersions, Panel(&'static str),
 }
 
 struct Row(Action, &'static str, &'static str, &'static str, Scope, &'static str);
@@ -672,7 +672,7 @@ const ROWS: &[Row] = &[
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Board, "mod+g"),
     Row(Action::ToggleSearch, "common.Interactive.search", "", "View", Scope::Sheet, "mod+g"), Row(Action::TogglePartsPanel, "kelvin.Shell.partsPanel", "Show parts panel", "View", Scope::Sheet, "backslash"),
     Row(Action::ShowAllBoardLayers, "kelvin.Shell.showAllBoardLayers", "Show all layers", "View", Scope::Board, ""),
-    Row(Action::CompareVersions, "kelvin.View.compareVersions", "Compare versions", "View", Scope::Everywhere, ""), Row(Action::ToggleXray, "kelvin.View.xray", "X-ray: where the board loses voltage", "View", Scope::Board, ""), Row(Action::Crosstalk, "kelvin.Inspect.crosstalk", "Crosstalk between two selected traces", "Inspect", Scope::Board, ""), Row(Action::Focus(super::lens::Lens::PowerRails), "kelvin.Focus.powerRails", "Focus power rails", "View", Scope::Board, ""),
+    Row(Action::CompareVersions, "kelvin.View.compareVersions", "Compare versions", "View", Scope::Everywhere, ""), Row(Action::ToggleXray, "kelvin.View.xray", "X-ray: where the board loses voltage", "View", Scope::Board, ""), Row(Action::Crosstalk, "kelvin.Inspect.crosstalk", "Crosstalk between two selected traces", "Inspect", Scope::Board, ""), Row(Action::Panel("via-stitch"), "kelvin.Route.viaStitching", "Via Stitching", "Route", Scope::Board, ""), Row(Action::Panel("ibom"), "kelvin.File.interactiveBom", "Interactive BOM", "File", Scope::Board, ""), Row(Action::Focus(super::lens::Lens::PowerRails), "kelvin.Focus.powerRails", "Focus power rails", "View", Scope::Board, ""),
     Row(Action::Focus(super::lens::Lens::HighSpeedPairs), "kelvin.Focus.highSpeedPairs", "Focus high-speed pairs", "View", Scope::Board, ""),
     Row(Action::Focus(super::lens::Lens::UnroutedNets), "kelvin.Focus.unroutedNets", "Focus unrouted nets", "View", Scope::Board, ""),
     Row(Action::Focus(super::lens::Lens::Missing3dModels), "kelvin.Focus.missing3dModels", "Focus missing 3D models", "View", Scope::Board, ""),

@@ -633,7 +633,7 @@ impl PcbTuningPattern {
                 }
 
                 let member = within_bounds(&item);
-                if let (false, BoardTrack::Track(new_track)) = (member, &mut item) {
+                if let (false, BoardTrack::Track(new_track), true) = (member, &mut item, self.assembled_line_width > 0) {
                     new_track.width = self.assembled_line_width;
                 }
 

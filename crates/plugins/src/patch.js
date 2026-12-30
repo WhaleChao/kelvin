@@ -275,7 +275,7 @@
           continue;
         }
         const kind = row.kind === "gr_text" ? "text" : row.kind;
-        if (own(TAKES, kind)) out.push({ kind, id: row.id, name: row.ref ?? id });
+        if (own(TAKES, kind)) out.push({ kind, id: row.id, name: (kind === "pad" ? row.pad : row.ref) ?? id });
         else problems.push({ at, why: `id ${id} is a ${row.kind}; patch takes ${Object.keys(TAKES).join(", ")}` });
       }
       return out;
@@ -304,6 +304,19 @@
   };
 
   const sides = { f: "front", front: "front", b: "back", back: "back" };
+
+  const warnSplitPads = (rows) => {
+    const named = new Set(rows.filter((row) => row.kind === "pad" && row.set.net !== undefined).map((row) => row.name));
+    if (!named.size) return;
+    const refs = [...new Set([...named].map((name) => name.slice(0, name.lastIndexOf("."))))];
+    const nets = new Map();
+    for (const pad of k.find({ kind: "pad", ref: refs, fields: ["pad", "net"], limit: 1000000 }).pads) {
+      if (!named.has(pad.name) || own(pad, "selector")) continue;
+      const net = /^unconnected-\(/.test(pad.net) ? "" : pad.net;
+      (nets.get(pad.name) ?? nets.set(pad.name, new Set()).get(pad.name)).add(net);
+    }
+    for (const [name, held] of nets) if (held.size > 1) console.warn(`${name}: its pads are now on different nets (${[...held].map((net) => net || "no net").join(", ")}); a row or id changes one pad, "${name}" changes every pad of that number`);
+  };
 
   const removed = (refs, options) => {
     const problems = [], gone = new Set(), ids = new Set();
@@ -371,7 +384,7 @@
     const isMap = first && typeof first === "object" && !Array.isArray(first) && Object.keys(first).length > 0
       && Object.entries(first).every(([key, change]) => !KEYS.includes(key) && change && typeof change === "object" && !Array.isArray(change));
     const [edits, options] = named ? [{ ref: first, ...second }, third]
-      : [isMap ? Object.entries(first).map(([ref, change]) => ({ ref, ...change })) : first, second];
+      : [isMap ? Object.entries(first).map(([key, change]) => ({ [ID.test(key) ? "id" : "ref"]: key, ...change })) : first, second];
     const list = Array.isArray(edits) ? edits : edits && typeof edits === "object" ? [edits] : undefined;
     if (!list || !list.length) throw refuse([{ at: "edits", why: "give one patch or a list of patches: {ref | id, value, fields, pos, angle, layer, net, width, locked}" }]);
     const problems = [];
@@ -427,7 +440,7 @@
     const touched = new Set();
     let tech;
     const techOf = (id) => {
-      tech ??= new Map([...k.find({ kind: "pad", ref: [...new Set([...plan.values()].filter((one) => one.kind === "pad").map((one) => one.name))], fields: ["id", "tech"], limit: 1000000 })].map((pad) => [pad.id, pad.tech.split(" ").filter(Boolean)]));
+      tech ??= new Map([...k.find({ kind: "pad", ref: [...new Set([...plan.values()].filter((one) => one.kind === "pad").map((one) => one.name.slice(0, one.name.lastIndexOf("."))))], fields: ["id", "tech"], limit: 1000000 })].map((pad) => [pad.id, pad.tech.split(" ").filter(Boolean)]));
       return tech.get(id) ?? [];
     };
     const groups = new Map();
@@ -611,6 +624,7 @@
     const seats = shifted.length ? layouts().padRows(shifted) : [];
     const reply = calls.length && k.apply(calls, options === undefined ? undefined : how);
     const routes = shifted.length ? layouts().follow(shifted, seats) : undefined;
+    if (!how.preview) warnSplitPads([...plan.values()]);
     const names = [...new Set([...plan.values()].map((row) => row.name))];
     return { patched: plan.size, names: names.length > 24 ? [...names.slice(0, 24), `${names.length - 24} more`] : names, ...(twins.length ? { same_symbol_also: twins } : {}), ...(apart.length ? { symbols_moved_apart: apart } : {}), ...(routes ? { routes } : {}), ...(Object.keys(moved).length ? { pins_moved: moved } : {}), ...(Object.keys(lost).length ? { pins_gone: lost } : {}), ...(options?.preview ? { preview: reply } : {}) };
   };
@@ -726,9 +740,8 @@
         continue;
       }
       if (row.kind === "pad") {
-        const number = row.number ?? row.pad?.slice(row.ref.length + 1);
         if (wanted === null) problems.push({ at, why: "a pad leaves with its footprint; change the footprint in the library" });
-        else legacy.push([`${row.ref}.${number}`, whole(row, alias(wanted))]);
+        else legacy.push([row.id, whole(row, alias(wanted))]);
         continue;
       }
       if (row.kind === "pin") {

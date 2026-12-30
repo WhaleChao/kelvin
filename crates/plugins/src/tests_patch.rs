@@ -117,6 +117,15 @@ if (kind === "sheet") { asked.sheet = "/S9/"; delete asked.page; }
 if (kind === "power" || kind === "symbol") { asked.rot = asked.angle; delete asked.angle; }
 return {kind, wrong: Object.entries(asked).filter(([key, value]) => !same(now[key], value)).map(([key, value]) => `${key} is ${JSON.stringify(now[key])}, asked ${JSON.stringify(value)}`)};"#;
 
+const TWINS: &str = r#"const pads = () => [...kelvin.find({kind:"pad", ref:"R1", fields:["id","number","w","h"]})];
+kelvin.patch(pads()[1].id, {number: "1"});
+const [first, second] = pads();
+kelvin.patch(first.id, {w: 3});
+kelvin.patch(kelvin.find({kind:"pad", ref:"R1.1"})[1], {w: 2.2});
+kelvin.patch("R1.1", {net: "GND"});
+kelvin.patch(first.id, {net: "VCC"});
+return {pads: pads().map(r => [r.w, r.h])};"#;
+
 fn written(engine: &mut Engine, dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
     engine.save().unwrap();
     let mut files: Vec<_> = std::fs::read_dir(dir)
@@ -176,4 +185,9 @@ fn every_kind_that_find_returns_is_changed_by_its_own_field_names_and_undone() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let outcome = go(&mut engine, TWINS, Mode::Apply);
+    let warnings = outcome.logs.warnings.clone();
+    assert!(warnings.len() == 1 && warnings[0].contains("\"R1.1\" changes every pad"), "{warnings:?}");
+    let twins = value(outcome);
+    assert_eq!(twins["pads"], serde_json::json!([[3, 3], [2.2, 2.2]]), "{twins}");
 }

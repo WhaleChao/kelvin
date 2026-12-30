@@ -85,6 +85,7 @@ mod pcb_microwave;
 mod pcb_style;
 mod pcb_unroute;
 mod pcb_corner;
+pub mod pcb_point_drag;
 mod pcb_embedded;
 mod pcb_marker;
 mod sch_symbol_editor;

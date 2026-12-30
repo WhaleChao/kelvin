@@ -243,7 +243,7 @@ shell/tools/meander.rs	whole design	1
 shell/tools/mod.rs	file	1
 shell/tools/pick.rs	whole design	1
 shell/tools/point_edit.rs	file	2
-shell/tools/point_edit.rs	whole design	14
+shell/tools/point_edit.rs	whole design	12
 shell/tools/point_edit/polygon.rs	whole design	1
 shell/tools/probe.rs	whole design	1
 shell/tools/route.rs	whole design	1

@@ -265,7 +265,7 @@ use classified::{Class, classified};
 use keymap::{Action, Keymap};
 use model::{Document, Units, length};
 use open::{Look, Opened, Opening};
-use rebuild::{board_change, board_only, built_document, carry_over, fresh_sheets, sheet_scene};
+use rebuild::{board_change, built_document, carry_over, fresh_sheets, leaves_sheets, sheet_scene};
 use scene_table::{select_first_component, select_footprints};
 use pcb::{Connected, Pcb, Rebuild, spawn_connectivity, spawn_rebuild, visible_layers};
 use sheets::Sheets;

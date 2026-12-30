@@ -261,8 +261,27 @@
     net: row.net, from: row.from_name, to: row.to_name, kind: row.kind, why: row.reason, blocker: row.blocker, fix: row.fix,
     ends: [row.at, row.to].map((at) => at.map((nm) => nm / 1e6)),
   });
-  const reroute_nets = (names_, seconds, region, widths = {}, sides = new Map()) => {
-    const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
+  const planesLeftOut = (planned) => {
+    const copper = k.layers().layers.filter((layer) => layer.copper).map((layer) => layer.name);
+    const points = (k.board.outline().polygons ?? []).flatMap((polygon) => polygon.outline ?? []);
+    const span = (all) => Math.max(...all) - Math.min(...all);
+    const half = points.length ? span(points.map((p) => p[0] / 1e6)) * span(points.map((p) => p[1] / 1e6)) / 2 : 0;
+    const zones = [...k.find({ kind: "zone", fields: ["net", "layers", "keepout", "teardrop", "x1", "y1", "x2", "y2"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
+    const tracks = [...k.find({ kind: "track", fields: ["net", "layer"], limit: 1000000 })];
+    const left = copper.filter((layer) => {
+      if (layer === "F.Cu" || layer === "B.Cu") return false;
+      const here = zones.filter((zone) => String(zone.layers).split(" ").includes(layer));
+      const later = planned?.layers.includes(layer);
+      const covered = later || here.length && here.reduce((sum, zone) => sum + (zone.x2 - zone.x1) * (zone.y2 - zone.y1), 0) >= half;
+      const poured = new Set([...here.map((zone) => zone.net), ...(later ? [planned.net] : [])]);
+      return covered && !tracks.some((track) => track.layer === layer && !poured.has(track.net));
+    });
+    if (!left.length) return {};
+    const note = `tracks were kept off ${left.join(", ")}, which pours cover as planes; board.autoroute with layers: ${JSON.stringify(copper)} can use ${left.length > 1 ? "them" : "it"}`;
+    return { layers: copper.filter((layer) => !left.includes(layer)), note };
+  };
+  const reroute_nets = (names_, seconds, region, widths = {}, sides = new Map(), layers) => {
+    const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)), ...(layers ? { layers } : {}) };
     if (region?.items) Object.assign(args, region);
     else if (region) args.region_mm = region;
     else if (names_) args.nets = names_;
@@ -309,14 +328,14 @@
     return vias;
   };
 
-  const join_plane = (net) => {
+  const join_plane = (net, layers) => {
     const vias = fanout_net(net);
     const apart = () => k.board.opens({ nets: [net], limit: 100 }).edges.length;
     let open = apart();
     for (const aside of [false, true]) {
       if (!open) break;
       k.attempt(() => {
-        const route = () => reroute_nets([net], 20);
+        const route = () => reroute_nets([net], 20, undefined, {}, new Map(), layers);
         if (aside) suspended(route);
         else {
           route();
@@ -375,7 +394,8 @@
     if (o.class !== undefined && (!isObject(o.class) || typeof o.class.name !== "string")) throw refuse(target, `class is ${shown(o.class)}; expected {name, track_mm, clearance_mm, via_mm, via_drill_mm, nets: [patterns]}`, REROUTE_HINT);
     const seconds = o.max_seconds === undefined ? 60 : number(target, "max_seconds", o.max_seconds, REROUTE_HINT);
     const picked = resolve(target, o);
-    return finish(guarded(deps, { opens: false }, (before) => {
+    const spared = planesLeftOut();
+    const done = guarded(deps, { opens: false }, (before) => {
       if (o.class) {
         const { nets: _, name, ...sizes } = o.class;
         k.setup({ net_classes: { classes: [{ name, ...sizes }], patterns: picked.names.map((pattern) => ({ pattern, netclass: name })) } });
@@ -392,9 +412,9 @@
         const names = planes.length
           ? (picked.names ?? Object.keys(k.board.opens({ limit: 0 }).nets)).filter((net) => !planes.some((plane) => plane.net === net))
           : picked.names;
-        const route = () => names && !names.length ? { routed: 0, vias: 0, failed: [] } : reroute_nets(names, seconds, picked.box, widths, sides);
+        const route = () => names && !names.length ? { routed: 0, vias: 0, failed: [] } : reroute_nets(names, seconds, picked.box, widths, sides, spared.layers);
         const done = quiet ? suspended(route) : { value: route(), again: [] };
-        for (const plane of planes) join_plane(plane.net);
+        for (const plane of planes) join_plane(plane.net, spared.layers);
         return { routed: { ...done.value, vias: done.value.vias + vias }, again: done.again };
       };
       const planes = quiet && !picked.box && k.board.opens({ limit: 0 }).total <= PLANE_FIRST_MOST ? pours.filter((pour) => !picked.names || picked.names.includes(pour.net)) : [];
@@ -409,7 +429,7 @@
       if (o.refill !== false && !quiet) k.apply("zone.fill", {});
       const cut = picked.joined ? Object.keys(k.board.opens({ limit: 0 }).nets).filter((net) => picked.joined.includes(net)) : [];
       if (cut.length) {
-        const more = reroute_nets(cut, 20, undefined, widths, sides);
+        const more = reroute_nets(cut, 20, undefined, widths, sides, spared.layers);
         routed.vias += more.vias;
         routed.failed = [...routed.failed, ...more.failed];
         k.apply("zone.fill", {});
@@ -422,13 +442,15 @@
         reply.failed = routed.failed.slice(0, 8).map(failedRow);
         reply.finish = FINISH;
       }
+      if (routed.failed.length && spared.note) reply.planes_left_out = spared.note;
       if (o.fix_thermals !== false && pours.length) {
         const solid = solidify(deps);
         if (solid.length) reply.solid_pads = solid;
       }
       reply.opens_before = before.opens;
       return reply;
-    }), target);
+    });
+    return finish(done.rolled_back && spared.note ? { ...done, planes_left_out: spared.note } : done, target);
   };
 
   const SPACING_HINT = 'kelvin.rules([{name: "isolation", between: [["GND", "+5V"], ["HV*", "MOTOR"]], mm: 6.4}, {name: "mains to the rest", between: ["MAINS_*", "!MAINS_*"], mm: 6}, {name: "mains", nets: ["MAINS_*"], vias: false, layers: ["F.Cu", "B.Cu"], edge_mm: 5, width_mm: 1.5}])';
@@ -674,16 +696,17 @@
         return [...items];
       };
       const items = rest.length ? left(rest) : [];
-      const runs = [whole.length && reroute_nets(whole, seconds, undefined, widths), items.length && reroute_nets(undefined, seconds, { items }, widths)].filter(Boolean);
+      const runs = [whole.length && reroute_nets(whole, seconds, undefined, widths, new Map(), spared.layers), items.length && reroute_nets(undefined, seconds, { items }, widths, new Map(), spared.layers)].filter(Boolean);
       let failed = runs.flatMap((run) => run.failed);
       for (const shove of [false, true]) {
         const again = failed.length ? left([...new Set(failed.map((row) => row.net))]) : [];
-        if (again.length) failed = reroute_nets(undefined, 15, { items: again, shove }, {}).failed;
+        if (again.length) failed = reroute_nets(undefined, 15, { items: again, shove }, {}, new Map(), spared.layers).failed;
       }
       return { failed, high_voltage: runs.map((run) => run.high_voltage).find(Boolean) };
     };
     const stood = k.board.opens({ limit: 0 }).nets;
     const loose = new Set(dangling());
+    const spared = planesLeftOut();
     if (gone.size) k.apply("item.delete", { ids: [...gone].map((row) => row.id) });
     const poured = new Set(pourNets().map((row) => row.net));
     const signals = nets.filter((net) => !poured.has(net));
@@ -700,7 +723,7 @@
     trim(loose, routed.failed.map((row) => row.net));
     k.apply("board.tidy_silkscreen", { refs: [...new Set(padRows(refs).map((pad) => pad.ref))], rotate: true, apply: true });
     const open = routed.failed.map((row) => ({ net: row.net, from: row.from, to: row.to, why: row.why }));
-    return { rerouted: nets, ...(open.length ? { open } : {}), ...(routed.high_voltage ? { high_voltage: routed.high_voltage } : {}) };
+    return { rerouted: nets, ...(open.length ? { open, ...(spared.note ? { planes_left_out: spared.note } : {}) } : {}), ...(routed.high_voltage ? { high_voltage: routed.high_voltage } : {}) };
   };
 
   const CONVERGE_HINT = 'kelvin.converge({budget_s: 60, max_iters: 6, lock: ["J1", "USB_*"]})';
@@ -966,5 +989,5 @@
     return lines.join("\n");
   };
 
-  return { place_group, arrange, decouple, fanout, reroute, autoroute, spacing, converge, read, follow, padRows, text, silkStyle, plane_vias, join_plane, PLANE_FIRST_MOST };
+  return { place_group, arrange, decouple, fanout, reroute, autoroute, spacing, converge, read, follow, padRows, text, silkStyle, plane_vias, join_plane, planesLeftOut, PLANE_FIRST_MOST };
 })();

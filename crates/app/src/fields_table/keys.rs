@@ -31,7 +31,7 @@ fn leaves_by_key(action: Action) -> bool {
 }
 
 fn of_the_canvas(action: Action) -> bool {
-    matches!(action, Action::Delete | Action::Cut | Action::Copy | Action::Rotate)
+    matches!(action, Action::Delete | Action::Cut | Action::Copy | Action::Paste | Action::Rotate)
 }
 
 pub fn takes(s: &mut State, action: Action) -> bool {

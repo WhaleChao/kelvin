@@ -691,7 +691,7 @@ fn the_handles_of_a_pad_in_an_open_library_footprint_resize_it_around_its_hole_a
 
     assert_eq!(handles(&engine, PAD_1), json!([[-1_500_000, -500_000], [-500_000, -500_000], [-500_000, 500_000], [-1_500_000, 500_000]]));
     let mut dragged = Dragged::grab(engine.design(), Kiid::parse(PAD_1).unwrap()).unwrap();
-    dragged.drag(Edited::Point(2), V2::new(500_000, 2_000_000));
+    dragged.drag(Edited::Point(2), V2::new(500_000, 2_000_000), "");
     apply(&mut engine, "board_item.move_point", json!({ "id": PAD_1, "point": 2, "to": [500_000, 2_000_000] }));
     let resized = pad(&engine, PAD_1);
     assert_eq!(dragged.edit_points()["points"], handles(&engine, PAD_1), "the release leaves the pad where the drag showed it");

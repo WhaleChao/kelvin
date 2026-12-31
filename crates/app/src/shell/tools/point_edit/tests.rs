@@ -64,9 +64,7 @@ fn dragging_a_point_of_a_rectangle_a_circle_a_line_an_arc_a_polygon_and_a_zone_m
         let after = drag_point_by(&mut s, id, index, step);
         let reached = points(&s, id);
         assert_ne!(reached[index], before[index], "{command}: the point moved");
-        if matches!(command, "board.add_polygon" | "board.add_zone") {
-            assert_eq!(s.engine.as_ref().map(kelvin_engine::core::Engine::revision), revision, "{command}: the design waits for the release");
-        }
+        assert_eq!(s.engine.as_ref().map(kelvin_engine::core::Engine::revision), revision, "{command}: the design waits for the release");
         release(&mut s);
         assert_eq!(points(&s, id), reached, "{command}: the release keeps the shape that the drag showed");
         assert!((after.x - (before[index].x + step.x)).abs() <= grid && (after.y - (before[index].y + step.y)).abs() <= grid, "{command}: the point follows the pointer, snapped to the grid");

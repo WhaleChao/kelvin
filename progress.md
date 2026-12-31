@@ -1,5 +1,9 @@
 # Progress
 
+## Edit handles, 31 December
+
+[For #297](docs/progress/050-handles.md), all point editors keep the newest move for the next frame. Board drawing shapes now commit on release. The Windows line drag saved identical bytes and cut peak backlog from 6.55 s to 24 ms.
+
 ## Editor workflow 0.3.3, 30 December
 
 [Approved scope and verification](docs/progress/feel033.md) · Work continues on ux/editor-feel-033 from b670284999. Windows and Linux evidence covers selection, editing, navigation, View only, library repair, grid alignment, [Undo and draft recovery](docs/progress/feel033-undo.md), [wiring and copper](docs/progress/feel033-wiring.md), [routing through two vias](docs/progress/feel033-routing.md) and [part placement](docs/progress/feel033-place.md). [Board rotation](docs/progress/feel033-rotation.md) passed the first geometry and GPU comparisons. [Workspace recovery](docs/progress/feel033-workspace.md) now covers three process starts, split views, missing sheets and invalid cameras. The latest passes cover [measurement entry](docs/progress/feel033.md#measurement-entry), project controls and [first launch](docs/progress/feel033-start.md). [Proposal review](docs/progress/feel033-review.md) keeps Accept out of the path of a second click and guards key repeat. [Setup fields](docs/progress/feel033-settings.md) now keep invalid edits out of saved files. [Plugin setup](docs/progress/feel033-plugins.md) passed installation, consent and removal for 20 pinned packages on Linux. Runtime setup, plugin actions and the integrated replay are in progress.

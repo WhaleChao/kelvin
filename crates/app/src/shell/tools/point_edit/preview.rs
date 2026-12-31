@@ -6,6 +6,7 @@ use kelvin_engine::geom::V2;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::layer::{B_CU, F_CU};
 use kelvin_engine::pcb::point_editor::Edited;
+use kelvin_engine::pcb::shape::ShapeType;
 use rune::{Color, El, Shape, canvas};
 use serde_json::Value;
 
@@ -59,12 +60,12 @@ pub(super) fn show(s: &mut State, moves: &[Move]) -> bool {
         return true;
     }
     preview.dragged = preview.grabbed.clone();
-    for &(target, to, _) in moves {
+    for &(target, to, ref call) in moves {
         let edited = match target {
             Target::Point(index) => Edited::Point(index),
             Target::Line(index) => Edited::Line(index),
         };
-        preview.dragged.drag(edited, to);
+        preview.dragged.drag(edited, to, call.args["arc_mode"].as_str().unwrap_or_default());
     }
     preview.points = preview.dragged.edit_points();
     preview.moves = moves.to_vec();
@@ -95,21 +96,38 @@ fn hide(s: &mut State, ids: &[Kiid]) {
 
 pub(super) fn overlay(s: &State) -> Vec<El> {
     let Some((_, preview)) = active(s).filter(|(_, preview)| !preview.moves.is_empty()) else { return Vec::new() };
-    let (outlines, layer, filled) = match &preview.dragged {
-        Dragged::Zone(zone) => (zone.outline.iter().map(|chain| chain.points.to_vec()).collect(), None, false),
-        Dragged::Polygon(shape) => (shape.base.poly.iter().flatten().map(|chain| chain.points.to_vec()).collect(), Some(shape.layer), shape.base.is_any_fill()),
-        Dragged::Pad(pad) => (pad_tool::outlines(pad), Some(if pad.padstack.layer_set.contains(F_CU) { F_CU } else { B_CU }), true),
+    let project = |at| screen(s, editor(s).mirror(s, at));
+    let path = |points: &[V2]| points.iter().copied().map(project).collect::<Vec<_>>();
+    let (outlines, layer, filled, closed) = match &preview.dragged {
+        Dragged::Zone(zone) => (zone.outline.iter().map(|chain| path(&chain.points)).collect(), None, false, true),
+        Dragged::Shape(shape, error) => {
+            let base = &shape.base;
+            let (paths, closed) = match base.shape {
+                ShapeType::Segment => (vec![path(&[base.start, base.end])], false),
+                ShapeType::Rectangle => (vec![path(&base.rect_corners())], true),
+                ShapeType::Circle => {
+                    let [x, y] = project(base.start);
+                    let [a, b] = project(base.end);
+                    (vec![super::super::draw::circle([x, y], (a - x).hypot(b - y))], true)
+                }
+                ShapeType::Arc => (vec![super::arc_screen_points(project(base.start), project(base.arc_mid()), project(base.end))], false),
+                ShapeType::Bezier => (vec![path(&base.bezier_points(*error))], false),
+                ShapeType::Ellipse | ShapeType::EllipseArc => (vec![path(&base.ellipse_points(*error))], base.shape == ShapeType::Ellipse),
+                ShapeType::Poly => (base.poly.iter().flatten().map(|chain| path(&chain.points)).collect(), true),
+            };
+            (paths, Some(shape.layer), base.is_any_fill(), closed)
+        }
+        Dragged::Pad(pad) => (pad_tool::outlines(pad).iter().map(|outline| path(outline)).collect(), Some(if pad.padstack.layer_set.contains(F_CU) { F_CU } else { B_CU }), true, true),
     };
     let c = &s.theme.c;
     let ink = layer.map_or(c.accent, |layer| s.layer_color(LayerId(layer.0 as u8)));
     let halo = Color { a: 0.7, ..c.ground };
     let mut shape = Shape::new();
-    for outline in outlines {
-        let shown: Vec<[f32; 2]> = outline.into_iter().map(|at: V2| screen(s, editor(s).mirror(s, at))).collect();
+    for shown in outlines {
         if filled {
             shape = shape.fill(shown.clone(), ink.alpha(draw_marks::PREVIEW_FILL));
         }
-        shape = halo_stroke(shape, shown, true, draw_marks::PREVIEW_OUTLINE, ink, halo);
+        shape = halo_stroke(shape, shown, closed, draw_marks::PREVIEW_OUTLINE, ink, halo);
     }
     let mut out = vec![canvas(shape).key("point-preview").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
     if let Dragged::Pad(pad) = &preview.dragged {

@@ -95,6 +95,7 @@ pub struct PointEdit {
     constrainer: V2,
     grab: V2,
     last: Option<Seen>,
+    pending: Option<([f32; 2], Mods)>,
     polygon: Option<Box<polygon::PolygonLine>>,
     preview: Option<Box<preview::Preview>>,
 }
@@ -207,7 +208,7 @@ pub fn begin(s: &mut State, press: [f32; 2]) -> bool {
         _ => None,
     };
     let preview = if source == Source::Board { preview::grab(s, id) } else { None };
-    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, polygon, preview }));
+    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, pending: None, polygon, preview }));
     true
 }
 
@@ -219,6 +220,9 @@ fn seen(s: &State, point: [f32; 2], mods: Mods) -> Seen {
 pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
     let seen = seen(s, point, mods);
     let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    if edit.last == Some(seen) {
+        return false;
+    }
     edit.last = Some(seen);
     if edit.polygon.is_some() {
         return polygon::moved(s, point, mods);
@@ -328,17 +332,31 @@ fn constrained(s: &State, constraint: EditConstraint, to: V2, kind: GridHelperGr
     if f64::from(projected.x - anchor.x).hypot(f64::from(projected.y - anchor.y)) > tolerance { constrained } else { projected }
 }
 
-pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
+pub(super) fn queue(s: &mut State, point: [f32; 2], tx: &mut rune::Tx) -> bool {
+    let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    if edit.pending.replace((point, tx.mods())).is_none() {
+        tx.wake_after(std::time::Duration::ZERO);
+    }
+    true
+}
+
+pub(super) fn flush(s: &mut State) -> bool {
+    let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    let Some((point, mods)) = edit.pending.take() else { return false };
+    moved(s, point, mods)
+}
+
+pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
     match d.phase {
         Phase::Down => {}
         Phase::Move => {
-            let handled = matches!(&s.tools.active, Some(Active::PointEdit(edit)) if edit.last == Some(seen(s, [d.x, d.y], mods)));
-            if !handled {
-                moved(s, [d.x, d.y], mods);
-            }
+            queue(s, [d.x, d.y], tx);
         }
         Phase::Up if d.cancelled() => cancel(s),
-        Phase::Up => release(s),
+        Phase::Up => {
+            moved(s, [d.x, d.y], tx.mods());
+            release(s);
+        }
     }
 }
 

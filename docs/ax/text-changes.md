@@ -85,3 +85,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - 644e613ae86275a16b813e3b97b2374aaaa45b1c398f99de3f727ee974785604 adds `case` to the views of the picture tool, so an agent can look at the case that it built. The tool list goes from 11,582 to 11,589 bytes and the instructions stay at 1,060.
 
 2026-12-30 b0084d509747721128edba9779a34f6d109db48349f79006722df7926030ee5a adds assembly, hide and mark to render and shortens the do description.
+
+2026-12-31 a66ed3b21162deafbbb1dc5d239b48aeba5d3bc9288be282d0f6bfc2f221db11 adds a ROUTE line: all open nets in one autoroute call, converge to finish, no hand-written router or solver. An agent on 0.3.4 routed in stages and wrote its own router and voltage-drop solver, because the text never named converge. Three rare options (DXF marks, cutout trace, rules refill) leave the text; search still gives them. The tool list goes from 11,593 to 11,600 bytes.

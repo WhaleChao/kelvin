@@ -2136,3 +2136,15 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Test: `the_library_manager_reads_a_database_row_and_resolves_the_source_symbols`
 - Outputs: a library that is not allowed shows an error in place of its symbols.
 - Decided: pending review upstream, 2026-12-30.
+
+### A project's own git settings do not start programs
+
+- Lane: outside contribution
+- Reason class: cannot exist outside KiCad
+- KiCad source: `common/git/`, which uses libgit2. libgit2 runs no hook, no file monitor and no filter program.
+- KiCad does: nothing with those settings.
+- Kelvin does: it runs the `git` program, which obeys them. `Programs` (`crates/engine/src/vcs/programs.rs`) reads the repository's own configuration first. Hooks, the file monitor and `textconv` programs from it are off. An operation that would start a filter, merge driver, credential helper or another program from the repository's own configuration, or from the configuration of one of its submodules, is refused, and so is a push with a pre-push hook. The local history in `.history` runs none of them and never refuses. `git config --global --add kelvin.trustedRepository <folder>` brings git's normal behavior back for one repository.
+- Why: opening a project from a ZIP file or a shared folder ran a program that the project named.
+- Test: `programs_named_by_a_project_s_own_git_settings_do_not_run`
+- Outputs: none differ.
+- Decided: pending review upstream, 2026-12-30.

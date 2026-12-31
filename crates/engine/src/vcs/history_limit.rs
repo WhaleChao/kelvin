@@ -145,7 +145,7 @@ impl LocalHistory {
         if stop.load(Ordering::Acquire) {
             return Ok(());
         }
-        let mut child = self.git.command(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(VcsError::Launch)?;
+        let mut child = self.git.command(args)?.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(VcsError::Launch)?;
         let (stdin, stderr) = (child.stdin.take(), child.stderr.take());
         let writer = std::thread::spawn(move || stdin.map_or(Ok(()), |mut pipe| pipe.write_all(input.as_bytes())));
         let reader = std::thread::spawn(move || stderr.map(std::io::read_to_string));

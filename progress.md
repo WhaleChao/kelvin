@@ -6,7 +6,7 @@ Merged #317. The Mac cold launch check still needs a packaged build. On #316 at 
 
 Chat users can review a pasted image beside a link and reopen it without leaving the board. Linux headless renders chat316-normal.png, chat316-dark.png, chat316-small.png and chat316-smalldark.png show the thumbnail, URL and composer at 1440 × 900 and 960 × 640. The viewer controls and image fit in chat316-viewer.png. Grade A for these states. The fixture used the editor reference as a pasted image. Native clipboard and browser launch remain unchecked.
 
-#319 is in the integration branch. The Linux editor wrote after-close316.png with its terminal closed. The theme, words and file-size checks found zero problems. Check draft recovery and polygon previews before merging. #315 stays separate pending routing fixes.
+#319 is in the integration branch. The Linux editor wrote after-close316.png with its terminal closed. The theme, words and file-size checks found zero problems. All 12 source checks passed at 0c5ced8ac8. After integrating #323 the new Chief stderr replay passed against the real Linux runner, and test-bar, swallow and file-size found zero problems. Check draft recovery and polygon previews before merging. #315 stays separate pending routing fixes.
 
 ## Editor workflow 0.3.3, 30 December
 

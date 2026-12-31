@@ -26,6 +26,7 @@ pub(super) use super::pcb_route_contract::AUTOROUTE;
 use super::job::{Job, Phase, Stop};
 
 mod checkpoint;
+mod quality;
 mod costs;
 pub(super) mod contact_width;
 pub(in crate::core) mod draft;

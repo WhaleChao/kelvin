@@ -158,6 +158,12 @@ impl PlaneMap {
         map
     }
 
+    pub(in crate::core) fn has_ground(&self, layer: PcbLayerId, names: &[String]) -> bool {
+        self.adjacent.get(&layer).is_some_and(|planes| planes.iter().any(|key| {
+            self.copper[key].outlines.iter().any(|&(_, net, _, _)| net > 0 && crate::ax::review::ground_named(&names[net as usize]))
+        }))
+    }
+
     pub(in crate::core) fn reference(&self, layer: PcbLayerId, at: V2) -> i32 {
         let Some(planes) = self.adjacent.get(&layer) else { return 0 };
         planes.iter().map(|key| self.copper[key].covers(at)).find(|&net| net > 0).unwrap_or(-1)

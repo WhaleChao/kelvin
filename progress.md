@@ -1,5 +1,13 @@
 # Progress
 
+## Agent routing, 31 December
+
+On the USB hub, `kelvin.converge` cut the open connections from three to one. A retry on `/PCDET` closed the last one. The saved board still missed the requested differential geometry. In a separate replay, 20 of 30 pairs measured by the router exceeded their length limits. The agent reply now reports the largest excess and flags runs that left routed pairs unchecked. A narrow board reproduced the missed 8 mm mismatch on `USB_P1` and `USB_N1`. The same board now shows the pair and its limit. The check concerns copper length. Impedance and operation under load remain unverified.
+
+The tuner had rejected six connected SuperSpeed sections because the track ends overlapped without sharing an exact point. It now measures all 35 sections on the saved board. The centered and offset fixtures both measured 20 mm through one via. A gap at the trace or via still reported one open. Repair now preserves numbered pairs, reroutes other signal nets on moved parts and uses the failures from the accepted restart.
+
+On Linux, 116 agent, 77 CLI and 210 plugin tests passed. The plugin suite passed again after the contact fix. The agent-text, comments, file-size, dup-fn, dead-pub, test-bar and swallow checks passed. Next, check width, gap and the return path when selecting routes. An equal number of opens can hide a worse pair.
+
 ## Editor workflow 0.3.3, 30 December
 
 [Approved scope and verification](docs/progress/feel033.md) · Work continues on ux/editor-feel-033 from b670284999. Windows and Linux evidence covers selection, editing, navigation, View only, library repair, grid alignment, [Undo and draft recovery](docs/progress/feel033-undo.md), [wiring and copper](docs/progress/feel033-wiring.md), [routing through two vias](docs/progress/feel033-routing.md) and [part placement](docs/progress/feel033-place.md). [Board rotation](docs/progress/feel033-rotation.md) passed the first geometry and GPU comparisons. [Workspace recovery](docs/progress/feel033-workspace.md) now covers three process starts, split views, missing sheets and invalid cameras. The latest passes cover [measurement entry](docs/progress/feel033.md#measurement-entry), project controls and [first launch](docs/progress/feel033-start.md). [Proposal review](docs/progress/feel033-review.md) keeps Accept out of the path of a second click and guards key repeat. [Setup fields](docs/progress/feel033-settings.md) now keep invalid edits out of saved files. [Plugin setup](docs/progress/feel033-plugins.md) passed installation, consent and removal for 20 pinned packages on Linux. Runtime setup, plugin actions and the integrated replay are in progress.

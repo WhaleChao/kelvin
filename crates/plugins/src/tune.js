@@ -19,7 +19,7 @@
       const at = (x, y, layer) => {
         const key = `${Math.round(x * 1e3)},${Math.round(y * 1e3)}`;
         const held = corners.get(key) ?? corners.set(key, []).get(key);
-        const same = held.find((one) => nodes[one].layer === layer || nodes[one].layer === "*");
+        const same = held.find((one) => nodes[one].layer === layer);
         if (same !== undefined) return same;
         held.push(nodes.length);
         return nodes.push({ x, y, layer, to: [] }) - 1;
@@ -28,7 +28,6 @@
         nodes[a].to.push([b, length, track]);
         nodes[b].to.push([a, length, track]);
       };
-      for (const via of vias) at(via.x, via.y, "*");
       const tips = tracks.flatMap((track) => [[track.x1, track.y1, track.layer], [track.x2, track.y2, track.layer]]);
       for (const track of tracks) {
         const [dx, dy] = [track.x2 - track.x1, track.y2 - track.y1];
@@ -50,12 +49,35 @@
           [from, done] = [next, share];
         }
       }
+      const loose = [];
+      for (const [i, node] of nodes.entries()) {
+        if (node.to.length !== 1) continue;
+        const track = node.to[0][2];
+        for (const j of loose) {
+          const other = nodes[j];
+          const tip = other.to[0][2];
+          if (node.layer !== other.layer || track === tip) continue;
+          const distance = Math.hypot(node.x - other.x, node.y - other.y);
+          if (distance <= (track.width + tip.width) / 2) link(i, j, distance);
+        }
+        loose.push(i);
+      }
+      for (const via of vias) {
+        const layers = via.layers.split(" ");
+        const center = at(via.x, via.y, layers[0]);
+        for (const layer of layers.slice(1)) link(center, at(via.x, via.y, layer), 0);
+        for (const i of loose) {
+          const node = nodes[i];
+          const distance = Math.hypot(node.x - via.x, node.y - via.y);
+          if (distance > 0 && distance <= via.size / 2 && layers.includes(node.layer)) link(center, i, distance);
+        }
+      }
       const inner = nodes.length;
       const [start, goal] = ends.map((pad) => {
         const own = nodes.push({ to: [] }) - 1;
         for (let one = 0; one < inner; one++) {
           const away = Math.hypot(nodes[one].x - pad.x, nodes[one].y - pad.y);
-          if (away <= Math.max(pad.w, pad.h) / 2 && (nodes[one].layer === "*" || touches(pad, nodes[one].layer))) link(own, one, away);
+          if (away <= Math.max(pad.w, pad.h) / 2 && touches(pad, nodes[one].layer)) link(own, one, away);
         }
         return own;
       });
@@ -80,7 +102,7 @@
       return { length: far[goal], tracks: [...used] };
     };
 
-    const viasOf = (net) => [...k.find({ kind: "via", fields: ["net", "x", "y"], limit: EVERY })].filter((via) => net === undefined || via.net === net);
+    const viasOf = (net) => [...k.find({ kind: "via", fields: ["net", "x", "y", "size", "layers"], limit: EVERY })].filter((via) => net === undefined || via.net === net);
     const tracksOf = (net) => [...k.find({ kind: "track", net, fields: TRACK, limit: EVERY })].filter((track) => track.net === net);
     const route = (pads) => {
       const path = shortest(pads, tracksOf(pads[0].net), viasOf(pads[0].net));
@@ -90,7 +112,7 @@
     };
 
     const partnerOf = (net, among) => {
-      const swaps = [[/\+$/, "-"], [/P$/, "N"], [/p$/, "n"], [/\+([^+]*)$/, "-$1"], [/_P_/, "_N_"]];
+      const swaps = [[/\+$/, "-"], [/P([0-9_]*)$/, "N$1"], [/p([0-9_]*)$/, "n$1"], [/\+([^+]*)$/, "-$1"], [/_P_/, "_N_"]];
       for (const [plus, minus] of swaps) {
         const other = plus.test(net) ? net.replace(plus, minus) : undefined;
         if (other && among.includes(other)) return other;

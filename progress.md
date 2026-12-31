@@ -1,5 +1,11 @@
 # Progress
 
+## Differential pair routing, 31 December
+
+Work in progress on 035-agent-tools. The mesh previously kept fallback traces near their mate only above 2,500 connections. The 838-connection hub missed that path. The saved replay has 100% of measured SuperSpeed copper at the requested width, 40.76% near the requested gap and 43.66% over adjacent ground. Those are physical lengths including partial nets. The agent benchmark and the fixed-board replay are separate comparisons.
+
+The new route search protects assigned pair dimensions, prefers layers near ground and ranks checked alternatives using copper geometry. Pending evidence includes a Linux build, the same-board replay, the checkpoint regression and two new Astra High runs. Benchmark inputs and measurements live under output/pcbench/pd-hub-rerun in the main checkout.
+
 ## Agent routing, 31 December
 
 On the USB hub, `kelvin.converge` cut the open connections from three to one. A retry on `/PCDET` closed the last one. The saved board still missed the requested differential geometry. In a separate replay, 20 of 30 pairs measured by the router exceeded their length limits. The agent reply now reports the largest excess and flags runs that left routed pairs unchecked. A narrow board reproduced the missed 8 mm mismatch on `USB_P1` and `USB_N1`. The same board now shows the pair and its limit. The check concerns copper length. Impedance and operation under load remain unverified.

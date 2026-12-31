@@ -395,20 +395,32 @@ fn tune_pairs(plan: &Plan, board: &Board, inputs: &RouterInputs, spec: &Spec, lo
         if (before[0] - before[1]).abs() > limit {
             let short = group.nets[usize::from(before[1] < before[0])];
             let long = before[0].max(before[1]);
-            let own: Vec<usize> = slots.iter().copied().filter(|&slot| log[slot].of.iter().all(|&index| plan.connections[index].net == short)).collect();
+            let shorter = |change: &BoardChange| matches!(change, BoardChange::Add { item, .. } if item.net() == short);
+            let single = |entry: &Entry| entry.of.iter().all(|&index| plan.connections[index].net == short);
+            let own: Vec<usize> = slots.iter().copied().filter(|&slot| {
+                let entry = &log[slot];
+                single(entry) || entry.changes.iter().all(|c| matches!(c, BoardChange::Add { .. })) && entry.changes.iter().any(shorter)
+            }).collect();
             let shortest = before[0].min(before[1]) + MIN_GAIN;
             let window = Window { min: Some((long - limit).max(shortest)), max: Some(long + limit), rule: String::new() };
             let mut rest = board.clone();
-            for (_, entry) in log.iter().enumerate().filter(|(slot, _)| !own.contains(slot)) {
-                apply_to_board(&mut rest, &entry.changes);
+            let mut laid = Vec::new();
+            for (slot, entry) in log.iter().enumerate() {
+                for change in &entry.changes {
+                    if own.contains(&slot) && (single(entry) || shorter(change)) {
+                        laid.push(change.clone());
+                    } else {
+                        apply_to_board(&mut rest, std::slice::from_ref(change));
+                    }
+                }
             }
-            let laid: Vec<BoardChange> = own.iter().flat_map(|&slot| log[slot].changes.clone()).collect();
             match own.last().filter(|_| !built_on(log, &own)).ok_or_else(|| "the shorter net has no track of its own to tune".to_string()).and_then(|&last| tune(&rest, inputs, &laid, short, &[window], job).map(|tuned| (last, tuned))) {
                 Ok((last, Tuned::Reached { changes, .. })) => {
                     for &slot in &own {
-                        log[slot].changes.clear();
+                        let all = single(&log[slot]);
+                        log[slot].changes.retain(|change| !all && !shorter(change));
                     }
-                    log[last].changes = changes;
+                    log[last].changes.extend(changes);
                     pair.tuned = own;
                 }
                 Ok((_, Tuned::Short { reason, .. } | Tuned::Long { reason, .. })) => pair.unmet = Some(reason),

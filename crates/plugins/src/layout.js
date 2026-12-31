@@ -832,7 +832,7 @@
       const o = options(target, one, ["text", "near", "at_mm", "layer", "size_mm", "angle"], TEXT_HINT);
       if (typeof o.text !== "string" || !o.text.trim()) throw refuse(target, `text is ${shown(o.text)}; expected the words to print`, TEXT_HINT);
       const layer = silk(o.layer ?? "F.SilkS");
-      const ink = style ?? (o.size_mm === undefined && layer.endsWith(".SilkS") ? silkStyle() : undefined);
+      const ink = style ?? (o.size_mm === undefined && layer.endsWith(".SilkS") && k.query("summary").project !== null ? silkStyle() : undefined);
       const size = o.size_mm === undefined ? 1 : number(target, "size_mm", o.size_mm, TEXT_HINT);
       const width = Math.max(mm(size), ink?.width ?? 0);
       const height = Math.max(mm(size), ink?.height ?? 0);

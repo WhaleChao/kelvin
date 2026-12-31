@@ -692,7 +692,8 @@
       const loose = reply[name].some((one) => one.loose != null);
       const kept = shownColumns[wanted].filter((key) => (arcs || (key !== "xm" && key !== "ym")) && (loose || (key !== "loose" && key !== "gap")));
       for (const one of reply[name]) {
-        for (const [key, value] of Object.entries(one)) if (!kept.includes(key) && key !== "dist" && key !== "selector") hide(one, { [key]: value });
+        const visible = one.on === "board" && (wanted === "text" || wanted === "field") ? [...kept, "thickness"] : kept;
+        for (const [key, value] of Object.entries(one)) if (!visible.includes(key) && key !== "dist" && key !== "selector") hide(one, { [key]: value });
       }
       return found(reply, wanted, name);
     }

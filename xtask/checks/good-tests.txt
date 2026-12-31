@@ -168,3 +168,4 @@ crates/plugins/src/tests_build.rs::a_pour_connects_every_ground_pad_and_leaves_n
 crates/engine/src/pcb/zone_fill/dag_tests.rs::a_panic_in_one_zone_reaches_the_caller_and_no_zone_that_reads_it_runs	2026-12-29: a failed triangulation in #234 left other zone workers waiting forever
 xtask/src/release_tests.rs::an_ignored_macos_test_counts_only_on_a_mac_and_the_next_test_always_counts	2026-12-29: the release runner counted a macOS disk image test on Linux and reported a failure when every Linux test passed
 crates/app/src/shell/tools/carry_tests.rs::a_point_drag_never_undoes_an_edit_that_it_did_not_make	2026-12-31: PR #320 review found Undo removed the previous edit during a handle preview and release could commit stale geometry.
+crates/plugins/src/tests.rs::board_and_schematic_reads_are_separate_permissions	2026-12-31: PR #318 made standalone board text require project settings. Board read and write alone failed before the fix.

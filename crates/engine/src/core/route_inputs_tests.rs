@@ -550,11 +550,33 @@ fn a_signal_never_cuts_the_neck_that_joins_two_ground_pads() {
 }
 
 #[test]
-fn a_lone_leg_of_a_pair_breaks_no_pair_rule() {
+fn a_lone_leg_has_no_pair_rule_but_a_retry_follows_a_connected_mate_at_class_width() {
     let items = [outline((96.0, 96.0), (124.0, 114.0)), smd(1, (100.0, 105.0), (1.0, 1.0), "D+"), smd(2, (120.0, 105.0), (1.0, 1.0), "D+"), smd(3, (110.0, 108.0), (1.0, 1.0), "D-")].concat();
     let (mut engine, file) = on_disk("mesh-lone-leg", &items, "(version 1)\n(rule \"u\" (constraint diff_pair_uncoupled (max 1mm)))", "{}");
     let output = run(&mut engine, json!({}));
     assert_eq!(errors(&mut engine, &file, "DiffPairUncoupledLengthTooLong"), 0, "{output}");
+
+    let items = items + &smd(4, (120.0, 108.0), (1.0, 1.0), "D-")
+        + &format!("(segment (start 110 108) (end 120 108) (width 0.33) (layer \"F.Cu\") (net \"D-\") (uuid \"{}\"))", id(7, 1));
+    let project = r#"{"net_settings":{"classes":[{"name":"Default","track_width":0.2},{"name":"USB","diff_pair_width":0.33,"diff_pair_gap":0.15}],"netclass_patterns":[{"netclass":"USB","pattern":"D*"}]}}"#;
+    let (mut engine, _) = on_disk("retry-fixed-mate", &items, "", project);
+    let mate = engine.design().pcb().tracks[0].clone();
+    let mut narrow = json!({"nets":["D+"],"retry":true,"pairs":false,"intent_overrides":[{"net":"D+","width_mm":0.105}]});
+    let refused = engine.apply_batch(&[call("board.autoroute", narrow.clone())]).err().expect("retry narrowed the pair");
+    let reason = refused.error.to_string();
+    assert!(reason.contains("0.33 mm") && reason.contains("0.105 mm"), "{reason}");
+    let mut other = narrow.clone();
+    other["intent_overrides"][0]["net"] = json!("D-");
+    other["plan_only"] = json!(true);
+    assert_eq!(run(&mut engine, other)["nets"][0]["width_nm"], 330000);
+    narrow["intent_overrides"][0]["soft"] = json!(true);
+    narrow["plan_only"] = json!(true);
+    assert_eq!(run(&mut engine, narrow)["nets"][0]["width_nm"], 105000);
+    let output = run(&mut engine, json!({"nets":["D+"],"retry":true,"shove":true}));
+    assert_eq!(output["board_opens"], 0, "{output}");
+    assert_eq!(output["pairs"][0]["pair"], json!(["D+","D-"]), "{output}");
+    assert!(engine.design().pcb().tracks.contains(&mate));
+    assert!(laid(&engine).0.iter().all(|&(_, width)| width == 330_000));
 }
 
 #[test]

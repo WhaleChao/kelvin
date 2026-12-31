@@ -216,6 +216,11 @@
       return !open.length ? done : { ...done, high_voltage: `${open.join(", ")} kept only the spacing of the project's rules; kelvin.spacing sets a larger one` };
     }
   };
+  const OTHER_END = { "+": "-", "-": "+", P: "N", N: "P", p: "n", n: "p" };
+  const paired = (net, netNames) => {
+    const [, base, end, tail] = /^(.*)([+\-PNpn])([\d_]*)$/.exec(net) ?? [];
+    return end !== undefined && netNames.has(base + OTHER_END[end] + tail);
+  };
   const widthsOf = (names_) => {
     const wanted = names_ && new Set(names_);
     const laid = new Map();
@@ -224,9 +229,14 @@
       const lengths = laid.get(net) ?? laid.set(net, new Map()).get(net);
       lengths.set(width, (lengths.get(width) ?? 0) + Math.hypot(x2 - x1, y2 - y1));
     }
-    const tracks = new Map(k.rules().classes.map((one) => [one.name, one.track_mm]));
+    const classes = new Map(k.rules().classes.map((one) => [one.name, one]));
     const nets = [...k.find({ kind: "net", fields: ["net", "class"], limit: 1000000 })];
-    const usual = new Map(nets.map((row) => [row.net, String(row.class).split(",").map((name) => tracks.get(name)).find((width) => width > 0)]));
+    const netNames = new Set(nets.map((row) => row.net));
+    const usual = new Map(nets.map((row) => {
+      const sizes = String(row.class).split(",").map((name) => classes.get(name));
+      if (paired(row.net, netNames) && sizes.some((one) => one?.name !== "Default" && one?.diff_width_mm > 0)) return [row.net, Infinity];
+      return [row.net, sizes.find((one) => one?.track_mm > 0)?.track_mm];
+    }));
     const wide = [...laid].map(([net, lengths]) => [net, [...lengths].sort((a, b) => b[1] - a[1])[0][0]]);
     if (!wanted) {
       const habits = new Map();
@@ -695,11 +705,10 @@
 
   const CONVERGE_HINT = 'kelvin.converge({budget_s: 60, max_iters: 6, lock: ["J1", "USB_*"]})';
 
-  const OTHER_END = { "+": "-", "-": "+", P: "N", N: "P", p: "n", n: "p" };
   const start_over = (keeps, left, deps, first) => {
     const widths = widthsOf();
     const loose = () => ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net", "locked"], limit: 1000000 })].filter((item) => !item.locked && !keeps(item.net, kind)));
-    const route = () => autoroute({ retry: true, max_seconds: Math.max(1, Math.round(left())) }, widths);
+    const route = () => autoroute({ retry: true, pairs: true, max_seconds: Math.max(1, Math.round(left())) }, widths);
     const illegal = () => {
       const now = measure(deps);
       const fresh = added(first, now);
@@ -730,11 +739,7 @@
     const heldNets = new Set(expand(target, locked.filter((name) => !refs.has(name)), CONVERGE_HINT));
     const pouredNets = new Set(pourNets().map((pour) => pour.net));
     const netNames = new Set([...k.find({ kind: "net", fields: ["net"], limit: 1000000 })].map((row) => row.net));
-    const paired = (net) => {
-      const [, base, end, tail] = /^(.*)([+\-PNpn])([\d_]*)$/.exec(net) ?? [];
-      return end !== undefined && netNames.has(base + OTHER_END[end] + tail);
-    };
-    const keeps = (net, kind) => heldNets.has(net) || kind === "via" && pouredNets.has(net) || paired(net);
+    const keeps = (net, kind) => heldNets.has(net) || kind === "via" && pouredNets.has(net) || paired(net, netNames);
     const deadline = Date.now() + budget * 1000;
     const left = () => Math.max(1, (deadline - Date.now()) / 1000);
     const report = { iterations: [], moved: [] };

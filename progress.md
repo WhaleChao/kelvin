@@ -1,5 +1,11 @@
 # Progress
 
+## Pair-aware retries, 31 December
+
+The previous hub run dropped pair mode and narrowed SuperSpeed signals during targeted retries. Named-net retries now default to pair mode. For named nets, the router protects a mate that was complete before the request. Freezing newly laid mates on internal retries raised the full-board replay from 9 to 12 opens, so the router can still move its own new copper. A width below an assigned pair class needs explicit soft mode on the affected net. One gap gets a bounded search beside the finished trace. Swapping the routing order of a single missing leg exhausted the budget on the first attempt, so multi-gap repairs use the ordinary search and check skew afterward.
+
+On the previous hub, both builds restored 5/10 three-pad connections and 1/5 two-pad connections at class width. Both preserved the finished mates. The new build reported three completed pairs over their skew limits and rejected 0.105 mm against a 0.330311 mm class. The regression failed with the guard disabled and passed with it restored. The whole-board replay matches the baseline on all 829/838 connections, nine opens and 19/30 pairs above their router skew limit. Linux passed 83 selected engine tests including both release cases, 117 AX, 77 CLI and 210 plugin tests. The agent-text, comments, file-size, dup-fn, dead-pub, test-bar and swallow checks passed. Fresh Astra High runs are in progress. Evidence lives in output/pcbench/pd-hub-pair-retry in the main checkout.
+
 ## Differential pair routing, 31 December
 
 The first experiment applied stronger ground and coupling preferences during the initial route and left 11 connections open on the USB hub, up from nine. The revised search applies those preferences during refinement. The router protects assigned pair dimensions and checks pair quality when comparing otherwise equal candidates. With the old tie-break restored, the checkpoint regression chose a shorter mismatched route. With the new one, all 41 selected Linux routing tests passed.

@@ -97,3 +97,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 2026-12-31 65d33a85818f9b32ec95e148a9e1796c3fbccc3f7f4cae609e74b7b5caf27429 combines the mounting-hole move option and the project permission for datasheet searches within the existing tool budget.
 
 2026-12-31 c058f8fe32dd2c3ebf7a8639f1f2aec0806ec901a5efea80375d3be036f3e755 keeps the mounting-hole move option and datasheet permissions alongside the routing guide. It points agents to pair tuning and the geometry checks that remain after routing.
+
+2026-12-31 b8bdca1058f5202d41387642611c17455bb2be62eb58023207444c24f49e6b58 tells agents to keep pair routing on and use the assigned width for both legs during retries.

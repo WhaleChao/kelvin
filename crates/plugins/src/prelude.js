@@ -48,7 +48,7 @@
   const inspection = lazy(globalThis.__loadInspect);
   const layouts = lazy(globalThis.__loadLayout);
   const loadPatch = globalThis.__loadPatch;
-  const rowsOfKind = (kind) => call("find", { kind, fields: ["*"], limit: 1000000 })[plural[kind]].map((one) => {
+  const rowsOfKind = (kind, ref) => call("find", { kind, ref, fields: ["*"], limit: 1000000 })[plural[kind]].map((one) => {
     const numbered = kind === "pin" ? "pin" : kind === "pad" || kind === "hole" ? "pad" : undefined;
     if (!numbered || typeof one[numbered] !== "string") return one;
     const ref = one.ref ?? one[numbered].slice(0, one[numbered].lastIndexOf("."));
@@ -1185,6 +1185,7 @@
     });
     const row = item(id);
     if (!row || row.kind !== "shape") throw bad("kelvin.shape.setPoints", `${shown(id)} is not a shape`, 'kelvin.find({kind: "shape"}) lists shapes with ids');
+    if (typeof row.ref === "string") throw bad("kelvin.shape.setPoints", `${shown(id)} is part of footprint ${shown(row.ref)}`, "change the footprint in the library");
     if (row.shape !== "poly" && row.shape !== "line") throw bad("kelvin.shape.setPoints", `a ${row.shape} has no point list to set`, row.shape === "rect" || row.shape === "circle" ? 'edit it with kelvin.apply("item.set", {id, property: "Start X", value: mm(100)})' : "only a poly or a line takes new corners");
     if (row.shape === "line" && corners.length !== 2) throw bad("kelvin.shape.setPoints", `a line takes exactly two points, not ${corners.length}`, "kelvin.shape.setPoints(id, [[100, 100], [130, 145]])");
     const nm = corners.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]);

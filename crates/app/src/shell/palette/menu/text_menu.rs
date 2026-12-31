@@ -56,8 +56,8 @@ pub(in crate::shell) fn open_link(s: &mut State, url: &str, tx: &mut rune::Tx) {
     use crate::shell::feedback::Kind;
     if !web_link(url) {
         s.say(Kind::Info, "Link type not supported", "For security reasons, this type of link can only be copied.");
-    } else if let Err(error) = tx.open_url(url) {
-        s.say(Kind::Info, "Could not open link", error.to_string());
+    } else if tx.open_url(url).is_err() {
+        s.say(Kind::Info, "Could not open link", "Copy the link and paste it into your browser.");
     }
 }
 

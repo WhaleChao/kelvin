@@ -2024,7 +2024,7 @@ KiCad 10.0.8 rebuilds net classes, stackup and board finish from the dialog cont
 - Why: a board of 6.5 MB fills the 100 MB limit in a day. The pack at close then holds the window for 10 s and more, and the desktop offers to kill Kelvin while it rewrites the history that holds the user's unsaved work.
 - Test: `the_size_limit_keeps_the_newest_commits_and_the_tagged_ones` (`crates/engine/src/vcs/tests_savers.rs`) and `a_session_that_ends_without_asking_leaves_the_unsaved_work_to_be_offered` (`crates/app/src/autosave/tests.rs`).
 - Outputs: the storage inside `.history/.git` differs. A history that is smaller for it reaches the limit later, so the trim at close drops old commits later. No commit, message or tag changed.
-- Decided: pending review upstream, 2026-12-26.
+- Decided: 2026-12-31, integration review of #302 in #316.
 
 ### Schematic Save As: the new project lists the new root sheet
 
@@ -2135,7 +2135,7 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Why: a library search ran code from the project folder.
 - Test: `the_library_manager_reads_a_database_row_and_resolves_the_source_symbols`
 - Outputs: a library that is not allowed shows an error in place of its symbols.
-- Decided: 2026-12-31, the owner's order to review and merge the open pull requests.
+- Decided: 2026-12-31, integration review of #308 in #316.
 
 ### A project's own git settings do not start programs
 
@@ -2147,4 +2147,4 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Why: opening a project from a ZIP file or a shared folder ran a program that the project named.
 - Test: `programs_named_by_a_project_s_own_git_settings_do_not_run`
 - Outputs: none differ.
-- Decided: 2026-12-31, the owner's order to review and merge the open pull requests.
+- Decided: 2026-12-31, integration review of #309 in #316.

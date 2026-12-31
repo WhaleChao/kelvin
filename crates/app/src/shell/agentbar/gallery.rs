@@ -11,7 +11,7 @@ use super::super::{icons, image_view::Viewport};
 use super::images::{self, Picture};
 use super::store::Turn;
 use super::{Bar, State, run};
-use crate::theme::{radius, space, step, text as ty};
+use crate::theme::{radius, shadow, size, space, step, stroke, text as ty};
 
 #[derive(Default)]
 pub(in crate::shell) struct Gallery {
@@ -115,14 +115,14 @@ pub(in crate::shell) fn thumbnails(s: &State, gallery: &Gallery, index: usize, i
     let thumbs = &gallery.thumbs;
     let tiles = ids.iter().take(images::COUNT).enumerate().map(|(i, id)| {
         let key = format!("chat-image-{index}-{i}");
-        let tile = row().key(key).size(100.0, 74.0).items_center().justify_center()
-            .fill(c.panel).border(1.0, c.edge).radius(radius::BUTTON);
+        let tile = row().key(key).size(size::CHAT_IMAGE_W, size::CHAT_IMAGE_H).items_center().justify_center()
+            .fill(c.panel).border(stroke::HAIRLINE, c.edge).radius(radius::BUTTON);
         match thumbs.get(id) {
             Some(Some(pixels)) => {
                 let id = id.clone();
                 tile.role("button").label(format!("Open image {}", i + 1)).help("Open image")
                     .hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true)
-                    .child(el().size(94.0, 68.0).pixels_fit(pixels, SurfaceFit::Fit))
+                    .child(el().size(size::CHAT_IMAGE_W - step::S1H, size::CHAT_IMAGE_H - step::S1H).pixels_fit(pixels, SurfaceFit::Fit))
                     .on_press(move |s: &mut State| open(s, &id))
             }
             other => tile.child(text(if other.is_none() { "Loading…" } else { "Unavailable" }).font(ty::LABEL).color(c.ink_muted)),
@@ -148,15 +148,15 @@ pub(in crate::shell) fn viewer(s: &State, [w, h]: [f32; 2]) -> Option<El> {
     let c = &s.theme.c;
     let (width, height) = opened.pixels.size();
     let max_w = (w * 0.9).max(1.0);
-    let max_h = (h * 0.9 - 48.0).max(1.0);
+    let max_h = (h * 0.9 - space::DIALOG_HEADER_H).max(1.0);
     let fit = (max_w / width as f32).min(max_h / height as f32);
-    let w = (width as f32 * fit).max(400.0).min(max_w);
-    let h = (height as f32 * fit).max(120.0).min(max_h);
+    let w = (width as f32 * fit).max(size::VIEWER_MIN_W).min(max_w);
+    let h = (height as f32 * fit).max(size::VIEWER_MIN_H).min(max_h);
     let tool = |id: &str, glyph, label: &'static str, factor| icon_button(c, format!("chat-image-{id}"), glyph, space::ICON_BUTTON, false)
         .label(label).help(label).on_press(move |s: &mut State| {
             if let Some(view) = viewport(s) { view.zoom(factor); }
         });
-    let bar = row().h(48.0).px(step::S3).gap(step::S1).items_center()
+    let bar = row().h(space::DIALOG_HEADER_H).px(step::S3).gap(step::S1).items_center()
         .child(Cut::Tail.text(format!("{width} × {height}")).font(ty::BODY_STRONG).color(c.ink).max_lines(1).shrink().min_w(0.0))
         .child(spacer())
         .child(tool("out", &icons::MIXED, "Zoom out", 0.75))
@@ -171,7 +171,7 @@ pub(in crate::shell) fn viewer(s: &State, [w, h]: [f32; 2]) -> Option<El> {
             .label("Close image").help("Close image").on_press(close));
     let area = el().size(w, h).fill(c.ground).role("img").label("Attached image");
     let panel = col().key("chat-image-viewer").w(w).fill(c.raised).radius(radius::SHEET)
-        .border(0.5, c.edge).shadow(24.0, 64.0, c.shadow).clip_rounded(radius::SHEET)
+        .border(stroke::FINE, c.edge).shadow(shadow::DIALOG_Y, shadow::DIALOG_BLUR, c.shadow).clip_rounded(radius::SHEET)
         .modal(true, close).role("dialog").label("Image preview")
         .on_key(|s: &mut State, ev: &rune::KeyEvent, _| {
             matches!(&ev.key, rune::Key::Text(t) if viewport(s).is_some_and(|view| view.shortcut(t)))

@@ -1,5 +1,13 @@
 # Progress
 
+## 31 December, contributor PRs
+
+Merged #317. The Mac cold launch check still needs a packaged build. On #316 at 18d834fe76, Linux ran 3,130 tests with 0 failures and 143 ignored. The words and agent-text checks failed. The 51 save and recovery model cases matched expectations. The existing crew test reproduced empty image payloads for a shared message and a forwarded answer, then passed with the fix. Words found zero problems. Agent text passed at 11,595 bytes for the tool list and 1,060 for instructions.
+
+Chat users can review a pasted image beside a link and reopen it without leaving the board. Linux headless renders chat316-normal.png, chat316-dark.png, chat316-small.png and chat316-smalldark.png show the thumbnail, URL and composer at 1440 × 900 and 960 × 640. The viewer controls and image fit in chat316-viewer.png. Grade A for these states. The fixture used the editor reference as a pasted image. Native clipboard and browser launch remain unchecked.
+
+Check draft recovery and polygon previews before merging. #315 stays separate pending routing fixes.
+
 ## Editor workflow 0.3.3, 30 December
 
 [Approved scope and verification](docs/progress/feel033.md) · Work continues on ux/editor-feel-033 from b670284999. Windows and Linux evidence covers selection, editing, navigation, View only, library repair, grid alignment, [Undo and draft recovery](docs/progress/feel033-undo.md), [wiring and copper](docs/progress/feel033-wiring.md), [routing through two vias](docs/progress/feel033-routing.md) and [part placement](docs/progress/feel033-place.md). [Board rotation](docs/progress/feel033-rotation.md) passed the first geometry and GPU comparisons. [Workspace recovery](docs/progress/feel033-workspace.md) now covers three process starts, split views, missing sheets and invalid cameras. The latest passes cover [measurement entry](docs/progress/feel033.md#measurement-entry), project controls and [first launch](docs/progress/feel033-start.md). [Proposal review](docs/progress/feel033-review.md) keeps Accept out of the path of a second click and guards key repeat. [Setup fields](docs/progress/feel033-settings.md) now keep invalid edits out of saved files. [Plugin setup](docs/progress/feel033-plugins.md) passed installation, consent and removal for 20 pinned packages on Linux. Runtime setup, plugin actions and the integrated replay are in progress.

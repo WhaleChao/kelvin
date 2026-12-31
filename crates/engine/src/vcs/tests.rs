@@ -404,7 +404,11 @@ fn programs_named_by_a_project_s_own_git_settings_do_not_run() {
     let repo = repository(&project, &[("a.kicad_pro", "{}\n"), ("a.kicad_pcb", "one\n")]);
     git_in(&submodule, &["config", "core.fsmonitor", &named("monitor")]);
     write(&submodule, "part.txt", "two\n");
+    git_in(&submodule, &["config", "diff.w.command", &named("diff")]);
+    write(&submodule, ".gitattributes", "part.txt diff=w\n");
+    git_in(&project, &["config", "diff.submodule", "diff"]);
     assert_eq!(statuses(&repo, "")["parts"].0, GitStatus::Modified);
+    assert!(repo.diff(None, None, false, &[]).unwrap().1.contains("-dirty"));
     assert!(!ran.exists(), "{:?}", std::fs::read_to_string(&ran));
     let plant = |dir: &Path| {
         git_in(dir, &["config", "core.fsmonitor", &named("monitor")]);

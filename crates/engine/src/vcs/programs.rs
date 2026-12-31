@@ -164,7 +164,7 @@ impl Programs {
     }
 
     pub(super) fn quiet(&self, command: &mut Command, for_history: bool) {
-        let mut settings = vec![("log.showSignature".to_owned(), "false"), ("core.fsmonitor".to_owned(), "false")];
+        let mut settings = vec![("log.showSignature".to_owned(), "false"), ("core.fsmonitor".to_owned(), "false"), ("diff.submodule".to_owned(), "short")];
         if self.trusted && !for_history {
             return;
         }

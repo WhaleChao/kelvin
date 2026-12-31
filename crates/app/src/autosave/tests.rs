@@ -2,6 +2,8 @@ use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
 
+use kelvin_engine::project::lockfile::Lockfile;
+
 use crate::shell::confirm::{Reply, answer};
 use crate::shell::{View, open};
 
@@ -264,10 +266,39 @@ fn a_session_that_ends_without_asking_leaves_the_unsaved_work_to_be_offered() {
     retitle(&mut s, "Edited before the logoff");
     s.close_autosave(true);
     drop(s);
+    let lock = directory.join("~pic_programmer.kicad_pro.lck");
+    std::fs::write(&lock, kelvin_engine::project::lockfile::lock_info("other", "process")).unwrap();
+    let live = std::fs::File::open(&lock).unwrap();
+    live.try_lock_shared().unwrap();
+    assert!(!asked_on_open(&directory).0.confirm.is_open(), "the draft belongs to a live process");
+    crate::project_manager::TEST_LOCKING.set(true);
+    let mut anyway = State::blank();
+    crate::project_manager::open(&mut anyway, &directory.join("pic_programmer.kicad_pro"), true);
+    live.unlock().unwrap();
+    anyway.check_autosave(&directory, |_, _| {});
+    assert!(!anyway.confirm.is_open(), "opened anyway beside a live process");
+    crate::project_manager::TEST_LOCKING.set(false);
+    drop(anyway);
     let (mut s, _) = asked_on_open(&directory);
     assert!(s.confirm.is_open());
     answer(&mut s, Reply::Yes);
     assert!(schematic(&directory).contains("Edited before the logoff"));
+    drop(s);
+    let mut s = opened(&directory);
+    let mut ours = Lockfile::new(&directory.join("pic_programmer.kicad_pro"));
+    let live = std::fs::File::open(&lock).unwrap();
+    live.try_lock_shared().unwrap();
+    assert!(ours.valid() || ours.override_lock(true));
+    s.manager.locks = vec![ours];
+    retitle(&mut s, "Discarded");
+    assert!(s.run_autosave(&HistoryConfig::load()));
+    s.close_autosave(false);
+    let drafts = || LocalHistory::with_config(&directory, HistoryConfig::load()).recovery_offer().is_some();
+    assert!(drafts(), "a close settles no draft while another process edits");
+    live.unlock().unwrap();
+    s.close_autosave(false);
+    assert!(!drafts(), "the discarded edit is not offered once this window is alone");
+    drop(s);
     let _ = std::fs::remove_dir_all(&directory);
 }
 

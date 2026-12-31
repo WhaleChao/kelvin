@@ -126,7 +126,8 @@ pub struct Manager {
     Window pub welcome: welcome::Welcome,
     Window editing: Vec<PathBuf>,
     Window ask: Option<Ask>,
-    Tab locks: Vec<Lockfile>,
+    Tab pub(crate) locks: Vec<Lockfile>,
+    Tab pub(crate) held_elsewhere: bool,
     Window backup_failures: (mpsc::Sender<String>, mpsc::Receiver<String>),
 }
 }
@@ -169,6 +170,7 @@ impl Default for Manager {
             editing: Vec::new(),
             ask: None,
             locks: Vec::new(),
+            held_elsewhere: false,
             backup_failures: mpsc::channel(),
         }
     }
@@ -198,6 +200,10 @@ pub(crate) fn project_of(path: &Path) -> PathBuf {
 impl Manager {
     pub fn jobs_running(&self) -> bool {
         self.jobs.is_some()
+    }
+
+    pub(crate) fn edited_by_another_process(&self) -> bool {
+        self.locks.iter().any(Lockfile::shared_with_another_process)
     }
 
     pub fn load_recent(&mut self) {
@@ -242,9 +248,11 @@ fn claim(s: &mut State, file: &Path, override_foreign: bool) -> Option<Vec<Lockf
         return Some(Vec::new());
     }
     let mut locks = Vec::new();
+    let mut held_elsewhere = false;
     for (i, path) in project_lock_files(file).iter().enumerate() {
         let mut lock = Lockfile::new(path);
         if !lock.valid() {
+            held_elsewhere |= lock.held_by_other_process();
             if override_foreign {
                 lock.override_lock(true);
             } else if lock.is_locked_by_me() && !lock.held_by_other_process() {
@@ -258,6 +266,7 @@ fn claim(s: &mut State, file: &Path, override_foreign: bool) -> Option<Vec<Lockf
         }
         locks.push(lock);
     }
+    s.manager.held_elsewhere = held_elsewhere;
     Some(locks)
 }
 
@@ -292,11 +301,14 @@ pub(crate) fn close_current(s: &mut State) {
     {
         back_up(&project, &AutoBackup::load(), &s.manager.backup_failures.0);
         report_backup_failures(s);
-        if let Some(directory) = project.parent() {
+        if let Some(directory) = project.parent()
+            && !s.manager.edited_by_another_process()
+        {
             LocalHistory::with_config(directory, HistoryConfig::load()).close_project(AutoBackup::load().limit_total_size);
         }
     }
     s.manager.locks.clear();
+    s.manager.held_elsewhere = false;
     s.manager.files = None;
 }
 

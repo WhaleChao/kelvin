@@ -13,9 +13,15 @@ fn list(settings_dir: &Path) -> PathBuf {
     settings_dir.join(ALLOWED_FILE)
 }
 
+pub(super) fn expanded_connection_string(library: &Path, source: &DatabaseSource) -> String {
+    let base_path = library.parent().map(|parent| parent.to_string_lossy().into_owned()).unwrap_or_default();
+    source.connection_string.replace("${CWD}", &base_path)
+}
+
 fn mark(library: &Path, source: &DatabaseSource) -> String {
+    let connection_string = expanded_connection_string(library, source);
     let library = std::fs::canonicalize(library).unwrap_or_else(|_| library.to_path_buf());
-    let parts = [&*library.to_string_lossy(), &source.connection_string, &source.dsn, &source.username].map(|part| format!("{}:{part}", part.len()));
+    let parts = [&*library.to_string_lossy(), &connection_string, &source.dsn, &source.username].map(|part| format!("{}:{part}", part.len()));
     crate::vcs::sha256::hash256_hex_string(parts.concat().as_bytes())
 }
 
@@ -28,7 +34,7 @@ fn read(settings_dir: &Path) -> io::Result<BTreeSet<String>> {
 }
 
 pub fn is_allowed(settings_dir: Option<&Path>, library: &Path, source: &DatabaseSource) -> bool {
-    is_embedded(&source.connection_string) || settings_dir.is_some_and(|dir| read(dir).is_ok_and(|allowed| allowed.contains(&mark(library, source))))
+    is_embedded(&expanded_connection_string(library, source)) || settings_dir.is_some_and(|dir| read(dir).is_ok_and(|allowed| allowed.contains(&mark(library, source))))
 }
 
 pub fn allow(settings_dir: &Path, library: &Path, source: &DatabaseSource) -> io::Result<()> {

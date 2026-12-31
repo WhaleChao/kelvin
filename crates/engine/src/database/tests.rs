@@ -149,6 +149,12 @@ fn the_library_manager_reads_a_database_row_and_resolves_the_source_symbols() {
     super::permission::allow(&settings, &library, &source("Parts")).unwrap();
     assert!(super::permission::is_allowed(Some(&settings), &library, &source("Parts")));
     assert!(!super::permission::is_allowed(Some(&settings), &library, &source("${CWD}/driver.so")));
+    let embedded = source("SQLite3;Database=${CWD}/parts.sqlite");
+    assert!(super::permission::is_allowed(None, &library, &embedded));
+    let named_as_driver = directory.join("a;Driver=evil.so;").join("parts.kicad_dbl");
+    let late_driver = super::lib_settings::DatabaseSource { connection_string: "Database=${CWD}/parts.sqlite;Driver=SQLite3".to_owned(), ..Default::default() };
+    assert!(super::permission::is_allowed(None, &library, &late_driver));
+    assert!(!super::permission::is_allowed(None, &named_as_driver, &late_driver));
 
     let _ = std::fs::remove_dir_all(&directory);
 }

@@ -358,6 +358,7 @@ impl Worker {
         if removing && done.is_ok() {
             self.journals.remove(chat);
             self.held.remove(chat);
+            self.tell(News::Gone(chat.to_owned()));
         }
         if let Err(problem) = done {
             self.tell(News::Failed { chat: chat.to_owned(), draft, problem });
@@ -392,7 +393,7 @@ pub(super) fn showing(s: &State, id: &str) -> bool {
 }
 
 fn hear_chat(s: &mut State, id: String, crew: Crew, held: bool, kept: Option<store::Kept>) {
-    if s.bots.places.removed.as_ref().is_some_and(|(_, chat)| chat.id == id) { return; }
+    if s.bots.places.removed.as_ref().is_some_and(|removed| removed.chat.id == id) { return; }
     if !crew.full() { s.bots.delivery.revoking.remove(&id); }
     let seen = showing(s, &id);
     if let Some(chat) = s.bots.chats.iter_mut().find(|chat| chat.id == id) {

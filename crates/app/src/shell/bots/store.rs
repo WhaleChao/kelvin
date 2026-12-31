@@ -530,7 +530,7 @@ fn finish_writing(desk: &mut Desk) {
 }
 
 fn remove_chats(desk: &mut Desk, chats: &Chats) {
-    let held_back = desk.places.removed.as_ref().map(|(_, chat)| chat.id.clone());
+    let held_back = desk.places.removed.as_ref().map(|removed| removed.chat.id.clone());
     if let Some(id) = &held_back && desk.store.left.insert(id.clone()) && let Some(feed) = &desk.feed {
         feed.act(id, Op::Leave);
     }
@@ -576,6 +576,7 @@ fn say(desk: &mut Desk) {
 }
 
 pub(super) fn sync(desk: &mut Desk) {
+    desk.places.removed = None;
     let Some(home) = desk.store.home.clone() else { return };
     finish_writing(desk);
     keep_draft(desk);
@@ -587,7 +588,9 @@ pub(super) fn sync(desk: &mut Desk) {
 }
 
 pub(super) fn tick(desk: &mut Desk, now: f64) -> bool {
-    let Some(home) = desk.store.home.clone() else { return false };
+    let expired = desk.places.removed.as_ref().is_some_and(|removed| now >= removed.until);
+    if expired { desk.places.removed = None; }
+    let Some(home) = desk.store.home.clone() else { return expired };
     let shown = desk.problem.clone();
     if desk.store.draft_due.is_none() && !draft_kept(desk) {
         desk.store.draft_due = Some(now + DRAFT_REST);
@@ -608,11 +611,13 @@ pub(super) fn tick(desk: &mut Desk, now: f64) -> bool {
         }
     }
     say(desk);
-    desk.problem != shown
+    expired || desk.problem != shown
 }
 
 pub(super) fn next(desk: &Desk, now: f64) -> Option<f64> {
-    if desk.store.writing.is_some() { Some(now + WRITING) } else { desk.store.draft_due }
+    let save = if desk.store.writing.is_some() { Some(now + WRITING) } else { desk.store.draft_due };
+    let undo = desk.places.removed.as_ref().map(|removed| removed.until);
+    save.into_iter().chain(undo).reduce(f64::min)
 }
 
 pub(super) fn unsaved(desk: &Desk) -> Option<String> {

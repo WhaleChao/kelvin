@@ -34,6 +34,8 @@ const TERMS: &[(&str, &str)] = &[
     ("board.route", "route track|route pad|connect pad|route footprint"),
     ("board.autoroute_failed", "why autoroute|why autorouter|failed route|autoroute failure|why connect net"),
     ("board.autoroute", "route all track|route all net|route missing track|route missing net|automatic connect|connect ratsnest|autoroute|route board|finish board|finish route|automatic wire|automatic route|connect board|wire board|resume route|continue route|retry unrouted|retry route|continue id"),
+    ("kelvin.converge", "last connection|remaining connection|blocked net|blocked connection|router stuck|stuck net|stuck connection|finish last route|rip up reroute|route congested board|route dense board"),
+    ("kelvin.xray", "voltage drop|ir drop|power rail drop|power rail resistance|copper resistance|copper voltage|copper current density|track current density|copper bottleneck"),
     ("board.route_diff_pair", "route differential pair|route pair|route differential"),
     ("board.route_ribbon", "route ribbon|route bus|route net together|route net side by side|route bundle"),
     ("board.fanout", "fanout|fan out pad|power pad|connect pad plane|pad via plane|stitch via ground pad|drop via pad|pad ground plane"),

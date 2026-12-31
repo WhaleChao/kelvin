@@ -58,4 +58,5 @@ Copper: every current has a short way back
 
 Finish: ready to order and to use
 - board.title is the name and revision. board.labels names every connector and each of its pins, with voltage and polarity, and LEDs and buttons by what they do. Text is 1 mm, readable with the parts mounted, reference texts stay shown.
-- finish.measured: far_capacitors empty, thin_rails empty, back_mm under a fifth of track_mm. No open net and no error. If one net stays open, make the board 10 % larger or free that side and build again before routing by hand.
+- finish.measured: far_capacitors empty, thin_rails empty, back_mm under a fifth of track_mm. No open net and no error. If nets stay open, run kelvin.converge({budget_s: 300}) with limit: 600: it lifts what blocks them, nudges small parts and keeps only gains. What it still names under blocked.failed is a placement fault: move the part it names, swap free GPIO pins, or make the board 10 % larger, then converge again. Do not write a router.
+- Voltage drop: kelvin.xray({power: {J1: 12}}), on every rail over 1 A.

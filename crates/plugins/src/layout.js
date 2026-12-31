@@ -246,6 +246,7 @@
     for (const { net, layer } of k.find({ kind: "track", fields: ["net", "layer"], limit: 1000000 })) if (net && (!wanted || wanted.has(net))) on.set(net, on.has(net) && on.get(net) !== layer ? null : layer);
     return new Map([...on].filter(([, layer]) => layer));
   };
+  const failedRow = (row) => Object.fromEntries([["net", row.net], ["from", row.from], ["to", row.to], ["kind", row.kind ?? "open"], ["why", row.why], ["blocker", row.blocker], ["fix", row.fix]].filter(([, value]) => value != null));
   const reroute_nets = (names_, seconds, region, widths = {}, sides = new Map()) => {
     const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
     if (region?.items) Object.assign(args, region);
@@ -267,6 +268,8 @@
     return [...byNet].map(([net, layers]) => ({ net, layers }));
   };
 
+  const LIFTED_MOST = 4;
+  const FINISH = "kelvin.converge({budget_s: 300}) lifts what blocks these, nudges small parts and routes again";
   const suspended = (body) => {
     const zones = [...k.find({ kind: "zone", fields: ["id", "net", "keepout", "teardrop"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
     const items = zones.map((zone) => k.query("item", { document: "board", id: zone.id }));
@@ -402,7 +405,10 @@
       if (again.length) reply.refilled = again;
       if (Object.keys(widths).length) reply.widths_mm = widths;
       if (routed.high_voltage) reply.high_voltage = routed.high_voltage;
-      if (routed.failed.length) reply.failed = routed.failed.slice(0, 8).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open", why: row.why }));
+      if (routed.failed.length) {
+        reply.failed = routed.failed.slice(0, 8).map(failedRow);
+        reply.finish = FINISH;
+      }
       if (o.fix_thermals !== false && pours.length) {
         const solid = solidify(deps);
         if (solid.length) reply.solid_pads = solid;
@@ -684,22 +690,49 @@
     return { rerouted: nets, ...(open.length ? { open } : {}), ...(routed.high_voltage ? { high_voltage: routed.high_voltage } : {}) };
   };
 
-  const CONVERGE_HINT = 'kelvin.converge({budget_s: 15, max_iters: 6, lock: ["J1"]})';
+  const CONVERGE_HINT = 'kelvin.converge({budget_s: 60, max_iters: 6, lock: ["J1", "USB_*"]})';
   const padAt = (name) => {
     const [ref, pin] = String(name).split(".");
     const pad = [...k.find({ kind: "pad", ref, fields: ["pad", "x", "y"], limit: 200 })].find((row) => row.pad === pin);
     return pad ? [pad.x, pad.y] : undefined;
   };
 
+  const lift = (row, liftable, left) => {
+    const lifted = [];
+    const widths = widthsOf();
+    const work = () => {
+      let blocked = row;
+      while (blocked && lifted.length < LIFTED_MOST) {
+        const net = blocked.blocker_net;
+        if (!liftable(net) || net === row.net || lifted.includes(net)) return false;
+        const ids = ["track", "via"].flatMap((kind) => [...k.find({ kind, net, fields: ["id", "locked"], limit: 1000000 })]).filter((item) => !item.locked).map((item) => item.id);
+        if (!ids.length) return false;
+        k.apply("item.delete", { ids });
+        lifted.push(net);
+        blocked = reroute_nets([row.net], Math.min(left(), 15), undefined, widths).failed[0];
+      }
+      if (blocked) return false;
+      reroute_nets(lifted, Math.min(left(), 30), undefined, widths);
+      return true;
+    };
+    return (pourNets().length ? suspended(work).value : work()) && lifted;
+  };
+
   const converge = (given, deps) => {
     const target = "kelvin.converge";
     const o = options(target, given, ["budget_s", "max_iters", "lock"], CONVERGE_HINT);
-    const budget = o.budget_s === undefined ? 15 : number(target, "budget_s", o.budget_s, CONVERGE_HINT);
+    const budget = o.budget_s === undefined ? 60 : number(target, "budget_s", o.budget_s, CONVERGE_HINT);
     const limit = o.max_iters === undefined ? 8 : number(target, "max_iters", o.max_iters, CONVERGE_HINT);
-    const lock = o.lock === undefined ? [] : names(target, "lock", o.lock, CONVERGE_HINT);
+    const locked = o.lock === undefined ? [] : names(target, "lock", o.lock, CONVERGE_HINT);
+    const refs = new Set([...k.find({ kind: "part", fields: ["ref"], limit: 1000000 })].map((row) => row.ref));
+    const lock = locked.filter((name) => refs.has(name));
+    const heldNets = new Set(expand(target, locked.filter((name) => !refs.has(name)), CONVERGE_HINT));
+    const pouredNets = new Set(pourNets().map((pour) => pour.net));
+    const liftable = (net) => net && !heldNets.has(net) && !pouredNets.has(net) && !/([+-]|[_\dD][PN])$/i.test(net);
     const deadline = Date.now() + budget * 1000;
     const left = () => Math.max(1, (deadline - Date.now()) / 1000);
-    const report = { iterations: [], moved: [] };
+    const report = { iterations: [], moved: [], lifted: new Set() };
+    let failed = [];
     let start;
     const verdict = guarded(deps, { opens: true }, (first) => {
       start = first;
@@ -712,7 +745,7 @@
           const done = k.attempt(() => {
             const result = body();
             const next = measure(deps);
-            if (!(score(next) < score(before))) return false;
+            if (!(score(next) < score(before)) || Object.keys(added(first, next)).length) return false;
             now = next;
             step.did.push(label);
             return result ?? true;
@@ -725,10 +758,16 @@
           keep("reroute", () => {
             const route = () => reroute_nets(openNets, Math.min(left(), 30));
             const routed = pourNets().length ? suspended(route).value : route();
-            step.failed = routed.failed.slice(0, 6).map((row) => ({ net: row.net, from: row.from, to: row.to, kind: row.kind ?? "open" }));
+            step.failed = failed = routed.failed;
           });
-          for (const row of (step.failed ?? []).slice(0, 4)) {
+          for (const row of (step.failed ?? []).slice(0, 12)) {
             if (now.opens === 0 || Date.now() >= deadline) break;
+            if (!now.state.nets[row.net]) continue;
+            if (liftable(row.blocker_net) && keep(`lift ${row.net}`, () => {
+              const lifted = lift(row, liftable, left);
+              if (lifted) for (const net of lifted) report.lifted.add(net);
+              return Boolean(lifted);
+            })) continue;
             const [from, to] = [padAt(row.from), padAt(row.to)];
             if (!from || !to) continue;
             keep(`channel ${row.from} to ${row.to}`, () => {
@@ -759,10 +798,12 @@
     const final = verdict.after;
     const reply = { converged: final.opens === 0 && final.total === 0, iterations: report.iterations.length, opens: [start.opens, final.opens], errors: [start.total, final.total] };
     if (report.moved.length) reply.moved = report.moved.map((row) => ({ ref: row.ref, from_mm: row.from_mm, to_mm: row.to_mm }));
+    if (report.lifted.size) reply.rerouted = [...report.lifted];
     reply.steps = report.iterations.map((step) => ({ iter: step.iter, did: step.did, opens: step.after.opens, errors: step.after.errors }));
     if (!reply.converged) {
       reply.blocked = {
         opens: Object.entries(final.state.nets).map(([net, count]) => ({ net, count })).slice(0, 8),
+        failed: failed.filter((row) => final.state.nets[row.net]).slice(0, 8).map(failedRow),
         errors: final.errors,
         at_mm: final.state.rules.filter((row) => row.severity === "error" && row.rule !== "unconnected_items").flatMap((row) => row.violations.slice(0, 2).map((v) => ({ rule: row.rule, at: [v.x, v.y], detail: v.detail }))).slice(0, 6),
         why: Date.now() >= deadline ? "the time budget ended" : "no repair of the loop lowered opens or errors any further",

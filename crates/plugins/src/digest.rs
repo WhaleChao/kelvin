@@ -61,17 +61,25 @@ fn at_mm(entry: &Value) -> Option<Value> {
     Some(json!([mm(at.first()?.as_i64()?), mm(at.get(1)?.as_i64()?)]))
 }
 
+const FINISH: &str = "kelvin.converge({budget_s: 300}) lifts what blocks these, nudges small parts and routes again";
+
 fn autoroute(output: &Value) -> Option<Value> {
     let failed = output["failed"].as_array()?;
     let mut left: Vec<Value> = Vec::new();
     let mut more = 0usize;
     for entry in failed {
         let shown = (|| {
-            Some(json!({
+            let mut row = json!({
                 "net": entry["net"].as_str()?,
                 "at": at_mm(entry)?,
                 "reason": reason_short(entry["reason"].as_str()?),
-            }))
+            });
+            for key in ["blocker", "fix"] {
+                if let Some(text) = entry[key].as_str() {
+                    row[key] = json!(text);
+                }
+            }
+            Some(row)
         })();
         match shown {
             Some(entry) if left.len() < 5 => left.push(entry),
@@ -87,6 +95,9 @@ fn autoroute(output: &Value) -> Option<Value> {
     });
     if more > 0 {
         out["left_more"] = json!(more);
+    }
+    if !failed.is_empty() && output["stopped"].is_null() {
+        out["finish"] = json!(FINISH);
     }
     if let Some(stopped) = output["stopped"].as_str() {
         out["stopped"] = json!(stopped);

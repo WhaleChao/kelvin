@@ -278,7 +278,9 @@ fn spawn_reader(stream: impl std::io::Read + Send + 'static, send: Option<Sender
                 }
                 None => {
                     let mut kept = errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if !line.trim().is_empty() {
+                    let spawn_detail = kept.back().is_some_and(|error| error.starts_with("Error: spawn "))
+                        && (line.starts_with(char::is_whitespace) || line == "}");
+                    if !spawn_detail && !line.trim().is_empty() {
                         kept.push_back(line.trim().to_owned());
                     }
                     while kept.len() > KEPT_ERRORS {
@@ -461,6 +463,19 @@ mod tests {
     use std::io::BufRead;
 
     use super::*;
+
+    #[test]
+    fn chief_reports_the_spawn_error_instead_of_the_closing_brace_unless_a_later_error_wins() {
+        let cause = "Error: spawn /opt/homebrew/bin/codex ENOENT";
+        for (tail, expected) in [("", cause), ("another failure\n", "another failure")] {
+            let trace = format!("{cause}\n    at onErrorNT (node:internal/child_process:484:16) {{\n  errno: -2,\n  code: 'ENOENT',\n  spawnargs: [\n    'mcp'\n  ]\n}}\n{tail}");
+            let errors = Arc::new(Mutex::new(VecDeque::new()));
+            let (wake, events) = channel();
+            spawn_reader(std::io::Cursor::new(trace), None, errors.clone(), Some(Arc::new(move || wake.send(()).unwrap())), None).unwrap();
+            events.into_iter().for_each(drop);
+            assert_eq!(errors.lock().unwrap().back().map(String::as_str), Some(expected));
+        }
+    }
 
     #[test]
     fn a_prompt_written_as_the_idle_watcher_closes_the_input_is_delivered_or_refused() {

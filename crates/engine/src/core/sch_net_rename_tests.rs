@@ -1,5 +1,6 @@
 use serde_json::{Value, json};
 
+use super::footprint_edit::tests::{R, write_library_project};
 use super::sheet_fixture_tests::{FONT, open_sheet, write_sheet};
 use super::{Call, Engine};
 
@@ -85,6 +86,7 @@ fn project(name: &str) -> Engine {
         format!("(junction (at 101.6 97.79) (diameter 0) (color 0 0 0 0) (uuid \"{}\"))", id(0x45)),
     ];
     write_sheet(&dir.join("s.kicad_sch"), CHILD, &libs, &child_items.join(" "));
+    write_library_project(&dir, R);
     Engine::open(&dir.join("t.kicad_sch")).unwrap()
 }
 
@@ -134,6 +136,7 @@ fn two_nets_join_only_when_asked_by_rename_or_pin_connect() {
     assert!(!after.contains("(name \"SDA\")"), "SDA is gone:\n{after}");
     assert!(after.contains("(name \"SCL\")") && after.contains("R5"), "R5 is on the joined net:\n{after}");
     assert!(after.contains("R3"), "the child node joined too:\n{after}");
+    engine.apply_batch(&[Call { command: "footprint.edit".to_string(), args: json!({ "footprint": "Test:R" }) }]).unwrap();
     let connect = |pins: Value| Call { command: "pin.connect".to_string(), args: json!({ "pins": pins }) };
     engine.apply_batch(&[connect(json!({ "R4.2": "UART0/TX", "U1.1": "UART1/TX" })), connect(json!({ "R4.1": "/S/UART0/TX", "R3.1": "S/UART0/TX" }))]).unwrap();
     let after = netlist(&engine);
@@ -171,6 +174,29 @@ fn two_nets_join_only_when_asked_by_rename_or_pin_connect() {
     let refused = engine.apply_batch(&[connect(json!({ "R3.1": "NEW" }))]).unwrap_err().to_string();
     assert!(refused.contains("R3.1 lies in the middle of a wire"), "{refused}");
     assert_eq!(netlist(&engine), before, "a refused mid-wire move must leave both ends connected");
+    let dir = project("library-open").design().dir.clone();
+    std::fs::write(dir.join("t.kicad_pro"), "{}").unwrap();
+    let mut engine = Engine::open(&dir.join("t.kicad_pro")).unwrap();
+    engine.apply_batch(&[Call { command: "footprint.edit".to_string(), args: json!({ "footprint": "Test:R" }) }]).unwrap();
+    let library = engine.design().footprint(engine.design().document("Test:R").unwrap()).uuid.to_string();
+    let block = engine.design().dir.join("blk.kicad_blocks").join("B1.kicad_block");
+    std::fs::create_dir_all(&block).unwrap();
+    std::fs::write(block.join("B1.kicad_sch"), "").unwrap();
+    let table = "(design_block_lib_table (version 7) (lib (name \"blk\") (type \"KiCad\") (uri \"${KIPRJMOD}/blk.kicad_blocks\") (options \"\") (descr \"\")))";
+    std::fs::write(engine.design().dir.join("design-block-lib-table"), table).unwrap();
+    for (command, args, said) in [
+        ("item.delete", json!({ "ids": [library] }), "footprint.delete removes"),
+        ("item.rotate", json!({ "ids": [library] }), "is not a schematic item"),
+        ("design_block.place", json!({ "block": "blk:B1", "document": "Test:R" }), "goes on a schematic or the board"),
+    ] {
+        let refused = engine.apply_batch(&[Call { command: command.to_string(), args }]).unwrap_err().to_string();
+        assert!(refused.contains(said), "{command}: {refused}");
+    }
+    let sheet = engine.design().dir.join("d.kicad_wks");
+    std::fs::write(&sheet, "(kicad_wks (version 20231118) (generator \"pl_editor\"))").unwrap();
+    let paste = Call { command: "clipboard.paste".to_string(), args: json!({ "document": "d.kicad_wks", "text": "x" }) };
+    let refused = Engine::open(&sheet).unwrap().apply_batch(&[paste]).unwrap_err().to_string();
+    assert!(refused.contains("ds_item.add changes a drawing sheet"), "{refused}");
 }
 
 #[test]

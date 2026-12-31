@@ -115,7 +115,11 @@ impl Git {
             return Err(VcsError::Git { command: verb.to_string(), code: None, message });
         }
         let (before, after) = args.split_at(args.len() - words.len());
-        let plain: &[&str] = if verb == "diff" { &["--no-ext-diff", "--no-textconv"] } else { &[] };
+        let plain: &[&str] = match verb {
+            "diff" => programs.diff_options(for_history),
+            "status" if for_history => &["--ignore-submodules=dirty"],
+            _ => &[],
+        };
         crate::frame_guard::touch("process", || format!("git {}", args.join(" ")));
         let mut command = Command::new("git");
         command.arg("-C").arg(&self.dir);

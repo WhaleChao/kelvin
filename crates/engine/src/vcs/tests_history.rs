@@ -109,8 +109,7 @@ fn a_history_lock_left_by_a_holder_that_died_is_broken_after_the_stale_limit() {
     let dir = project(&temp);
     let history = dir.join(".history");
     assert!(snapshot_of(&dir, "first"));
-    write(&dir, "board.kicad_sch", "(kicad_sch changed)
-");
+    write(&dir, "board.kicad_sch", "(kicad_sch changed)\n");
     write(&history, ".repo.lock", "");
     assert!(!snapshot_of(&dir, "blocked"), "a fresh lock blocks a snapshot");
     modified_at(&history, ".repo.lock", -301);

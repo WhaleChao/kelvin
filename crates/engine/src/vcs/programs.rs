@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 const TRUSTED: &str = "kelvin.trustedrepository";
 
@@ -16,9 +17,10 @@ pub(super) struct Programs {
     filters: Vec<String>,
     helpers: Vec<String>,
     ssh: bool,
-    monitor: bool,
+    converters: bool,
     own_hooks_path: bool,
     root: PathBuf,
+    submodules: OnceLock<Vec<(PathBuf, Programs)>>,
 }
 
 fn split(key: &str) -> (String, &str, String) {
@@ -46,6 +48,20 @@ fn has_pre_push_hook(dir: &Path) -> bool {
     command.arg("-C").arg(dir).args(["rev-parse", "--git-path", "hooks/pre-push"]).stdin(Stdio::null());
     let found = crate::command_line::without_a_window(&mut command).output();
     found.is_ok_and(|output| dir.join(String::from_utf8_lossy(&output.stdout).trim_end()).is_file())
+}
+
+fn submodules_of(root: &Path, known: &mut Vec<(PathBuf, Programs)>) {
+    let mut command = Command::new("git");
+    command.arg("-C").arg(root).args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "--stage", "-z"]).stdin(Stdio::null());
+    let Ok(listed) = crate::command_line::without_a_window(&mut command).output() else { return };
+    for entry in String::from_utf8_lossy(&listed.stdout).split('\0').filter(|entry| entry.starts_with("160000 ")) {
+        let Some((_, path)) = entry.split_once('\t') else { continue };
+        let Ok(folder) = std::fs::canonicalize(root.join(path)) else { continue };
+        if folder.join(".git").exists() && folder != root && known.iter().all(|(seen, _)| *seen != folder) {
+            known.push((folder.clone(), Programs::read(&folder, None)));
+            submodules_of(&folder, known);
+        }
+    }
 }
 
 impl Programs {
@@ -80,12 +96,12 @@ impl Programs {
                     self.own_hooks_path = false;
                     continue;
                 }
-                ("core", "fsmonitor") => {
-                    self.monitor = true;
-                    continue;
-                }
                 ("core", "sshcommand") => {
                     self.ssh = true;
+                    continue;
+                }
+                ("diff", "textconv") => {
+                    self.converters = true;
                     continue;
                 }
                 ("filter", "clean" | "smudge" | "process") => &mut self.filters,
@@ -104,19 +120,39 @@ impl Programs {
         }
     }
 
+    fn named(&self, verb: &str) -> Vec<String> {
+        let filters = self.filters.iter().filter(|_| !WITHOUT_FILE_CONTENT.contains(&verb));
+        filters.chain(self.helpers.iter().filter(|_| WITH_HELPERS.contains(&verb))).cloned().collect()
+    }
+
+    pub(super) fn diff_options(&self, for_history: bool) -> &'static [&'static str] {
+        if for_history {
+            &["--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"]
+        } else if self.converters && !self.trusted {
+            &["--no-ext-diff", "--no-textconv"]
+        } else {
+            &["--no-ext-diff"]
+        }
+    }
+
     pub(super) fn refusal(&self, verb: &str, dir: &Path) -> Option<String> {
         if self.trusted {
             return None;
         }
-        let mut named: Vec<&str> = Vec::new();
+        let mut named = self.named(verb);
         if !WITHOUT_FILE_CONTENT.contains(&verb) {
-            named.extend(self.filters.iter().map(String::as_str));
-        }
-        if WITH_HELPERS.contains(&verb) {
-            named.extend(self.helpers.iter().map(String::as_str));
+            let submodules = self.submodules.get_or_init(|| {
+                let mut known = Vec::new();
+                submodules_of(&self.root, &mut known);
+                known
+            });
+            for (folder, programs) in submodules {
+                let folder = folder.strip_prefix(&self.root).unwrap_or(folder).display();
+                named.extend(programs.named(verb).iter().map(|name| format!("{name} in the submodule {folder}")));
+            }
         }
         if verb == "push" && !self.own_hooks_path && has_pre_push_hook(dir) {
-            named.push("the pre-push hook");
+            named.push("the pre-push hook".to_owned());
         }
         (!named.is_empty()).then(|| {
             format!(
@@ -128,15 +164,12 @@ impl Programs {
     }
 
     pub(super) fn quiet(&self, command: &mut Command, for_history: bool) {
-        let mut settings = vec![("log.showSignature".to_owned(), "false")];
+        let mut settings = vec![("log.showSignature".to_owned(), "false"), ("core.fsmonitor".to_owned(), "false")];
         if self.trusted && !for_history {
             return;
         }
         if for_history || !self.own_hooks_path {
             settings.push(("core.hooksPath".to_owned(), "/dev/null"));
-        }
-        if self.monitor {
-            settings.push(("core.fsmonitor".to_owned(), "false"));
         }
         if self.ssh || !self.helpers.is_empty() {
             command.env("GIT_NO_LAZY_FETCH", "1");

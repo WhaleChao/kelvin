@@ -89,3 +89,11 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 2026-12-31 a66ed3b21162deafbbb1dc5d239b48aeba5d3bc9288be282d0f6bfc2f221db11 adds a ROUTE line: all open nets in one autoroute call, converge to finish, no hand-written router or solver. An agent on 0.3.4 routed in stages and wrote its own router and voltage-drop solver, because the text never named converge. Three rare options (DXF marks, cutout trace, rules refill) leave the text; search still gives them. The tool list goes from 11,593 to 11,600 bytes.
 
 2026-12-31 b1ea1cac8c4a1b99c76a510f0242a3b17d3fff35df7018b97e3f804d5317a0d3 marks `do` with `anthropic/alwaysLoad`, so Claude Code shows it from the start and not only after a search. Three short asides leave the text to pay for it. The tool list goes from 11,600 to 11,590 bytes.
+
+2026-12-31 4c459f29937a2fa2f82635784591a96fe111b62a56aa8eb50da6ecf69dbeb245 documents the move:true option for existing mounting holes and shortens the DXF description.
+
+2026-12-31 0e44359da9aee35a2175fd0e5bc4b9b9cf8aa69200967d481cb606c256484a21 names kelvin.check.datasheets and the project permission in chat. The repeated sheet example is shorter to keep the tool list within budget.
+
+2026-12-31 65d33a85818f9b32ec95e148a9e1796c3fbccc3f7f4cae609e74b7b5caf27429 combines the mounting-hole move option and the project permission for datasheet searches within the existing tool budget.
+
+2026-12-31 c058f8fe32dd2c3ebf7a8639f1f2aec0806ec901a5efea80375d3be036f3e755 keeps the mounting-hole move option and datasheet permissions alongside the routing guide. It points agents to pair tuning and the geometry checks that remain after routing.

@@ -113,6 +113,10 @@ pub(super) fn not_tried(board: &Board, net_names: &[String], connections: &[Conn
         .collect()
 }
 
+pub(super) fn vias_in(log: &[Entry]) -> usize {
+    log.iter().flat_map(|entry| &entry.changes).filter(|change| matches!(change, BoardChange::Add { item: BoardTrack::Via(_), .. })).count()
+}
+
 pub(super) fn added_length(changes: &[BoardChange]) -> i64 {
     changes
         .iter()

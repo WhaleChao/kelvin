@@ -2,9 +2,9 @@
 
 ## Differential pair routing, 31 December
 
-Work in progress on 035-agent-tools. The mesh previously kept fallback traces near their mate only above 2,500 connections. The 838-connection hub missed that path. The saved replay has 100% of measured SuperSpeed copper at the requested width, 40.76% near the requested gap and 43.66% over adjacent ground. Those are physical lengths including partial nets. The agent benchmark and the fixed-board replay are separate comparisons.
+The first experiment applied stronger ground and coupling preferences during the initial route and left 11 connections open on the USB hub, up from nine. The revised search applies those preferences during refinement. The router protects assigned pair dimensions and checks pair quality when comparing otherwise equal candidates. With the old tie-break restored, the checkpoint regression chose a shorter mismatched route. With the new one, all 41 selected Linux routing tests passed.
 
-The new route search protects assigned pair dimensions, prefers layers near ground and ranks checked alternatives using copper geometry. Pending evidence includes a Linux build, the same-board replay, the checkpoint regression and two new Astra High runs. Benchmark inputs and measurements live under output/pcbench/pd-hub-rerun in the main checkout.
+The tuner now handles entries shared by both traces. On the fixed hub, the revised build connected 829 of 838, equal to the baseline. The whole-net report improved from 20 to 19 missed skew limits across 30 groups. /SSA1T went from 0.573 mm to 0.022 mm. The worst endpoint mismatch stayed at 11.659 mm. The two fresh Astra High runs use cff047fb7c for Kelvin, before merging #316. Results and scripts live under output/pcbench/pd-hub-rerun in the main checkout. Integration tests and benchmark scoring are in progress.
 
 ## Agent routing, 31 December
 
@@ -13,6 +13,32 @@ On the USB hub, `kelvin.converge` cut the open connections from three to one. A 
 The tuner had rejected six connected SuperSpeed sections because the track ends overlapped without sharing an exact point. It now measures all 35 sections on the saved board. The centered and offset fixtures both measured 20 mm through one via. A gap at the trace or via still reported one open. Repair now preserves numbered pairs, reroutes other signal nets on moved parts and uses the failures from the accepted restart.
 
 On Linux, 116 agent, 77 CLI and 210 plugin tests passed. The plugin suite passed again after the contact fix. The agent-text, comments, file-size, dup-fn, dead-pub, test-bar and swallow checks passed. Next, check width, gap and the return path when selecting routes. An equal number of opens can hide a worse pair.
+
+## 31 December, contributor PRs
+
+Merged #317, #318 and #323. Cold opens in the Mac test bundle went from 0/3 to 3/3. Warm opens passed 3/3. The full packaged editor still needs a cold launch check. The [silkscreen replay](docs/progress/050-silk.md) passed both JLCPCB checks. On #316 at 18d834fe76, Linux ran 3,130 tests with 0 failures and 143 ignored. The words and agent-text checks failed. The 51 save and recovery model cases matched expectations. The existing crew test reproduced empty image payloads for a shared message and a forwarded answer, then passed with the fix. Words found zero problems. Agent text passed at 11,595 bytes for the tool list and 1,060 for instructions.
+
+Chat users can review a pasted image beside a link and reopen it without leaving the board. Linux headless renders chat316-normal.png, chat316-dark.png, chat316-small.png and chat316-smalldark.png show the thumbnail, URL and composer at 1440 × 900 and 960 × 640. The viewer controls and image fit in chat316-viewer.png. Grade A for these states. The fixture used the editor reference as a pasted image. Native clipboard and browser launch remain unchecked.
+
+#319 is in the integration branch. The Linux editor wrote after-close316.png with its terminal closed. The theme, words and file-size checks found zero problems. All 12 source checks passed at 0c5ced8ac8. After integrating #323 the new Chief stderr replay passed against the real Linux runner, and test-bar, swallow and file-size found zero problems. #315 stays separate while the routing benchmark runs.
+
+At bd86fc6c57, Linux ran 25 test programs in 142 seconds. All 3,131 tests passed with 143 more ignored. All 12 source checks and the offline network check passed. The tool list was 11,496 bytes and the instructions were 1,210 bytes. The Windows regression recovered both images after a rejected send and reopened the draft using archive IDs. Closing Kelvin while an image is still being prepared remains untested.
+
+[Download consent](docs/progress/050-web.md) now applies on the next send. Windows passed 14 sidebar tests with 3 ignored. I checked agent-chat-narrow-dark.png and desk-one-light.png at 1280 × 800. Each shows one Allow downloads button and the search disclosure without clipping. Grade A for those states. The Windows probe used keyboard and pointer input with a stand-in provider. Live downloads remain untested.
+
+## Edit handles, 31 December
+
+[For #297](docs/progress/050-handles.md), all point editors keep the newest move for the next frame. Board drawing shapes now commit on release. The Windows line drag saved identical bytes and cut peak backlog from 6.55 s to 24 ms.
+
+The Linux integration run passed all four focused drag tests, including Undo and stale release. The theme and test-bar checks reported zero problems. In the 1440 × 900 headless point-editor-angles fixture, holeBefore.png shows a double fill and holeAfter.png shows the pad and tracks through the cutout. Grade B for faint diagonal seams in the translucent preview. Native pointer input and dark mode remain untested for this fixture.
+
+## EasyEDA Pro libraries, 31 December
+
+For #283. The Windows CLI previously rejected R0402. Both CLI conversion and the library manager now match all 290 pad numbers, centers and sizes in R0402, C0402 and the LS2K0300 BGA, plus 286 pin names, numbers and units in the five-unit LS2K0300 symbol. Inspected res.png, cap.png and bga.png. Four engine tests passed. Comments, file-size, dup-fn, dead-pub, test-bar and swallow found zero problems. The reporter’s archive and interactive UI remain untested.
+
+PR #324 follow-up. The library manager test found two pads instead of one before the fix. It now checks the surviving pad’s number, center and size after document replacement and deletion. KiCad 83bc97c5 replaces documents by type and UUID and names them from the index. Only the selected footprint translates its geometry. All four engine tests and six source checks passed again. The four CLI exports still match 290 pads and 286 pins. All five symbol labels now measure 2.4638 mm.
+
+On 96a473719c, Linux passed the library manager regression and the editor binary’s Undo recovery test, one case each. The workspace check covered all targets and all 11 source checks passed. The importer still unpacks the archive for each footprint. GitHub checks and review on the combined #316 head remain pending.
 
 ## Editor workflow 0.3.3, 30 December
 

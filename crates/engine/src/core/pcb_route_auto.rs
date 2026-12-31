@@ -43,7 +43,6 @@ mod stitch;
 pub(super) mod planes;
 pub(super) use checkpoint::{Checked, Checkpoints};
 use one_by_one::joined;
-use super::pcb_route_limits::written;
 use super::pcb_autoroute::selected_items;
 use super::pcb_route_close::{close_lengths, length_windows, lowered, read_spec};
 use super::pcb_route_connect::{field_route, FieldStats, STOPPED};
@@ -51,11 +50,11 @@ use super::pcb_route_couple::{Group, groups, match_lengths, route_group};
 use super::pcb_route_field::Bias;
 use super::pcb_route_pairs::PairLeg;
 use super::pcb_route_check::{ReadBack, settle};
-use super::pcb_route_report::{AutorouteReport, Verified, added_length, not_tried, phase_times};
+use super::pcb_route_report::{AutorouteReport, Verified, added_length, not_tried, phase_times, vias_in};
 use super::pcb_route_plan::{Skipped, end_name, skipped};
 use super::pcb_route_spec::{Spec, Window};
 use super::pcb_route_explain::explain;
-use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse};
+use super::pcb_route_limits::{Limit, ViaBan, apart, apply_to_board, built_on, limit, narrowed, refuse, written};
 use super::pcb_route_verify::{BaseFills, Breach, Remedy, breaches, warnings};
 use super::pcb_route::RouterInputs;
 use super::CommandError;
@@ -468,10 +467,6 @@ fn octile_length(from: V2, to: V2) -> i64 {
     dx.max(dy) + dx.min(dy) * 41_421 / 100_000
 }
 
-pub(super) fn vias_in(log: &[Entry]) -> usize {
-    log.iter().flat_map(|entry| &entry.changes).filter(|change| matches!(change, BoardChange::Add { item: BoardTrack::Via(_), .. })).count()
-}
-
 #[derive(Clone)]
 pub(super) struct Plan {
     pub(super) repair: Option<super::pcb_route_repair::Scope>,
@@ -843,6 +838,7 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
             tool = None;
         }
     }
+    if from_mesh && power::fill_necks(plan, base_board, inputs, &mut log, &rules, &mut fills, job)? { tool = None; }
     let verified = job.stop();
     if plan.full_check && verified == Stop::Run {
         let read = bridged.is_some() || plan.whole && (!failed.is_empty() || !plan.skipped.is_empty());

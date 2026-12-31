@@ -1,5 +1,7 @@
 // Port of KiCad 10.0.8 pcbnew/tools/pcb_point_editor.cpp and eeschema/tools/sch_point_editor.cpp: Main (the handles of the one selected shape or zone follow the selection; a press on a handle drags it, snapped to the grid, and the release ends one edit; cancel puts the shape back) and changeArcEditMode (the cycle of the arc editing mode).
 
+use std::borrow::Cow;
+
 use kelvin_engine::action::grid_helper::GridHelperGrids;
 use kelvin_engine::core::Call;
 use kelvin_engine::geom::V2;
@@ -17,6 +19,7 @@ use crate::shell::{State, View};
 use crate::shell::feedback::Kind;
 
 mod polygon;
+mod preview;
 
 #[cfg(test)]
 mod drag_tests;
@@ -93,6 +96,7 @@ pub struct PointEdit {
     grab: V2,
     last: Option<Seen>,
     polygon: Option<Box<polygon::PolygonLine>>,
+    preview: Option<Box<preview::Preview>>,
 }
 
 fn source(s: &State) -> Option<Source> {
@@ -130,9 +134,15 @@ pub fn handles(s: &State) -> Vec<(Target, V2)> {
     handles_of(s, id, &source)
 }
 
+fn edit_points<'a>(s: &'a State, id: Kiid, source: &Source) -> Option<Cow<'a, Value>> {
+    if let Some(shown) = preview::of(s, id) {
+        return Some(Cow::Borrowed(shown.points()));
+    }
+    s.engine.as_ref()?.query(source.edit_points(), &source.args(id)).ok().map(Cow::Owned)
+}
+
 fn handles_of(s: &State, id: Kiid, source: &Source) -> Vec<(Target, V2)> {
-    let Some(engine) = s.engine.as_ref() else { return Vec::new() };
-    let Ok(found) = engine.query(source.edit_points(), &source.args(id)) else { return Vec::new() };
+    let Some(found) = edit_points(s, id, source) else { return Vec::new() };
     let nm = nm_per_iu(s);
     let points = found["points"].as_array().into_iter().flatten().filter_map(|point| position(point, nm)).enumerate().map(|(index, at)| (Target::Point(index), at));
     let lines = found["lines"].as_array().into_iter().flatten().enumerate().filter_map(|(index, line)| Some((Target::Line(index), position(&line["center"], nm)?)));
@@ -141,7 +151,7 @@ fn handles_of(s: &State, id: Kiid, source: &Source) -> Vec<(Target, V2)> {
 
 fn get_45_degree_constrainer(s: &State, id: Kiid, source: &Source, target: Target) -> Option<V2> {
     let Target::Point(index) = target else { return None };
-    let found = s.engine.as_ref()?.query(source.edit_points(), &source.args(id)).ok()?;
+    let found = edit_points(s, id, source)?;
     position(found["constrainers"].as_array()?.get(index)?, nm_per_iu(s)).map(|at| super::editor(s).mirror(s, at))
 }
 
@@ -196,7 +206,8 @@ pub fn begin(s: &mut State, press: [f32; 2]) -> bool {
         Target::Line(line) if source == Source::Board => polygon::start(s, id, line),
         _ => None,
     };
-    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, polygon }));
+    let preview = if source == Source::Board { preview::grab(s, id) } else { None };
+    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, polygon, preview }));
     true
 }
 
@@ -212,7 +223,7 @@ pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
     if edit.polygon.is_some() {
         return polygon::moved(s, point, mods);
     }
-    let (id, source, target, held, constrainer, grab) = (edit.id, edit.source.clone(), edit.target, edit.held, edit.constrainer, edit.grab);
+    let (id, source, target, constrainer, grab) = (edit.id, edit.source.clone(), edit.target, edit.constrainer, edit.grab);
     let mut snapper = edit.snapper.clone();
     let kind = if source == Source::Board { grid::selection_grid(s, &[id]) } else { GridHelperGrids::Graphics };
     let constraint = angle_constraint(s, &source, constrainer, mods);
@@ -244,24 +255,50 @@ pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
         Target::Line(index) => args["line"] = json!(index),
     }
     let call = Call { command: source.move_point().into(), args };
-    let append = super::on_top(s, held);
-    let applied = s.engine_apply_with(call, append);
-    match applied {
-        Ok(changed) => {
-            let held = if changed.is_some() { super::revision(s) } else { held };
-            if let Some(Active::PointEdit(edit)) = &mut s.tools.active {
-                edit.snapper = snapper;
-                edit.cursor = cursor;
-                edit.held = held;
+    if !put(s, vec![(target, real, call)]) {
+        return false;
+    }
+    if let Some(Active::PointEdit(edit)) = &mut s.tools.active {
+        edit.snapper = snapper;
+        edit.cursor = cursor;
+    }
+    true
+}
+
+fn put(s: &mut State, moves: Vec<preview::Move>) -> bool {
+    if preview::show(s, &moves) {
+        return true;
+    }
+    apply(s, moves)
+}
+
+fn apply(s: &mut State, moves: Vec<preview::Move>) -> bool {
+    for (_, _, call) in moves {
+        let Some(Active::PointEdit(edit)) = &s.tools.active else { return false };
+        let append = super::on_top(s, edit.held);
+        match s.engine_apply_with(call, append) {
+            Ok(Some(_)) => {
+                let held = super::revision(s);
+                if let Some(Active::PointEdit(edit)) = &mut s.tools.active {
+                    edit.held = held;
+                }
             }
-            true
-        }
-        Err(message) => {
-            s.tools.active = None;
-            s.say(Kind::Refusal { near: None }, "Point editor", message);
-            false
+            Ok(None) => {}
+            Err(message) => {
+                preview::end(s);
+                s.tools.active = None;
+                s.say(Kind::Refusal { near: None }, "Point editor", message);
+                return false;
+            }
         }
     }
+    true
+}
+
+fn release(s: &mut State) {
+    let moves = preview::end(s);
+    apply(s, moves);
+    s.tools.active = None;
 }
 
 fn angle_constraint(s: &State, source: &Source, constrainer: V2, mods: Mods) -> Option<EditConstraint> {
@@ -301,7 +338,7 @@ pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
             }
         }
         Phase::Up if d.cancelled() => cancel(s),
-        Phase::Up => s.tools.active = None,
+        Phase::Up => release(s),
     }
 }
 
@@ -352,6 +389,7 @@ pub fn set_arc_edit_mode(s: &mut State, next: i32) {
 }
 
 pub fn cancel(s: &mut State) {
+    preview::end(s);
     let Some(Active::PointEdit(edit)) = s.tools.active.take() else { return };
     if super::on_top(s, edit.held) {
         let _ = s.history_apply(false);
@@ -359,7 +397,7 @@ pub fn cancel(s: &mut State) {
 }
 
 fn outline(s: &State, id: Kiid) -> Option<(Vec<V2>, Vec<(usize, usize)>)> {
-    let found = s.engine.as_ref()?.query(Source::Board.edit_points(), &Source::Board.args(id)).ok()?;
+    let found = edit_points(s, id, &Source::Board)?;
     if found["outline"] != json!(true) {
         return None;
     }
@@ -532,7 +570,8 @@ pub fn overlay(s: &State) -> Vec<El> {
             }
         }
     }
-    let mut out = vec![canvas(shape).key("point-handles").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
+    let mut out: Vec<El> = preview::overlay(s);
+    out.push(canvas(shape).key("point-handles").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     if is_image && !points.is_empty() {
         let [at_x, at_y] = screen(s, points[0]);
         out.push(draw_marks::value_pill(s, "Drag a corner".to_owned(), [at_x + 12.0, at_y + 12.0]));

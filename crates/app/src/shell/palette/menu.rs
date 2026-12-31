@@ -368,6 +368,8 @@ fn below_root_sheet(s: &State) -> bool {
 pub enum Pick {
     Run(Target),
     Text(String),
+    OpenLink(String),
+    CopyLink(String),
     Layout(super::super::layouts::Choose),
     Cell(crate::fields_table::cell_menu::CellPick), Grid(usize),
     Tree(crate::project_manager::files::TreePick),
@@ -795,6 +797,8 @@ pub(crate) fn pick(s: &mut State, choice: &Pick, tx: &mut rune::Tx) {
     match choice {
         Pick::Layout(choice) => super::super::layouts::choose(s, choice),
         Pick::Text(id) => text_menu::pick(s, id, tx),
+        Pick::OpenLink(url) => text_menu::open_link(s, url, tx),
+        Pick::CopyLink(url) => tx.copy(url),
         Pick::Run(Target::Command(a)) => super::super::tools::inplace::menu_pick(s, tx.by_keys(), *a),
         Pick::Run(Target::Engine("lib_item.duplicate")) => s.symbol_duplicate(),
         Pick::Run(Target::Engine("symbol.swap_unit_labels")) if s.ui.view == View::Schematic => {

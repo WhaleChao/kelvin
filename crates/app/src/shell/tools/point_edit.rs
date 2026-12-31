@@ -15,6 +15,7 @@ use super::draw_marks;
 use super::grid::{self, Snapper};
 use super::{Active, per_point, screen, world};
 use super::board;
+use crate::theme::{marks::preview_halo, step};
 use crate::shell::{State, View};
 use crate::shell::feedback::Kind;
 
@@ -95,6 +96,7 @@ pub struct PointEdit {
     constrainer: V2,
     grab: V2,
     last: Option<Seen>,
+    pending: Option<([f32; 2], Mods)>,
     polygon: Option<Box<polygon::PolygonLine>>,
     preview: Option<Box<preview::Preview>>,
 }
@@ -207,7 +209,7 @@ pub fn begin(s: &mut State, press: [f32; 2]) -> bool {
         _ => None,
     };
     let preview = if source == Source::Board { preview::grab(s, id) } else { None };
-    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, polygon, preview }));
+    s.tools.active = Some(Active::PointEdit(PointEdit { id, source, target, held: None, snapper, cursor: None, constrainer, grab, last: None, pending: None, polygon, preview }));
     true
 }
 
@@ -219,6 +221,9 @@ fn seen(s: &State, point: [f32; 2], mods: Mods) -> Seen {
 pub fn moved(s: &mut State, point: [f32; 2], mods: Mods) -> bool {
     let seen = seen(s, point, mods);
     let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    if edit.last == Some(seen) {
+        return false;
+    }
     edit.last = Some(seen);
     if edit.polygon.is_some() {
         return polygon::moved(s, point, mods);
@@ -328,17 +333,31 @@ fn constrained(s: &State, constraint: EditConstraint, to: V2, kind: GridHelperGr
     if f64::from(projected.x - anchor.x).hypot(f64::from(projected.y - anchor.y)) > tolerance { constrained } else { projected }
 }
 
-pub fn primary(s: &mut State, d: &Drag, mods: Mods) {
+pub(super) fn queue(s: &mut State, point: [f32; 2], tx: &mut rune::Tx) -> bool {
+    let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    if edit.pending.replace((point, tx.mods())).is_none() {
+        tx.wake_after(std::time::Duration::ZERO);
+    }
+    true
+}
+
+pub(super) fn flush(s: &mut State) -> bool {
+    let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return false };
+    let Some((point, mods)) = edit.pending.take() else { return false };
+    moved(s, point, mods)
+}
+
+pub fn primary(s: &mut State, d: &Drag, tx: &mut rune::Tx) {
     match d.phase {
         Phase::Down => {}
         Phase::Move => {
-            let handled = matches!(&s.tools.active, Some(Active::PointEdit(edit)) if edit.last == Some(seen(s, [d.x, d.y], mods)));
-            if !handled {
-                moved(s, [d.x, d.y], mods);
-            }
+            queue(s, [d.x, d.y], tx);
         }
         Phase::Up if d.cancelled() => cancel(s),
-        Phase::Up => release(s),
+        Phase::Up => {
+            moved(s, [d.x, d.y], tx.mods());
+            release(s);
+        }
     }
 }
 
@@ -533,7 +552,7 @@ pub fn overlay(s: &State) -> Vec<El> {
         let [at_x, at_y] = s.selection_bounds().map_or([24.0, 24.0], |(lo, hi)| screen(s, V2::new((lo.x + hi.x) / 2, lo.y)));
         return vec![
             canvas(shape).key("group-point-editor").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
-            draw_marks::value_pill(s, format!("Editing group · {count} members · Esc to exit"), [at_x + 12.0, at_y + 12.0]),
+            draw_marks::value_pill(s, format!("Editing group · {count} members · Esc to exit"), [at_x + step::S3, at_y + step::S3]),
         ];
     }
     let c = &s.theme.c;
@@ -541,7 +560,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     let points: Vec<V2> = handles.iter().filter(|(target, _)| matches!(target, Target::Point(_))).map(|&(_, at)| at).collect();
     let is_image = editable_item(s).is_some_and(|(id, _)| reference_image_points(s, id));
     let mut shape = Shape::new();
-    let halo = rune::Color { a: 0.7, ..c.ground };
+    let halo = preview_halo(c.ground);
     let arc = editable_item(s).is_some_and(|(id, src)| is_arc(s, id, &src));
     if is_image && points.len() >= 4 {
         let corners: Vec<[f32; 2]> = points[..4].iter().map(|&at| screen(s, at)).collect();
@@ -574,7 +593,7 @@ pub fn overlay(s: &State) -> Vec<El> {
     out.push(canvas(shape).key("point-handles").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)));
     if is_image && !points.is_empty() {
         let [at_x, at_y] = screen(s, points[0]);
-        out.push(draw_marks::value_pill(s, "Drag a corner".to_owned(), [at_x + 12.0, at_y + 12.0]));
+        out.push(draw_marks::value_pill(s, "Drag a corner".to_owned(), [at_x + step::S3, at_y + step::S3]));
     }
     if let Some(Active::PointEdit(edit)) = &s.tools.active {
         out.extend(grid::guides(s, &edit.snapper));

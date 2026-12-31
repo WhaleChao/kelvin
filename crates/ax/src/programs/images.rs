@@ -64,9 +64,12 @@ fn attach(launch: &mut Launch, like: Like, prompt: &str, images: &[&[u8]]) -> io
 
 impl Process {
     pub fn start_editor(agent: &Agent, ask: &Ask<'_>, vars: Vec<(String, String)>, images: &[&[u8]], waker: Option<Waker>) -> io::Result<Self> {
-        let mut launch = agent.launch(ask, vars);
-        let folder = attach(&mut launch, agent.like, ask.prompt, images)?;
-        let mut process = Self::start(launch, ask.work, waker)?;
+        Self::start_with_images(agent.launch(ask, vars), agent.like, ask.prompt, ask.work, images, waker)
+    }
+
+    pub(crate) fn start_with_images(mut launch: Launch, like: Like, prompt: &str, work: &std::path::Path, images: &[&[u8]], waker: Option<Waker>) -> io::Result<Self> {
+        let folder = attach(&mut launch, like, prompt, images)?;
+        let mut process = Self::start(launch, work, waker)?;
         process.images = folder;
         Ok(process)
     }

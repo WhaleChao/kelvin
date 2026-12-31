@@ -653,7 +653,7 @@ fn imported(at: u64, conversation: &Conversation, bot: &str) -> Option<Vec<(u64,
         if text.trim().is_empty() { return None; }
         number += 1;
         let text = text.chars().take(kelvin_ax::crew::MAX_TEXT).collect();
-        Some(Event::Said(Message { number, from, to, text, ask: false, answers: None, about: Vec::new(), choices: Vec::new(), why: String::new(), on_behalf: None, passed: None }))
+        Some(Event::Said(Message { number, from, to, text, ask: false, answers: None, about: Vec::new(), choices: Vec::new(), why: String::new(), images: Vec::new(), on_behalf: None, passed: None }))
     };
     for turn in &conversation.turns {
         events.extend(say(Party::Person, lead(), &turn.prompt));

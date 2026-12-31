@@ -1,6 +1,9 @@
 pub(super) mod accept;
 mod act;
 mod composer;
+pub(super) use composer::INPUT;
+pub(super) use mentions::edited as mentions_edited;
+use super::agentbar::{gallery, images};
 mod crew_map;
 mod cursors;
 mod delivery;
@@ -121,6 +124,8 @@ pub struct Desk {
     pub bots: BTreeMap<String, Bot>,
     pub order: Vec<String>,
     pub edit: TextEdit,
+    pub(super) pictures: images::Draft,
+    pub(super) gallery: gallery::Gallery,
     pub small: bool,
     pub drawer: bool,
     pub picking: Option<picker::Picking>,
@@ -287,7 +292,8 @@ pub(super) fn poll(s: &mut State) -> bool {
         running::start(s);
     }
     let heard = setup::poll(s) | programs::poll(&mut s.bots) | running::poll(s) | accept::poll(s) | delivery::poll(s) | thread::order::poll(s) | thread::reply::poll(s) | preview::poll(s) | window::poll(s);
-    heard | store::tick(&mut s.bots, s.ui.now)
+    let prepared = images::poll(&mut s.bots.pictures, &mut s.bots.problem, &s.waker, s.ui.now);
+    heard | prepared | s.bots.gallery.poll() | store::tick(&mut s.bots, s.ui.now)
 }
 
 pub(super) fn keep(s: &mut State) {

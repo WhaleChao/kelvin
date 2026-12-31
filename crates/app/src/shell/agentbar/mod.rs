@@ -2,7 +2,7 @@ mod answer;
 pub(super) mod gallery;
 pub(crate) mod chat;
 pub(in crate::shell) mod glyph;
-mod images;
+pub(super) mod images;
 mod jobs;
 mod line;
 pub(in crate::shell) mod menus;
@@ -124,8 +124,7 @@ pub struct Bar {
     pub edit_at: usize,
     issue_at: Option<usize>,
     pub edit: TextEdit,
-    images: Vec<images::Picture>,
-    pending_images: std::collections::VecDeque<images::Pending>,
+    pictures: images::Draft,
     last_images: Vec<images::Picture>,
     gallery: gallery::Gallery,
     pub home: Option<Home>,
@@ -297,8 +296,8 @@ pub(super) fn follow_project(s: &mut State) {
 
 fn restore_chat(s: &mut State) {
     let bar = &mut s.agent_bar;
-    bar.images.clear();
-    bar.pending_images.clear();
+    bar.pictures.ready.clear();
+    bar.pictures.pending.clear();
     bar.last_images.clear();
     gallery::restore(bar, s.waker.clone());
     bar.edit = TextEdit::new(&bar.history.active.draft);
@@ -553,13 +552,13 @@ pub(super) fn retry(s: &mut State) {
     let nothing_came = turn.steps.is_empty() && turn.reply.is_empty();
     let draft = std::mem::replace(&mut bar.edit, TextEdit::new(turn.prompt.as_str()));
     bar.menu = None;
-    let pending = std::mem::take(&mut bar.pending_images);
-    let draft_images = std::mem::replace(&mut bar.images, std::mem::take(&mut bar.last_images));
+    let pending = std::mem::take(&mut bar.pictures.pending);
+    let draft_images = std::mem::replace(&mut bar.pictures.ready, std::mem::take(&mut bar.last_images));
     submit(s);
     let bar = &mut s.agent_bar;
-    if !bar.images.is_empty() { bar.last_images = std::mem::take(&mut bar.images); }
-    bar.images = draft_images;
-    bar.pending_images = pending;
+    if !bar.pictures.ready.is_empty() { bar.last_images = std::mem::take(&mut bar.pictures.ready); }
+    bar.pictures.ready = draft_images;
+    bar.pictures.pending = pending;
     if bar.busy() && nothing_came {
         bar.history.active.turns.remove(failed);
     }
@@ -629,9 +628,9 @@ fn editor_chat(s: &State) -> bool {
 }
 
 pub fn submit(s: &mut State) {
-    if editor_chat(s) && !s.agent_bar.pending_images.is_empty() { return; }
+    if editor_chat(s) && !s.agent_bar.pictures.pending.is_empty() { return; }
     let prompt = s.agent_bar.edit.text.trim().to_owned();
-    if prompt.is_empty() && (!editor_chat(s) || s.agent_bar.images.is_empty()) {
+    if prompt.is_empty() && (!editor_chat(s) || s.agent_bar.pictures.ready.is_empty()) {
         return;
     }
     if !send(s, &prompt, &prompt, Sending::Chat) {
@@ -692,7 +691,7 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -
     if fresh {
         end_warm(s);
     }
-    if !fresh && !s.agent_bar.images.is_empty() && agent.like == agents::Like::Droid {
+    if !fresh && !s.agent_bar.pictures.ready.is_empty() && agent.like == agents::Like::Droid {
         s.agent_bar.problem = Some("Droid cannot take images in this chat. Choose another agent or remove the images.".into());
         return false;
     }
@@ -700,7 +699,7 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -
     let started = match warmed {
         Some(running) => Ok(running),
         None => {
-            let images = if fresh { Vec::new() } else { images::payload(&s.agent_bar.images) };
+            let images = if fresh { Vec::new() } else { images::payload(&s.agent_bar.pictures.ready) };
             let ask = Ask { choice: &s.agent_bar.choice(), prompt, session: session.as_deref(), kelvin: &kelvin, target: agents::Target::Editor { port, token: token.text() }, run: &run, work: &work, search };
             Process::start_editor(&agent, &ask, vars, &images, s.waker.clone()).map(|process| Running { process, run, started: now, sessions: Vec::new(), reader_done: false, fresh, key, failed: None })
         }
@@ -715,12 +714,12 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -
             }
             bar.expanded_steps.clear();
             bar.shown_points.clear();
-            bar.last_images = if fresh { Vec::new() } else { std::mem::take(&mut bar.images) };
+            bar.last_images = if fresh { Vec::new() } else { std::mem::take(&mut bar.pictures.ready) };
             let (attachments, problem) = bar.gallery.record(&store, &bar.last_images);
             bar.history.active.turns.push(Turn { agent: agent.name, image_count: attachments.len(), attachments, prompt: shown.to_owned(), steps: Vec::new(), reply: String::new(), outcome: Outcome::Running, scripts: Vec::new(), points: Vec::new() });
             bar.save.clear();
             bar.running = Some(running);
-            bar.problem = problem;
+            bar.problem = problem.map(|error| format!("Message sent. {error}"));
         }
         Err(error) => bar.problem = Some(format!("{} did not start: {error}. Check {}.", agent.name, agent.program.display())),
     }
@@ -733,7 +732,7 @@ fn warmed(s: &mut State, key: &str, prompt: &str, now: f64) -> Option<Running> {
     let joined = warm.sessions.is_empty() || warm.sessions.iter().any(|id| s.agents.sessions.iter().any(|known| known.0 == *id));
     let mut process = warm.process;
     let same = warm.key == key && s.agent_bar.project.as_ref() == Some(&warm.project) && joined && matches!(process.ended(), Ended::Running);
-    (same && process.send_with_images(prompt, &images::payload(&s.agent_bar.images)).is_ok()).then_some(Running { process, run: warm.run, started: now, sessions: warm.sessions, reader_done: false, fresh: false, key: warm.key, failed: None })
+    (same && process.send_with_images(prompt, &images::payload(&s.agent_bar.pictures.ready)).is_ok()).then_some(Running { process, run: warm.run, started: now, sessions: warm.sessions, reader_done: false, fresh: false, key: warm.key, failed: None })
 }
 
 fn dismiss(s: &mut State, run: &str, sessions: &[u64]) {
@@ -794,7 +793,7 @@ pub fn poll(s: &mut State) -> bool {
     if bar.journal.due.is_some_and(|due| s.ui.now >= due) {
         bar.save();
     }
-    let listed = listed | bar.journal.retry(false) | bar.gallery.poll() | images::poll(bar, &s.waker, s.ui.now);
+    let listed = listed | bar.journal.retry(false) | bar.gallery.poll() | images::poll(&mut bar.pictures, &mut bar.problem, &s.waker, s.ui.now);
     let Some(running) = bar.running.as_mut() else { return listed };
     let mut heard = Vec::new();
     loop {

@@ -14,7 +14,7 @@ use super::{Bar, State, run};
 use crate::theme::{radius, space, step, text as ty};
 
 #[derive(Default)]
-pub(super) struct Gallery {
+pub(in crate::shell) struct Gallery {
     thumbs: HashMap<String, Option<Pixels>>,
     pending: Option<Receiver<(String, Option<Pixels>)>>,
     opened: Option<Opened>,
@@ -43,12 +43,12 @@ fn save(store: &Path, id: &str, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 impl Gallery {
-    pub(super) fn record(&mut self, store: &Path, pictures: &[Picture]) -> (Vec<String>, Option<String>) {
+    pub(in crate::shell) fn record(&mut self, store: &Path, pictures: &[Picture]) -> (Vec<String>, Option<String>) {
         let mut problem = None;
         let ids = pictures.iter().map(|picture| {
             let id = sha256_hex(&picture.png);
             if let Err(error) = save(store, &id, &picture.png) {
-                problem = Some(format!("Message sent. Could not save the image for chat history. {error}"));
+                problem = Some(format!("Could not save the image for chat history. {error}"));
             }
             self.thumbs.insert(id.clone(), Some(picture.preview.clone()));
             id
@@ -56,7 +56,7 @@ impl Gallery {
         (ids, problem)
     }
 
-    pub(super) fn poll(&mut self) -> bool {
+    pub(in crate::shell) fn poll(&mut self) -> bool {
         let Some(pending) = &self.pending else { return false };
         let mut changed = false;
         loop {
@@ -79,13 +79,17 @@ impl Gallery {
 pub(super) fn restore(bar: &mut Bar, wake: Option<run::Waker>) {
     bar.gallery = Gallery::default();
     let Some(home) = &bar.home else { return };
-    let store = home.store.clone();
+    let ids = bar.history.active.turns.iter().rev().flat_map(|turn| turn.attachments.iter().take(images::COUNT));
+    load(&mut bar.gallery, &home.store, ids, wake);
+}
+
+pub(in crate::shell) fn load<'a>(gallery: &mut Gallery, store: &Path, ids: impl Iterator<Item = &'a String>, wake: Option<run::Waker>) {
+    let store = store.to_path_buf();
     let mut seen = HashSet::new();
-    let ids: Vec<_> = bar.history.active.turns.iter().rev().flat_map(|turn| turn.attachments.iter().take(images::COUNT))
-        .filter(|id| seen.insert(*id)).cloned().collect();
+    let ids: Vec<_> = ids.filter(|id| !gallery.thumbs.contains_key(*id) && seen.insert(*id)).cloned().collect();
     if ids.is_empty() { return; }
     let (send, receive) = mpsc::channel();
-    bar.gallery.pending = Some(receive);
+    gallery.pending = Some(receive);
     kelvin_engine::threads::run_on_thread_or_here("kelvin-chat-images", move || {
         for id in ids {
             let preview = archived(&store, &id).and_then(|png| images::unpack(&png).ok()).map(|image| images::thumbnail(&image));
@@ -105,23 +109,27 @@ pub(super) fn for_retry(store: &Path, turn: &Turn) -> Option<Vec<Picture>> {
 }
 
 fn open(s: &mut State, id: &str) {
-    let bar = &mut s.agent_bar;
-    let image = bar.home.as_ref().and_then(|home| archived(&home.store, id)).and_then(|bytes| images::unpack(&bytes).ok());
+    let image = s.agent_bar.home.as_ref().and_then(|home| archived(&home.store, id)).and_then(|bytes| images::unpack(&bytes).ok());
     let Some(image) = image else {
-        bar.problem = Some("The saved image is missing or damaged.".into());
+        let problem = if s.bots.shown { &mut s.bots.problem } else { &mut s.agent_bar.problem };
+        *problem = Some("The saved image is missing or damaged.".into());
         return;
     };
     let rgba = image.into_rgba8();
     let pixels = Pixels::new();
     pixels.set(rgba.width(), rgba.height(), rgba.into_raw());
-    bar.gallery.opened = Some(Opened { pixels, viewport: Viewport::new() });
+    s.agent_bar.gallery.opened = Some(Opened { pixels, viewport: Viewport::new() });
 }
 
 pub(super) fn strip(s: &State, index: usize, turn: &Turn) -> Option<El> {
-    if turn.attachments.is_empty() { return None; }
+    thumbnails(s, &s.agent_bar.gallery, index, &turn.attachments)
+}
+
+pub(in crate::shell) fn thumbnails(s: &State, gallery: &Gallery, index: usize, ids: &[String]) -> Option<El> {
+    if ids.is_empty() { return None; }
     let c = &s.theme.c;
-    let thumbs = &s.agent_bar.gallery.thumbs;
-    let tiles = turn.attachments.iter().take(images::COUNT).enumerate().map(|(i, id)| {
+    let thumbs = &gallery.thumbs;
+    let tiles = ids.iter().take(images::COUNT).enumerate().map(|(i, id)| {
         let key = format!("chat-image-{index}-{i}");
         let tile = row().key(key).size(100.0, 74.0).items_center().justify_center()
             .fill(c.panel).border(1.0, c.edge).radius(radius::BUTTON);

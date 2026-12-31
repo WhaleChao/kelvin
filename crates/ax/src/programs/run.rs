@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use super::acp::{Client, Fault};
-use super::agents::{Launch, session_id_ok, user_line};
+use super::agents::{Launch, session_id_ok};
 use super::models::Catalog;
 
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
@@ -366,7 +366,12 @@ impl Process {
     }
 
     pub fn steer(&self, prompt: &str) -> std::io::Result<()> {
-        self.turns.as_ref().ok_or(std::io::ErrorKind::Unsupported)?.write(user_line(prompt))
+        self.steer_with_images(prompt, &[])
+    }
+
+    pub(crate) fn steer_with_images(&self, prompt: &str, images: &[Vec<u8>]) -> std::io::Result<()> {
+        let images: Vec<_> = images.iter().map(Vec::as_slice).collect();
+        self.turns.as_ref().ok_or(std::io::ErrorKind::Unsupported)?.write(super::images::claude_line(prompt, &images))
     }
 
     pub fn finish_input(&self) {

@@ -7,7 +7,7 @@ use image::{ImageFormat, ImageReader, Limits};
 use rune::{ClipboardContent, El, Pixels, SurfaceFit, Tx, el, icon, row};
 use rune_kit::{Spinner, glyphs};
 
-use super::{Bar, State, editor_chat, run, view};
+use super::{State, editor_chat, run, view};
 use crate::theme::step;
 
 pub(super) const COUNT: usize = 4;
@@ -17,7 +17,7 @@ const TOTAL: usize = 10 * MIB;
 pub(super) const PNG_LIMIT: usize = 5 * MIB;
 const FORMATS: &[ImageFormat] = &[ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif, ImageFormat::Bmp, ImageFormat::WebP];
 
-pub(super) struct Picture {
+pub(in crate::shell) struct Picture {
     pub(super) png: Vec<u8>,
     pub(super) preview: Pixels,
 }
@@ -72,22 +72,40 @@ fn accepts(path: &Path) -> bool {
     ImageFormat::from_path(path).is_ok_and(|format| FORMATS.contains(&format))
 }
 
-pub(super) enum Pending {
+#[derive(Default)]
+pub(in crate::shell) struct Draft {
+    pub(in crate::shell) ready: Vec<Picture>,
+    pub(in crate::shell) pending: std::collections::VecDeque<Pending>,
+}
+
+fn current(s: &mut State) -> (&mut Draft, &mut Option<String>) {
+    if s.bots.shown {
+        (&mut s.bots.pictures, &mut s.bots.problem)
+    } else {
+        (&mut s.agent_bar.pictures, &mut s.agent_bar.problem)
+    }
+}
+
+fn input(bots: bool) -> &'static str {
+    if bots { super::super::bots::INPUT } else { "agent-input" }
+}
+
+pub(in crate::shell) enum Pending {
     Reading(Arc<()>, Option<f64>),
     File(PathBuf),
     Clipboard(rune::ClipboardImage),
     Loading(Receiver<Result<Picture, &'static str>>),
 }
 
-pub(super) fn poll(bar: &mut Bar, wake: &Option<run::Waker>, now: f64) -> bool {
+pub(in crate::shell) fn poll(bar: &mut Draft, problem: &mut Option<String>, wake: &Option<run::Waker>, now: f64) -> bool {
     let mut changed = false;
-    for item in &mut bar.pending_images {
+    for item in &mut bar.pending {
         if let Pending::Reading(_, due) = item && due.is_some_and(|t| now >= t) {
             *due = None;
             changed = true;
         }
     }
-    let Some(first) = bar.pending_images.front_mut() else { return false };
+    let Some(first) = bar.pending.front_mut() else { return false };
     if matches!(first, Pending::Reading(..)) { return changed; }
     if let Pending::Loading(rx) = first {
         let result = match rx.try_recv() {
@@ -95,14 +113,14 @@ pub(super) fn poll(bar: &mut Bar, wake: &Option<run::Waker>, now: f64) -> bool {
             Err(TryRecvError::Empty) => return changed,
             Err(TryRecvError::Disconnected) => Err("Cannot prepare this image."),
         };
-        bar.pending_images.pop_front();
+        bar.pending.pop_front();
         match result {
-            Ok(picture) if bar.images.iter().map(|image| image.png.len()).sum::<usize>() + picture.png.len() <= TOTAL => bar.images.push(picture),
-            Ok(_) => bar.problem = Some("The attached images must fit in 10 MiB together.".into()),
-            Err(why) => bar.problem = Some(why.into()),
+            Ok(picture) if bar.ready.iter().map(|image| image.png.len()).sum::<usize>() + picture.png.len() <= TOTAL => bar.ready.push(picture),
+            Ok(_) => *problem = Some("The attached images must fit in 10 MiB together.".into()),
+            Err(why) => *problem = Some(why.into()),
         }
     }
-    if let Some(next) = bar.pending_images.front_mut().filter(|item| !matches!(item, Pending::Reading(..))) {
+    if let Some(next) = bar.pending.front_mut().filter(|item| !matches!(item, Pending::Reading(..))) {
         let (send, recv) = mpsc::channel();
         let source = std::mem::replace(next, Pending::Loading(recv));
         let wake = wake.clone();
@@ -121,20 +139,26 @@ pub(super) fn poll(bar: &mut Bar, wake: &Option<run::Waker>, now: f64) -> bool {
 fn paste_shortcut(s: &mut State, event: &rune::PhysicalInput, tx: &mut Tx) -> bool {
     let rune::PhysicalInput::Key { key: rune::PhysicalKeyCode::KeyV, mods, pressed: true, .. } = event else { return false };
     if !mods.cmd || mods.alt || mods.shift || (if cfg!(target_os = "macos") { mods.ctrl } else { mods.logo }) { return false; }
-    super::follow_project(s);
-    let bar = &mut s.agent_bar;
-    if bar.images.len() + bar.pending_images.len() >= COUNT { return false; }
+    let bots = s.bots.shown;
+    if !bots { super::follow_project(s); }
+    let (bar, _) = current(s);
+    if bar.ready.len() + bar.pending.len() >= COUNT { return false; }
     let token = Arc::new(());
     let due = tx.clock() + 0.05;
-    bar.pending_images.push_back(Pending::Reading(token.clone(), Some(due)));
+    bar.pending.push_back(Pending::Reading(token.clone(), Some(due)));
     tx.wake_at(due);
     tx.read_clipboard(move |s: &mut State, content, tx| {
-        let queue = &mut s.agent_bar.pending_images;
+        let queue = if bots { &mut s.bots.pictures.pending } else { &mut s.agent_bar.pictures.pending };
         let Some(index) = queue.iter().position(|item| matches!(item, Pending::Reading(id, _) if Arc::ptr_eq(id, &token))) else { return };
         queue.remove(index);
-        if tx.focused() != Some("agent-input") || !editor_chat(s) { return; }
+        if bots != s.bots.shown || tx.focused() != Some(input(bots)) || (!bots && !editor_chat(s)) { return; }
         if !insert(s, content, index) && !content.text().is_empty() {
-            s.agent_bar.edit.paste(content.text());
+            if bots {
+                s.bots.edit.paste(content.text());
+                super::super::bots::mentions_edited(s, tx);
+            } else {
+                s.agent_bar.edit.paste(content.text());
+            }
         }
     });
     true
@@ -147,45 +171,47 @@ fn insert(s: &mut State, content: &ClipboardContent, index: usize) -> bool {
         let Some(image) = content.image() else { return false };
         pending.push(Pending::Clipboard(image.clone()));
     }
-    let bar = &mut s.agent_bar;
-    if pending.len() + bar.images.len() + bar.pending_images.len() > COUNT {
-        bar.problem = Some("Attach up to four images per message.".into());
+    let (wake, now) = (s.waker.clone(), s.ui.now);
+    let (bar, problem) = current(s);
+    if pending.len() + bar.ready.len() + bar.pending.len() > COUNT {
+        *problem = Some("Attach up to four images per message.".into());
     } else {
-        bar.problem = None;
+        *problem = None;
         for (offset, item) in pending.into_iter().enumerate() {
-            bar.pending_images.insert(index + offset, item);
+            bar.pending.insert(index + offset, item);
         }
-        poll(bar, &s.waker, s.ui.now);
+        poll(bar, problem, &wake, now);
     }
     true
 }
 
 fn receive(s: &mut State, content: &ClipboardContent, tx: &mut Tx) -> bool {
-    super::follow_project(s);
-    if !insert(s, content, s.agent_bar.pending_images.len()) { return false; }
-    tx.focus("agent-input", true);
+    if !s.bots.shown { super::follow_project(s); }
+    let at = current(s).0.pending.len();
+    if !insert(s, content, at) { return false; }
+    tx.focus(input(s.bots.shown), true);
     true
 }
 
-pub(super) fn field(s: &State, field: El) -> El {
-    if editor_chat(s) { field.on_physical_input(paste_shortcut).on_input_paste(receive) } else { field }
+pub(in crate::shell) fn field(s: &State, field: El) -> El {
+    if s.bots.shown || editor_chat(s) { field.on_physical_input(paste_shortcut).on_input_paste(receive) } else { field }
 }
 
-pub(super) fn target(s: &State, area: El) -> El {
-    if !editor_chat(s) { return area; }
+pub(in crate::shell) fn target(s: &State, area: El) -> El {
+    if !s.bots.shown && !editor_chat(s) { return area; }
     area.accepts_files(accepts).on_drop_files(|s: &mut State, paths: &[PathBuf], tx| {
         receive(s, &ClipboardContent::new("").with_files(paths.iter().cloned()), tx);
     })
 }
 
-pub(super) fn previews(s: &State) -> Option<El> {
-    let bar = &s.agent_bar;
-    let count = bar.images.len() + bar.pending_images.iter().take_while(|item| !matches!(item, Pending::Reading(_, Some(_)))).count();
-    if !editor_chat(s) || count == 0 { return None; }
+pub(in crate::shell) fn previews(s: &State) -> Option<El> {
+    let bar = if s.bots.shown { &s.bots.pictures } else { &s.agent_bar.pictures };
+    let count = bar.ready.len() + bar.pending.iter().take_while(|item| !matches!(item, Pending::Reading(_, Some(_)))).count();
+    if (!s.bots.shown && !editor_chat(s)) || count == 0 { return None; }
     let c = &s.theme.c;
     Some(row().gap(step::S1).flex_wrap().children((0..count).map(|index| {
         let tile = el().size(38.0, 38.0);
-        let (label, tile) = if let Some(image) = bar.images.get(index) {
+        let (label, tile) = if let Some(image) = bar.ready.get(index) {
             (format!("Remove image {}", index + 1), tile.pixels_fit(&image.preview, SurfaceFit::Fit))
         } else {
             let spinner = Spinner::new().size(22.0).color(c.ink).build(&s.theme.kit).label("Preparing image");
@@ -195,13 +221,13 @@ pub(super) fn previews(s: &State) -> Option<El> {
             .child(tile)
             .child(icon(&glyphs::CLOSE, 12.0).color(c.ink_muted))
             .on_press_tx(move |s: &mut State, tx| {
-                let bar = &mut s.agent_bar;
-                if index < bar.images.len() {
-                    bar.images.remove(index);
+                let (bar, _) = current(s);
+                if index < bar.ready.len() {
+                    bar.ready.remove(index);
                 } else {
-                    bar.pending_images.remove(index - bar.images.len());
+                    bar.pending.remove(index - bar.ready.len());
                 }
-                tx.focus("agent-input", true);
+                tx.focus(input(s.bots.shown), true);
             })
     })))
 }

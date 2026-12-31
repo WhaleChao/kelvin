@@ -15,6 +15,29 @@ use crate::programs::agents::{Agent, Ask, Like, Target};
 use crate::programs::models::Choice;
 use crate::programs::run::{Process, Waker};
 
+pub(super) fn attachments<'a>(work: &std::path::Path, messages: impl Iterator<Item = &'a super::super::Message>) -> Result<Vec<Vec<u8>>, String> {
+    use std::io::Read;
+    let dir = work.with_file_name("conversations").join("images");
+    let mut remaining = 32 * 1024 * 1024;
+    let mut images = Vec::new();
+    for message in messages.filter(|m| m.from == Party::Person) {
+        for id in &message.images {
+            let missing = || format!("Cannot read an image from message {}. Paste it again.", message.number);
+            if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) { return Err(missing()); }
+            let path = dir.join(format!("{id}.png"));
+            let meta = path.symlink_metadata().map_err(|_| missing())?;
+            if !meta.is_file() || meta.len() > 5 * 1024 * 1024 { return Err(missing()); }
+            if meta.len() > remaining { return Err("Too many pending images. Send fewer images at once.".into()); }
+            let mut bytes = Vec::new();
+            std::fs::File::open(path).and_then(|file| file.take(meta.len() + 1).read_to_end(&mut bytes)).map_err(|_| missing())?;
+            if bytes.len() as u64 != meta.len() || kelvin_engine::project::backup::sha256_hex(&bytes) != *id { return Err(missing()); }
+            remaining -= meta.len();
+            images.push(bytes);
+        }
+    }
+    Ok(images)
+}
+
 pub(super) fn wakeable(crew: &Crew, member: &Member) -> bool {
     let name = &member.seat.name;
     match member.phase {
@@ -172,12 +195,54 @@ impl Engine {
             *noted.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
             let _ = wake.send(Command::Wake);
         });
-        let process = Process::start(launch, &work, Some(waker)).map_err(|error| died(format!("{} did not start. {error}", agent.name)))?;
+        let images = attachments(&self.work, before.unread(name, member.read)).map_err(died)?;
+        let images: Vec<_> = images.iter().map(Vec::as_slice).collect();
+        let process = Process::start_with_images(launch, agent.like, &words, &work, &images, Some(waker)).map_err(|error| died(format!("{} did not start. {error}", agent.name)))?;
         let pid = process.id();
         let born = turn::born(pid).unwrap_or_default();
         record(journal, |_| Ok(vec![Event::Spawned { name: name.clone(), pid, born }]));
         let steers = warm && agent.like == Like::Claude;
         self.live.insert(key.clone(), turn::Live::new(process, attempt, agent.key(), heard, steers, retry));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod image_tests {
+    use super::*;
+    use crate::crew::Message;
+
+    #[test]
+    fn only_user_images_are_loaded_and_their_content_must_match() {
+        let root = std::env::temp_dir().join(format!("kelvin-crew-image-{}", Kiid::random()));
+        let work = root.join("work");
+        let folder = root.join("conversations/images");
+        std::fs::create_dir_all(&folder).unwrap();
+        let bytes = b"image payload";
+        let id = kelvin_engine::project::backup::sha256_hex(bytes);
+        let path = folder.join(format!("{id}.png"));
+        std::fs::write(&path, bytes).unwrap();
+        let mut message = Message {
+            number: 1, from: Party::Person, to: Party::Bot("lead".into()), text: String::new(),
+            ask: false, answers: None, about: Vec::new(), choices: Vec::new(), why: String::new(),
+            images: vec![id], on_behalf: None, passed: None,
+        };
+        let encoded = serde_json::to_value(&message).unwrap();
+        let mut old = encoded.clone();
+        old.as_object_mut().unwrap().remove("images");
+        let blank: Message = serde_json::from_value(old).unwrap();
+        assert!(blank.images.is_empty());
+        let mut crew = Crew::default();
+        crew.apply(1, Event::Opened { seat: crate::crew::rules_tests::seat("lead") }).unwrap();
+        assert!(matches!(crew.apply(2, Event::Said(blank)), Err(crate::crew::Fault::Empty)));
+        let saved: Message = serde_json::from_value(encoded).unwrap();
+        crew.apply(2, Event::Said(saved.clone())).unwrap();
+        assert!(crew.messages()[0].text.is_empty());
+        assert_eq!(attachments(&work, std::iter::once(&saved)).unwrap(), vec![bytes.to_vec()]);
+        message.from = Party::Bot("helper".into());
+        assert!(attachments(&work, std::iter::once(&message)).unwrap().is_empty());
+        std::fs::write(&path, b"replaced").unwrap();
+        assert!(attachments(&work, std::iter::once(&saved)).is_err());
+        kelvin_engine::fs_retry::remove_dir_all(&root).unwrap();
     }
 }

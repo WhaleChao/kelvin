@@ -42,11 +42,12 @@ fn bot_of<'a>(s: &'a State, name: &str) -> &'a str {
     s.bots.chat().and_then(|chat| chat.crew.member(name)).map_or("projects", |member| member.seat.bot.as_str())
 }
 
-fn person(s: &State, words: &str, column: f32) -> El {
+fn person(s: &State, words: &str, column: f32, index: usize, images: &[String]) -> El {
     let c = &s.theme.c;
     row().justify_end().min_w(0.0).child(
-        row().min_w(0.0).shrink().max_w((column * PERSON_PART).floor()).px(step::S3H).py(step::S2H).radius(radius::PLATE).fill(c.well)
-            .child(text(words).font(ty::MESSAGE).color(c.ink).wrap_anywhere().selectable(true).shrink().min_w(0.0)),
+        col().gap(step::S1H).min_w(0.0).shrink().max_w((column * PERSON_PART).floor()).px(step::S3H).py(step::S2H).radius(radius::PLATE).fill(c.well)
+            .children(super::super::gallery::thumbnails(s, &s.bots.gallery, index, images))
+            .children((!words.is_empty()).then(|| text(words).font(ty::MESSAGE).color(c.ink).wrap_anywhere().selectable(true).shrink().min_w(0.0))),
     )
 }
 
@@ -149,7 +150,7 @@ fn message(s: &State, member: &Member, index: usize, number: u64, column: f32, s
     let key = format!("bots-message-{number}");
     let c = &s.theme.c;
     Some(match (&message.from, &message.to) {
-        (Party::Person, _) => Block { voice: Voice::Person, el: person(s, &super::super::mentions::display(&chat.crew, &message.text), column).key(key) },
+        (Party::Person, _) => Block { voice: Voice::Person, el: person(s, &super::super::mentions::display(&chat.crew, &message.text), column, index, &message.images).key(key) },
         (Party::Kelvin, _) => Block { voice: Voice::Trace, el: text(&message.text).key(key).font(ty::LABEL).color(c.ink_muted).wrap_anywhere().selectable(true) },
         (Party::Bot(from), Party::Person) => match &message.on_behalf {
             Some(behalf) if message.ask => exchange(s, member, &Message { from: Party::Bot(behalf.clone()), ..message.clone() }, behalf),

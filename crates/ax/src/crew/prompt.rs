@@ -20,6 +20,9 @@ fn who(party: &Party) -> &str {
 
 fn line(message: &Message) -> String {
     let mut text = format!("m{} from {}{}: {}", message.number, who(&message.from), if message.ask { " (asks)" } else { "" }, message.text);
+    if !message.images.is_empty() {
+        text.push_str(&format!(" [attached images: {}]", message.images.len()));
+    }
     if let Some(question) = message.answers {
         text.push_str(&format!(" [answers m{question}]"));
     }

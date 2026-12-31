@@ -18,9 +18,9 @@ use crate::shell::agentbar::Home;
 const EVERY: Duration = Duration::from_secs(1);
 
 pub(super) enum Op {
-    Mention { team: Vec<crew::Teammate>, text: String },
-    Say { to: String, text: String },
-    Answer { number: u64, text: String },
+    Mention { team: Vec<crew::Teammate>, text: String, images: Vec<String> },
+    Say { to: String, text: String, images: Vec<String> },
+    Answer { number: u64, text: String, images: Vec<String> },
     Choose { name: String, model: Model },
     Agree,
     Full(bool),
@@ -340,9 +340,9 @@ impl Worker {
         };
         let removing = matches!(op, Op::Remove);
         let done = match op {
-            Op::Mention { team, text } => crew::mention(&work, chat, team, &text),
-            Op::Say { to, text } => crew::say(&work, chat, &to, &text),
-            Op::Answer { number, text } => crew::answer(&work, chat, number, &text),
+            Op::Mention { team, text, images } => crew::mention_with_images(&work, chat, team, &text, images),
+            Op::Say { to, text, images } => crew::say_with_images(&work, chat, &to, &text, images),
+            Op::Answer { number, text, images } => crew::answer_with_images(&work, chat, number, &text, images),
             Op::Choose { name, model } => crew::choose(&work, chat, &name, model),
             Op::Agree => crew::agree(&work, chat),
             Op::Full(on) => crew::full(&work, chat, on),
@@ -445,7 +445,9 @@ pub(super) fn poll(s: &mut State) -> bool {
         heard = true;
         match news {
             News::Chat { id, crew, held, kept } => {
+                let active = showing(s, &id) && s.bots.chat().is_some_and(|chat| chat.crew.messages().len() != crew.messages().len());
                 hear_chat(s, id, *crew, held, kept);
+                if active { super::act::restore_images(s); }
             }
             News::Proposal(chat, at, found) => accept::heard(s, chat, at, found),
             News::Saved(chat, saved) => super::delivery::saved(s, chat, saved),
@@ -460,6 +462,7 @@ pub(super) fn poll(s: &mut State) -> bool {
                 s.bots.delivery.revoking.remove(&id);
                 s.bots.store.forget(&id);
                 if showing(s, &id) {
+                    s.bots.pictures = Default::default();
                     s.bots.here = Here::default();
                     s.bots.edit = TextEdit::default();
                 }

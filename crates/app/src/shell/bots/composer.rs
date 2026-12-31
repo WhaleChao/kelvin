@@ -12,7 +12,7 @@ use super::super::{agentbar::menus, icons};
 use super::{Here, Standing, State, act, busy, faces, picker, thread};
 use crate::theme::{radius, space, step, stroke, text as ty};
 
-pub(super) const INPUT: &str = "bots-input";
+pub(in crate::shell) const INPUT: &str = "bots-input";
 const LINES: usize = 8;
 const MENU_W: f32 = 280.0;
 const MENU_H: f32 = 320.0;
@@ -115,7 +115,8 @@ fn connected(s: &State) -> bool {
 }
 
 fn submit(s: &mut State) {
-    if above::choose(s) { return; }
+    if !s.bots.pictures.pending.is_empty() { return; }
+    if s.bots.pictures.ready.is_empty() && above::choose(s) { return; }
     if connected(s) { act::send(s); } else { act::go(s, Here::Accounts); }
 }
 
@@ -150,7 +151,9 @@ fn input(s: &State) -> El {
         .on_input_change(super::mentions::edited)
         .on_input_key(on_key)
         .autofocus();
-    col().grow(1.0).min_w(0.0).min_h(space::ICON_BUTTON).justify_center().child(auto_grow(field, 1, LINES))
+    let field = super::images::field(s, field);
+    col().grow(1.0).min_w(0.0).min_h(space::ICON_BUTTON).justify_center()
+        .children(super::images::previews(s)).child(auto_grow(field, 1, LINES))
 }
 
 fn round(key: &str, label: &str) -> El {
@@ -160,7 +163,8 @@ fn round(key: &str, label: &str) -> El {
 
 fn send_button(s: &State) -> El {
     let c = &s.theme.c;
-    let empty = s.bots.edit.text.trim().is_empty();
+    let preparing = !s.bots.pictures.pending.is_empty();
+    let empty = preparing || (s.bots.edit.text.trim().is_empty() && s.bots.pictures.ready.is_empty());
     let stop = s.bots.member().filter(|member| busy(&member.phase) && !s.bots.chat().is_some_and(|chat| chat.held)).map(|member| {
         let name = member.seat.name.clone();
         round("bots-stop", "Stop").fill(if empty { c.ink } else { c.well }).cursor(Cursor::Pointer).focusable(true).help("Stop")
@@ -171,7 +175,7 @@ fn send_button(s: &State) -> El {
     let button = round("bots-send", "Send").fill(if empty { c.well } else { c.ink })
         .child(icon(&&icons::MOVE_UP, 16.0).color(if empty { c.ink_muted } else { c.panel }));
     if empty {
-        button.disabled(true).help("Write a message to send")
+        button.disabled(true).help(if preparing { "Preparing images…" } else { "Write a message to send" })
     } else {
         row().gap(step::S1).children(stop).child(button.help("Send").cursor(Cursor::Pointer).focusable(true).on_press(submit))
     }
@@ -217,11 +221,12 @@ pub(super) fn view(s: &State, width: f32) -> El {
         .or_else(|| matches!(s.bots.picking, Some(picker::Picking::Chat | picker::Picking::Helpers)).then(|| picker::menu(s, width, MENU_H)).flatten())
         .map(|menu| el().h(0.0).child(menu.pin(Some(0.0), None, None, Some(step::S2))));
     let problem = s.bots.problem.as_ref().map(|words| text(words).key("bots-problem").font(ty::LABEL).color(c.error).wrap().pb(step::S2).role("alert"));
-    col().key("bots-composer").w(width).min_w(0.0)
+    let composer = col().key("bots-composer").w(width).min_w(0.0)
         .children(problem)
         .children(line.map(|line| col().pb(step::S2).child(line)))
         .children(menu)
         .children(panel)
         .child(field)
-        .children(s.bots.thread.access.open.then(|| access::menu(s)))
+        .children(s.bots.thread.access.open.then(|| access::menu(s)));
+    super::images::target(s, composer)
 }

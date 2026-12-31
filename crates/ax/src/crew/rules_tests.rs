@@ -23,7 +23,7 @@ impl Dice {
     }
 }
 
-fn seat(name: &str) -> Seat {
+pub(super) fn seat(name: &str) -> Seat {
     let model = Model { account: "a".into(), model: "m".into(), effort: "low".into() };
     Seat { name: name.into(), bot: "bot".into(), run: String::new(), job: "work".into(), done: Vec::new(), checks: Vec::new(), access: Job::Design, model, project: None, tokens: 1000, seconds: 1000, helpers: Vec::new(), team: Vec::new(), give: Vec::new(), part: None, full: false, makes: false, projects: Vec::new() }
 }
@@ -55,7 +55,7 @@ fn step(crew: &Crew, dice: &mut Dice) -> Vec<Event> {
     let choice = if working.is_empty() && !matches!(choice, 4 | 9) { 0 } else { choice };
     let message = |from: Party, to: Party, ask: bool, answers: Option<u64>| {
         let number = crew.messages().len() as u64 + 1;
-        Event::Said(Message { number, from, to, text: format!("t{number}"), ask, answers, about: Vec::new(), choices: Vec::new(), why: String::new(), on_behalf: None, passed: None })
+        Event::Said(Message { number, from, to, text: format!("t{number}"), ask, answers, about: Vec::new(), choices: Vec::new(), why: String::new(), images: Vec::new(), on_behalf: None, passed: None })
     };
     match choice {
         0 => dice.pick(&names(crew, |member| wakeable(crew, &member.seat.name))).into_iter()

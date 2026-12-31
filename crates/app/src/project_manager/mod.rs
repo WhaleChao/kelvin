@@ -295,6 +295,7 @@ fn remember(file: &Path) {
 }
 
 pub(crate) fn close_current(s: &mut State) {
+    s.autosave.stop_packing();
     if let Some(project) = s.manager.project().map(Path::to_path_buf)
         && session()
         && project.extension().is_some_and(|e| e == "kicad_pro")

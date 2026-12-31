@@ -264,6 +264,25 @@ fn a_session_that_ends_without_asking_leaves_the_unsaved_work_to_be_offered() {
     let directory = copied_pic("session-end");
     let mut s = opened(&directory);
     retitle(&mut s, "Edited before the logoff");
+    s.run_autosave(&HistoryConfig::load());
+    let packed = || history_git(&directory, &["count-objects"]).unwrap().starts_with("0 ");
+    assert!(!packed());
+    s.autosave.settings = Some(Loaded { config: HistoryConfig::load(), interval: 0, size_limit: 1 });
+    s.autosave_tick(s.autosave.read_at + SETTINGS_LIFE);
+    s.autosave.packing.take().unwrap().0.join().unwrap();
+    assert!(packed(), "the open project packs its history");
+    let objects = directory.join(".history").join(".git").join("objects");
+    std::fs::rename(&objects, directory.join("away")).unwrap();
+    s.autosave.settings = Some(Loaded { config: HistoryConfig::load(), interval: 0, size_limit: 1 });
+    s.autosave.pack_beside_the_frame(directory.clone(), 0.0);
+    while !s.autosave.packing.as_ref().unwrap().0.is_finished() {
+        std::thread::yield_now();
+    }
+    std::fs::rename(directory.join("away"), &objects).unwrap();
+    s.autosave.pack_beside_the_frame(directory.clone(), 1.0);
+    assert!(s.autosave.packing.is_none(), "a failed pack waits before the next try");
+    s.autosave.pack_beside_the_frame(directory.clone(), 1.0 + PACK_RETRY);
+    assert!(s.autosave.packing.is_some(), "a failed pack does not end the packing of the session");
     s.close_autosave(true);
     drop(s);
     let lock = directory.join("~pic_programmer.kicad_pro.lck");
@@ -829,7 +848,7 @@ fn a_failed_timed_autosave_is_written_one_interval_later_without_another_edit() 
     std::fs::create_dir_all(copy.join("in the way")).unwrap();
     retitle(&mut s, "kept after the retry");
     let tick = |s: &mut State, now: f64| {
-        s.autosave.settings = Some(Loaded { config: config.clone(), interval: 10 });
+        s.autosave.settings = Some(Loaded { config: config.clone(), interval: 10, size_limit: 0 });
         s.autosave.read_at = now;
         s.autosave_tick(now);
         s.finish_autosave_for_test();
@@ -876,7 +895,7 @@ fn newer_autosave_after_the_save(enabled: bool) -> (bool, bool) {
     s.engine.as_mut().unwrap().backup_before_first_save().unwrap();
     let mut config = HistoryConfig::load();
     config.enabled = enabled;
-    s.autosave.settings = Some(Loaded { config: config.clone(), interval: 1 });
+    s.autosave.settings = Some(Loaded { config: config.clone(), interval: 1, size_limit: 0 });
     retitle_now(&mut s, "saved state");
     let (release, held) = std::sync::mpsc::channel::<()>();
     s.autosave.writer().queue(move || {
@@ -908,7 +927,7 @@ fn an_edit_that_reaches_the_revision_of_the_last_autosave_is_autosaved_after_a_r
     let directory = one_sheet("reload-revision");
     let mut s = opened_file(&directory.join("t.kicad_pro"));
     let tick = |s: &mut State, now: f64| {
-        s.autosave.settings = Some(Loaded { config: HistoryConfig::load(), interval: 1 });
+        s.autosave.settings = Some(Loaded { config: HistoryConfig::load(), interval: 1, size_limit: 0 });
         retitle_now(s, "an edit");
         s.autosave_tick(now);
         s.autosave_tick(now + 5.0);

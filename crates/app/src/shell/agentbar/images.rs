@@ -62,11 +62,41 @@ fn accepts(path: &Path) -> bool {
 
 #[derive(Default)]
 pub(in crate::shell) struct Draft {
+    changed: bool,
     pub(in crate::shell) ready: Vec<Picture>,
     pub(in crate::shell) pending: std::collections::VecDeque<Pending>,
 }
 
 impl Draft {
+    pub(in crate::shell) fn changed(&self, saved: &[String]) -> bool {
+        self.changed || self.ready.len() != saved.len()
+    }
+
+    pub(in crate::shell) fn save(&mut self, store: &Path, saved: &mut Vec<String>) -> Result<(), String> {
+        if self.changed(saved) {
+            *saved = self.ready.iter().map(|picture| {
+                let (id, result) = kelvin_ax::attachments::save(store, &picture.png);
+                result.map(|()| id).map_err(|error| format!("Could not save draft images. {error}"))
+            }).collect::<Result<_, _>>()?;
+            self.changed = false;
+        }
+        Ok(())
+    }
+
+    pub(in crate::shell) fn restore(&mut self, store: &Path, ids: &[String]) -> Result<(), String> {
+        let missing = || "Could not restore all draft images. Check the attachments before sending.".to_owned();
+        if self.ready.len() + ids.len() > COUNT { return Err(missing()); }
+        let mut size = self.ready.iter().map(|image| image.png.len()).sum::<usize>();
+        for id in ids {
+            let png = kelvin_ax::attachments::archived(store, id).ok_or_else(missing)?;
+            size += png.len();
+            if size > TOTAL { return Err(missing()); }
+            let preview = thumbnail(&unpack(&png).map_err(|_| missing())?);
+            self.ready.push(Picture { png, preview });
+        }
+        Ok(())
+    }
+
     pub(in crate::shell) fn is_empty(&self) -> bool {
         self.ready.is_empty() && self.pending.is_empty()
     }
@@ -109,7 +139,7 @@ pub(in crate::shell) fn poll(bar: &mut Draft, problem: &mut Option<String>, wake
         };
         bar.pending.pop_front();
         match result {
-            Ok(picture) if bar.ready.iter().map(|image| image.png.len()).sum::<usize>() + picture.png.len() <= TOTAL => bar.ready.push(picture),
+            Ok(picture) if bar.ready.iter().map(|image| image.png.len()).sum::<usize>() + picture.png.len() <= TOTAL => { bar.ready.push(picture); bar.changed = true; }
             Ok(_) => *problem = Some("The attached images must fit in 10 MiB together.".into()),
             Err(why) => *problem = Some(why.into()),
         }
@@ -236,6 +266,7 @@ pub(in crate::shell) fn previews(s: &State) -> Option<El> {
                 let (bar, _) = current(s);
                 if index < bar.ready.len() {
                     bar.ready.remove(index);
+                    bar.changed = true;
                 } else {
                     bar.pending.remove(index - bar.ready.len());
                 }

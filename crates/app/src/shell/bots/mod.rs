@@ -122,6 +122,7 @@ pub struct Chat {
     pub title: String,
     pub crew: Crew,
     pub draft: String,
+    pub(super) draft_images: Vec<String>,
     pub unread: bool,
     pub held: bool,
 }
@@ -401,4 +402,30 @@ pub(in crate::shell) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
         }
         _ => false,
     }
+}
+
+#[cfg(test)]
+pub(in crate::shell) fn recover_images(s: &mut State, folder: &std::path::Path, pictures: images::Draft, ids: &[String]) {
+    scenes::saved_chat(s, folder);
+    s.bots.pictures = pictures;
+    act::send(s);
+    let start = std::time::Instant::now();
+    while s.bots.problem.is_none() {
+        running::poll(s);
+        assert!(start.elapsed().as_secs() < 10);
+        std::thread::yield_now();
+    }
+    assert_eq!(s.bots.pictures.ready.len(), ids.len());
+    store::sync(&mut s.bots);
+    let home = s.bots.store.home.clone().unwrap();
+    assert_eq!(store::kept(&home, "now").draft_images, ids);
+    let draft = std::mem::take(&mut s.bots.pictures);
+    act::go(s, Here::default());
+    s.bots.pictures = draft;
+    store::sync(&mut s.bots);
+    s.bots = Default::default();
+    store::load(&mut s.bots, home);
+    act::arrive(s, Here::default());
+    assert_eq!(store::draft_images(&s.bots), ids);
+    assert_eq!(s.bots.pictures.ready.len(), ids.len());
 }

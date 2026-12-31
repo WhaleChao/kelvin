@@ -49,7 +49,7 @@ pub(super) enum News {
     Proposal(String, u64, Result<Changes, String>),
     Saved(String, Result<(PathBuf, u64), String>),
     Loaded(bool),
-    Failed { chat: String, words: Option<String>, problem: String },
+    Failed { chat: String, draft: Option<(String, Vec<String>)>, problem: String },
     Elsewhere(bool),
     Problem(String),
 }
@@ -334,8 +334,8 @@ impl Worker {
 
     fn act(&mut self, chat: &str, op: Op) {
         let work = self.home.work.clone();
-        let words = match &op {
-            Op::Mention { text, .. } | Op::Say { text, .. } | Op::Answer { text, .. } => Some(text.clone()),
+        let draft = match &op {
+            Op::Mention { text, images, .. } | Op::Say { text, images, .. } | Op::Answer { text, images, .. } => Some((text.clone(), images.clone())),
             _ => None,
         };
         let removing = matches!(op, Op::Remove);
@@ -360,7 +360,7 @@ impl Worker {
             self.held.remove(chat);
         }
         if let Err(problem) = done {
-            self.tell(News::Failed { chat: chat.to_owned(), words, problem });
+            self.tell(News::Failed { chat: chat.to_owned(), draft, problem });
         }
         if let Some(runner) = &self.runner {
             runner.wake();
@@ -414,6 +414,7 @@ fn hear_chat(s: &mut State, id: String, crew: Crew, held: bool, kept: Option<sto
         project: kept.project.or_else(|| lead.seat.project.clone()),
         title: title(&crew),
         draft: kept.draft,
+        draft_images: kept.draft_images,
         unread: kept.unread,
         held,
         crew,
@@ -468,12 +469,27 @@ pub(super) fn poll(s: &mut State) -> bool {
                 s.bots.picture_drafts.remove(&super::DraftKey::Chat(id));
             }
             News::Loaded(imported) => s.bots.store.layout.imported |= imported,
-            News::Failed { chat, words, problem } => {
+            News::Failed { chat, draft, problem } => {
                 s.bots.problem = Some(format!("Kelvin could not do that. {problem}"));
-                let Some(words) = words else { continue };
-                if showing(s, &chat) && s.bots.edit.text.is_empty() {
+                let Some((words, ids)) = draft else { continue };
+                let active = matches!(&s.bots.here, Here::Chat { chat: current, .. } if current == &chat);
+                if active && s.bots.pictures.ready.is_empty() && let Some(current) = s.bots.chats.iter_mut().find(|known| known.id == chat) {
+                    current.draft_images.clone_from(&ids);
+                }
+                if !ids.is_empty() && let Some(home) = &s.bots.store.home {
+                    let pictures = if active {
+                        Some(&mut s.bots.pictures)
+                    } else {
+                        s.bots.picture_drafts.get_mut(&super::DraftKey::Chat(chat.clone()))
+                    };
+                    if let Some(pictures) = pictures && let Err(error) = pictures.restore(&home.store, &ids) {
+                        s.bots.problem = Some(format!("{problem} {error}"));
+                    }
+                }
+                if active && s.bots.edit.text.is_empty() {
                     s.bots.edit = TextEdit::new(&words);
                 } else if let Some(chat) = s.bots.chats.iter_mut().find(|known| known.id == chat) {
+                    if !active { chat.draft_images.extend(ids); }
                     chat.draft = words;
                 }
             }

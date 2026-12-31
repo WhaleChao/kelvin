@@ -58,12 +58,19 @@ pub(super) fn arrive(s: &mut State, here: Here) {
     if !s.bots.pictures.is_empty() && let Some(key) = s.bots.here.draft_key() {
         s.bots.picture_drafts.insert(key, std::mem::take(&mut s.bots.pictures));
     }
-    s.bots.pictures = here.draft_key().and_then(|key| s.bots.picture_drafts.remove(&key)).unwrap_or_default();
+    let cached = here.draft_key().and_then(|key| s.bots.picture_drafts.remove(&key));
     s.bots.here = here;
     s.bots.gallery = Default::default();
     restore_images(s);
     s.bots.picking = None;
     s.bots.problem = store::unsaved(&s.bots);
+    s.bots.pictures = cached.unwrap_or_else(|| {
+        let mut pictures = super::images::Draft::default();
+        if let Some(home) = &s.bots.store.home && let Err(problem) = pictures.restore(&home.store, store::draft_images(&s.bots)) {
+            s.bots.problem = Some(problem);
+        }
+        pictures
+    });
     s.bots.drawer = false;
     let opened = match &s.bots.here {
         Here::New { bot, .. } | Here::Page(bot) => Some(bot.clone()),
@@ -250,7 +257,7 @@ fn start(s: &mut State, bot: &str, project: Option<PathBuf>, text: String, team:
     };
     s.bots.edit = TextEdit::default();
     s.bots.pictures.ready.clear();
-    let chat = Chat { id: id.clone(), bot: bot.to_owned(), name: s.bots.name(bot).to_owned(), project, title: running::title(&crew), crew, draft: String::new(), unread: false, held: false };
+    let chat = Chat { id: id.clone(), bot: bot.to_owned(), name: s.bots.name(bot).to_owned(), project, title: running::title(&crew), crew, draft: String::new(), draft_images: Vec::new(), unread: false, held: false };
     s.bots.thread.access = Default::default();
     s.bots.chats.push(chat);
     running::start(s);
@@ -281,6 +288,7 @@ fn projects(s: &State) -> Vec<PathBuf> {
 
 pub(super) fn drop_bot(s: &mut State, id: &str) {
     s.bots.bots.remove(id);
+    s.bots.store.layout.draft_images.remove(id);
     s.bots.picture_drafts.remove(&super::DraftKey::New(id.to_owned()));
     s.bots.order.retain(|known| known != id);
     for bot in s.bots.bots.values_mut() {

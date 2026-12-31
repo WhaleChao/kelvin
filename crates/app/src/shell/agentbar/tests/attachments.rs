@@ -223,7 +223,11 @@ pub(super) fn reopen_and_import_images() {
         let (history, problem) = History::load(&file, bar.project.as_deref().unwrap());
         assert!(problem.is_none());
         bar.history = history;
+        let original = std::mem::take(&mut bar.pictures);
         restore_chat(s);
+        assert_eq!(images::payload(&s.agent_bar.pictures.ready), images::payload(&original.ready));
+        let mut other = runtime(1440.0, 900.0);
+        crate::shell::bots::recover_images(&mut other.state, &dir.join("bots"), original, &s.agent_bar.history.active.turns[1].attachments);
     });
     let start = Instant::now();
     loop {

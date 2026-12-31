@@ -18,17 +18,24 @@ const COLUMN: f32 = 640.0;
 const TOP: f32 = 40.0;
 const ACCOUNT_ROW: f32 = 56.0;
 const CHAT_ROW: f32 = 48.0;
+const UNDO_SECONDS: f64 = 5.0;
 const DAY: u64 = 86_400;
 const LIMITS: &str = "Kelvin cannot limit what this program does outside Kelvin.";
 
 #[derive(Default)]
 pub struct Own {
     query: TextEdit,
-    pub(super) removed: Option<(usize, Chat)>,
+    pub(super) removed: Option<Removed>,
     adding: Option<Adding>,
     name: TextEdit,
     command: TextEdit,
     problem: Option<String>,
+}
+
+pub(super) struct Removed {
+    at: usize,
+    pub(super) chat: Chat,
+    pub(super) until: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -410,12 +417,12 @@ fn matches(chat: &Chat, query: &str) -> bool {
 
 fn remove(s: &mut State, id: &str) {
     if let Some(at) = s.bots.chats.iter().position(|chat| chat.id == id) {
-        s.bots.places.removed = Some((at, s.bots.chats.remove(at)));
+        s.bots.places.removed = Some(Removed { at, chat: s.bots.chats.remove(at), until: s.ui.now + UNDO_SECONDS });
     }
 }
 
 fn restore(s: &mut State) {
-    if let Some((at, chat)) = s.bots.places.removed.take() {
+    if let Some(Removed { at, chat, .. }) = s.bots.places.removed.take() {
         let at = at.min(s.bots.chats.len());
         s.bots.chats.insert(at, chat);
     }
@@ -471,7 +478,7 @@ pub(super) fn history(s: &State, width: f32) -> El {
             .color(c.ink).caret(c.ink, c.accent_wash).min_w(0.0).grow(1.0)
             .on_edit(edit_access(|s: &mut State| &mut s.bots.places.query)));
     let mut children = vec![search];
-    let gone = own.removed.as_ref().map(|(_, chat)| (last_at(chat), chat));
+    let gone = own.removed.as_ref().map(|removed| (last_at(&removed.chat), &removed.chat));
     let mut group = "";
     let mut entries: Vec<(u64, &Chat, bool)> = chats.iter().map(|chat| (last_at(chat), *chat, false)).collect();
     if let Some((at, chat)) = gone {
@@ -490,4 +497,42 @@ pub(super) fn history(s: &State, width: f32) -> El {
         children.push(if removed { removed_row(s, chat) } else { chat_row(s, chat) });
     }
     column("bots-history", width, children)
+}
+
+#[cfg(test)]
+#[test]
+fn switching_windows_keeps_undo_until_the_deleted_chat_expires() {
+    use crate::shell::agentbar::Home;
+    use super::store;
+    let folder = crate::test_ref::scratch("undo-chat");
+    let home = Home::in_folder(&folder, vec![], None);
+    let mut rt = crate::shell::layout_tests::runtime(960., 640.);
+    rt.update(|s: &mut State, _| {
+        store::load(&mut s.bots, home.clone());
+        for id in ["keep", "remove"] {
+            s.bots.chats.push(Chat {
+                id: id.into(), name: id.into(), bot: "projects".into(), project: None,
+                title: String::new(), crew: Default::default(), draft: id.into(), draft_images: vec![], unread: false, held: false,
+            });
+        }
+        store::sync(&mut s.bots);
+        let disk = folder.join("desk/chats/remove.json");
+        assert!(disk.is_file());
+        remove(s, "remove");
+        store::retry(&mut s.bots);
+        store::tick(&mut s.bots, s.ui.now + 4.9);
+        restore(s);
+        assert_eq!(s.bots.chats.len(), 2);
+        assert_eq!(s.bots.chats[1].draft, "remove");
+        assert!(disk.is_file());
+        remove(s, "remove");
+        store::retry(&mut s.bots);
+        assert!(store::tick(&mut s.bots, s.ui.now + 5.0));
+        restore(s);
+        assert_eq!(s.bots.chats.len(), 1);
+        assert!(!disk.exists());
+        assert_eq!(store::kept(&home, "keep").draft, "keep");
+    });
+    drop(rt);
+    std::fs::remove_dir_all(folder).unwrap();
 }

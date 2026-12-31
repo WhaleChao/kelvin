@@ -232,9 +232,13 @@ fn the_size_limit_keeps_the_newest_commits_and_the_tagged_ones() {
     let baseline = baseline.trim();
     let loose = || history_git(&dir, &["count-objects"]).split(' ').next().unwrap().parse::<usize>().unwrap();
     let before = loose();
-    assert!(history.pack_loose_objects(10_000_000, &false.into()) && loose() == before, "too little to pack");
-    assert!(!history.pack_loose_objects(0, &true.into()) && loose() == before, "a stopped pack leaves every object where it was");
-    assert!(history.pack_loose_objects(0, &false.into()) && loose() == 0);
+    assert!(history.pack_loose_objects(10_000_000, &false.into()).is_ok() && loose() == before, "too little to pack");
+    assert!(history.pack_loose_objects(0, &true.into()).is_ok() && loose() == before, "a stopped pack leaves every object where it was");
+    let objects = hist.join(".git").join("objects");
+    crate::fs_retry::rename(&objects, &hist.join("away")).unwrap();
+    assert!(matches!(history.pack_loose_objects(0, &false.into()), Err(super::VcsError::Io { .. })), "a pack that fails says why");
+    crate::fs_retry::rename(&hist.join("away"), &objects).unwrap();
+    assert!(history.pack_loose_objects(0, &false.into()).is_ok() && loose() == 0);
     assert_eq!(history_git(&dir, &["cat-file", "blob", baseline]), "a baseline that no commit names yet");
     let packs = hist.join(".git").join("objects").join("pack");
     for unfinished in ["tmp_pack_killed", ".tmp-1-pack-killed.pack"] {

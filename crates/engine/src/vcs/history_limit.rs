@@ -85,20 +85,26 @@ fn compact(git: &Git) {
     let _ = git.run(&["prune", "--expire=now"]);
 }
 
-fn loose_objects(objects: &Path) -> (u64, String) {
-    let folders = std::fs::read_dir(objects).into_iter().flatten().flatten().filter(|folder| folder.file_name().len() == 2);
+fn loose_objects(objects: &Path, stop: &AtomicBool) -> Result<(u64, String), VcsError> {
+    let read = |folder: &Path| -> Result<Vec<std::fs::DirEntry>, VcsError> {
+        let failed = |error| VcsError::Io { path: folder.to_path_buf(), error };
+        std::fs::read_dir(folder).map_err(failed)?.map(|entry| entry.map_err(failed)).collect()
+    };
     let (mut bytes, mut names) = (0, String::new());
-    for folder in folders {
-        for object in std::fs::read_dir(folder.path()).into_iter().flatten().flatten() {
+    for folder in read(objects)?.into_iter().filter(|folder| folder.file_name().len() == 2) {
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+        for object in read(&folder.path())? {
             let name = format!("{}{}", folder.file_name().to_string_lossy(), object.file_name().to_string_lossy());
             if name.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                bytes += object.metadata().map_or(0, |meta| meta.len());
+                bytes += object.metadata().map_err(|error| VcsError::Io { path: object.path(), error })?.len();
                 names += &name;
                 names.push('\n');
             }
         }
     }
-    (bytes, names)
+    Ok((bytes, names))
 }
 
 fn remove_unfinished_packs(packs: &Path) {
@@ -124,26 +130,42 @@ fn new_blob_bytes(git: &Git, commit: &str, seen: &mut HashSet<String>) -> u64 {
 }
 
 impl LocalHistory {
-    pub fn pack_loose_objects(&self, max_loose_bytes: u64, stop: &AtomicBool) -> bool {
+    pub fn pack_loose_objects(&self, max_loose_bytes: u64, stop: &AtomicBool) -> Result<(), VcsError> {
         let objects = self.history.join(".git").join("objects");
-        let (bytes, names) = loose_objects(&objects);
+        let (bytes, names) = loose_objects(&objects, stop)?;
         if bytes <= max_loose_bytes {
-            return true;
+            return Ok(());
         }
         let pack = objects.join("pack").join("pack");
-        let mut command = self.git.command(&["-c", "pack.threads=2", "pack-objects", "-q", "--delta-base-offset", &pack.to_string_lossy()]);
-        let Ok(mut packer) = command.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
-        let listed = packer.stdin.take().is_some_and(|mut input| input.write_all(names.as_bytes()).is_ok());
-        loop {
-            match packer.try_wait() {
-                Ok(Some(status)) => return listed && status.success() && self.git.succeeds(&["prune-packed", "-q"]),
-                Ok(None) if !stop.load(Ordering::Acquire) => std::thread::sleep(PACKER_PAUSE),
-                _ => break,
-            }
+        self.run_until(&["-c", "pack.threads=2", "pack-objects", "-q", "--delta-base-offset", &pack.to_string_lossy()], names, stop)?;
+        self.run_until(&["prune-packed", "-q"], String::new(), stop)
+    }
+
+    fn run_until(&self, args: &[&str], input: String, stop: &AtomicBool) -> Result<(), VcsError> {
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
         }
-        let _ = packer.kill();
-        let _ = packer.wait();
-        false
+        let mut child = self.git.command(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().map_err(VcsError::Launch)?;
+        let (stdin, stderr) = (child.stdin.take(), child.stderr.take());
+        let writer = std::thread::spawn(move || stdin.map_or(Ok(()), |mut pipe| pipe.write_all(input.as_bytes())));
+        let reader = std::thread::spawn(move || stderr.map(std::io::read_to_string));
+        let finished = loop {
+            match child.try_wait().map_err(VcsError::Launch)? {
+                Some(status) => break Some(status),
+                None if stop.load(Ordering::Acquire) => break None,
+                None => std::thread::sleep(PACKER_PAUSE),
+            }
+        };
+        if finished.is_none() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let written = writer.join().expect("the writer does not panic");
+        let message = reader.join().expect("the reader does not panic").and_then(Result::ok).unwrap_or_default();
+        match finished {
+            Some(status) if !status.success() || written.is_err() => Err(VcsError::Git { command: args.join(" "), code: status.code(), message }),
+            _ => Ok(()),
+        }
     }
 
     pub fn enforce_size_limit(&self, max_bytes: u64) -> bool {

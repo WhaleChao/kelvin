@@ -269,6 +269,18 @@ fn a_session_that_ends_without_asking_leaves_the_unsaved_work_to_be_offered() {
     s.autosave_tick(s.autosave.read_at + SETTINGS_LIFE);
     s.autosave.packing.take().unwrap().0.join().unwrap();
     assert!(packed(), "the open project packs its history");
+    let objects = directory.join(".history").join(".git").join("objects");
+    std::fs::rename(&objects, directory.join("away")).unwrap();
+    s.autosave.settings = Some(Loaded { config: HistoryConfig::load(), interval: 0, size_limit: 1 });
+    s.autosave.pack_beside_the_frame(directory.clone(), 0.0);
+    while !s.autosave.packing.as_ref().unwrap().0.is_finished() {
+        std::thread::yield_now();
+    }
+    std::fs::rename(directory.join("away"), &objects).unwrap();
+    s.autosave.pack_beside_the_frame(directory.clone(), 1.0);
+    assert!(s.autosave.packing.is_none(), "a failed pack waits before the next try");
+    s.autosave.pack_beside_the_frame(directory.clone(), 1.0 + PACK_RETRY);
+    assert!(s.autosave.packing.is_some(), "a failed pack does not end the packing of the session");
     s.close_autosave(true);
     drop(s);
     let (mut s, _) = asked_on_open(&directory);

@@ -44,6 +44,7 @@ struct Loaded {
 }
 
 const SETTINGS_LIFE: f64 = 30.0;
+const PACK_RETRY: f64 = 600.0;
 
 #[cfg(test)]
 pub(crate) static SETTINGS_READ_ON: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
@@ -126,6 +127,7 @@ pub struct Autosave {
     history: Option<Worker>,
     packer: Option<Worker>,
     packing: Option<(Job<()>, Arc<AtomicBool>)>,
+    pack_after: f64,
     writing_for_tick: bool,
     failed: bool,
     reported: bool,
@@ -236,16 +238,22 @@ impl Autosave {
         self.history.get_or_insert_with(|| Worker::new("kelvin-history"))
     }
 
-    fn pack_beside_the_frame(&mut self, dir: PathBuf) {
+    fn pack_beside_the_frame(&mut self, dir: PathBuf, now: f64) {
         let Loaded { config, size_limit, .. } = self.loaded();
-        if !config.enabled || size_limit == 0 || self.packing.as_ref().is_some_and(|(packing, stop)| !packing.is_finished() || stop.load(Ordering::Acquire)) {
+        if self.packing.as_ref().is_some_and(|(packing, _)| !packing.is_finished()) {
+            return;
+        }
+        if self.packing.take().is_some_and(|(_, failed)| failed.load(Ordering::Acquire)) {
+            self.pack_after = now + PACK_RETRY;
+        }
+        if !config.enabled || size_limit == 0 || now < self.pack_after {
             return;
         }
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let packer = self.packer.get_or_insert_with(|| Worker::new("kelvin-history-pack"));
         let packing = packer.queue(move || {
-            if !LocalHistory::with_config(&dir, config).pack_loose_objects(size_limit / 4, &stopped) {
+            if LocalHistory::with_config(&dir, config).pack_loose_objects(size_limit / 4, &stopped).is_err() {
                 stopped.store(true, Ordering::Release);
             }
         });
@@ -491,7 +499,7 @@ impl State {
         if self.autosave.refresh_settings(now)
             && let Some(engine) = &self.engine
         {
-            self.autosave.pack_beside_the_frame(engine.design().dir.clone());
+            self.autosave.pack_beside_the_frame(engine.design().dir.clone(), now);
         }
         if self.autosave.writing() {
             return false;

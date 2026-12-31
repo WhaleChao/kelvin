@@ -1,5 +1,9 @@
 # Progress
 
+## 31 December, Kelvin 0.3.5
+
+Release candidate based on 85aaf5edbd and #330. Saving on focus now keeps the pending deletion until its deadline. The regression uses two chats on disk. Windows regression, workspace tests, package checks, updates and publication are pending. #327 remains deferred.
+
 ## 31 December, agent questions and project merges
 
 #326 adds Antigravity and Grok Build to the agent bar and Chief after permission in Accounts. Both installed CLIs answered ACP initialization. Antigravity accepted a model selection. Grok requested sign-in. Local stand-ins completed eight turns across both programs, the editor and Chief. No paid or authenticated model turn ran.

@@ -118,7 +118,7 @@ if (kind === "power" || kind === "symbol") { asked.rot = asked.angle; delete ask
 return {kind, wrong: Object.entries(asked).filter(([key, value]) => !same(now[key], value)).map(([key, value]) => `${key} is ${JSON.stringify(now[key])}, asked ${JSON.stringify(value)}`)};"#;
 
 const TWINS: &str = r#"const pads = () => [...kelvin.find({kind:"pad", ref:"R1", fields:["id","number","w","h"]})];
-kelvin.patch(pads()[1].id, {number: "1"});
+kelvin.patch(pads()[1].id, {number: "1", net: "VCC"});
 const [first, second] = pads();
 kelvin.patch(first.id, {w: 3});
 kelvin.patch(kelvin.find({kind:"pad", ref:"R1.1"})[1], {w: 2.2});
@@ -192,7 +192,7 @@ fn every_kind_that_find_returns_is_changed_by_its_own_field_names_and_undone() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     let outcome = go(&mut engine, TWINS, Mode::Apply);
     let warnings = outcome.logs.warnings.clone();
-    assert!(warnings.len() == 1 && warnings[0].contains("\"R1.1\" changes every pad"), "{warnings:?}");
+    assert!(warnings.len() == 2 && warnings.iter().all(|warning| warning.contains("\"R1.1\" changes every pad")), "one for the renumbered pad, one for the rewired pad: {warnings:?}");
     let twins = value(outcome);
     assert_eq!(twins["pads"], serde_json::json!([[3, 3], [2.2, 2.2]]), "{twins}");
     assert_eq!(run(&mut engine, DRAWN), serde_json::json!([0.3, 0.25]));

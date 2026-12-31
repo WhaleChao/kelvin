@@ -306,11 +306,13 @@
   const sides = { f: "front", front: "front", b: "back", back: "back" };
 
   const warnSplitPads = (rows) => {
-    const named = new Set(rows.filter((row) => row.kind === "pad" && row.set.net !== undefined).map((row) => row.name));
-    if (!named.size) return;
-    const refs = [...new Set([...named].map((name) => name.slice(0, name.lastIndexOf("."))))];
+    const wired = new Map(rows.filter((row) => row.kind === "pad" && row.set.net !== undefined).map((row) => [row.id, row.name]));
+    if (!wired.size) return;
+    const refs = [...new Set([...wired.values()].map((name) => name.slice(0, name.lastIndexOf("."))))];
+    const pads = k.find({ kind: "pad", ref: refs, fields: ["pad", "net", "id"], limit: 1000000 }).pads;
+    const named = new Set(pads.filter((pad) => wired.has(pad.id)).map((pad) => pad.name));
     const nets = new Map();
-    for (const pad of k.find({ kind: "pad", ref: refs, fields: ["pad", "net"], limit: 1000000 }).pads) {
+    for (const pad of pads) {
       if (!named.has(pad.name) || own(pad, "selector")) continue;
       const net = /^unconnected-\(/.test(pad.net) ? "" : pad.net;
       (nets.get(pad.name) ?? nets.set(pad.name, new Set()).get(pad.name)).add(net);

@@ -2,11 +2,15 @@
 
 ## 31 December, contributor PRs
 
-Merged #317. The Mac cold launch check still needs a packaged build. On #316 at 18d834fe76, Linux ran 3,130 tests with 0 failures and 143 ignored. The words and agent-text checks failed. The 51 save and recovery model cases matched expectations. The existing crew test reproduced empty image payloads for a shared message and a forwarded answer, then passed with the fix. Words found zero problems. Agent text passed at 11,595 bytes for the tool list and 1,060 for instructions.
+Merged #317, #318 and #323. Cold opens in the Mac test bundle went from 0/3 to 3/3. Warm opens passed 3/3. The full packaged editor still needs a cold launch check. The [silkscreen replay](docs/progress/050-silk.md) passed both JLCPCB checks. On #316 at 18d834fe76, Linux ran 3,130 tests with 0 failures and 143 ignored. The words and agent-text checks failed. The 51 save and recovery model cases matched expectations. The existing crew test reproduced empty image payloads for a shared message and a forwarded answer, then passed with the fix. Words found zero problems. Agent text passed at 11,595 bytes for the tool list and 1,060 for instructions.
 
 Chat users can review a pasted image beside a link and reopen it without leaving the board. Linux headless renders chat316-normal.png, chat316-dark.png, chat316-small.png and chat316-smalldark.png show the thumbnail, URL and composer at 1440 × 900 and 960 × 640. The viewer controls and image fit in chat316-viewer.png. Grade A for these states. The fixture used the editor reference as a pasted image. Native clipboard and browser launch remain unchecked.
 
-#319 is in the integration branch. The Linux editor wrote after-close316.png with its terminal closed. The theme, words and file-size checks found zero problems. All 12 source checks passed at 0c5ced8ac8. After integrating #323 the new Chief stderr replay passed against the real Linux runner, and test-bar, swallow and file-size found zero problems. Check draft recovery before merging. #315 stays separate pending routing fixes.
+#319 is in the integration branch. The Linux editor wrote after-close316.png with its terminal closed. The theme, words and file-size checks found zero problems. All 12 source checks passed at 0c5ced8ac8. After integrating #323 the new Chief stderr replay passed against the real Linux runner, and test-bar, swallow and file-size found zero problems. #315 stays separate while the routing benchmark runs.
+
+At bd86fc6c57, Linux ran 25 test programs in 142 seconds. All 3,131 tests passed with 143 more ignored. All 12 source checks and the offline network check passed. The tool list was 11,496 bytes and the instructions were 1,210 bytes. The Windows regression recovered both images after a rejected send and reopened the draft using archive IDs. Closing Kelvin while an image is still being prepared remains untested.
+
+[Download consent](docs/progress/050-web.md) now applies on the next send. Windows passed 14 sidebar tests with 3 ignored. I checked agent-chat-narrow-dark.png and desk-one-light.png at 1280 × 800. Each shows one Allow downloads button and the search disclosure without clipping. Grade A for those states. The Windows probe used keyboard and pointer input with a stand-in provider. Live downloads remain untested.
 
 ## Edit handles, 31 December
 
@@ -19,6 +23,8 @@ The Linux integration run passed all four focused drag tests, including Undo and
 For #283. The Windows CLI previously rejected R0402. Both CLI conversion and the library manager now match all 290 pad numbers, centers and sizes in R0402, C0402 and the LS2K0300 BGA, plus 286 pin names, numbers and units in the five-unit LS2K0300 symbol. Inspected res.png, cap.png and bga.png. Four engine tests passed. Comments, file-size, dup-fn, dead-pub, test-bar and swallow found zero problems. The reporter’s archive and interactive UI remain untested.
 
 PR #324 follow-up. The library manager test found two pads instead of one before the fix. It now checks the surviving pad’s number, center and size after document replacement and deletion. KiCad 83bc97c5 replaces documents by type and UUID and names them from the index. Only the selected footprint translates its geometry. All four engine tests and six source checks passed again. The four CLI exports still match 290 pads and 286 pins. All five symbol labels now measure 2.4638 mm.
+
+On 96a473719c, Linux passed the library manager regression and the editor binary’s Undo recovery test, one case each. The workspace check covered all targets and all 11 source checks passed. The importer still unpacks the archive for each footprint. GitHub checks and review on the combined #316 head remain pending.
 
 ## Editor workflow 0.3.3, 30 December
 

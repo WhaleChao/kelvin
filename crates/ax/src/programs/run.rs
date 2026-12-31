@@ -458,6 +458,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn chief_reports_the_spawn_error_instead_of_the_closing_brace_unless_a_later_error_wins() {
+        let cause = "Error: spawn /opt/homebrew/bin/codex ENOENT";
+        for (tail, expected) in [("", cause), ("another failure\n", "another failure")] {
+            let trace = format!("{cause}\n    at onErrorNT (node:internal/child_process:484:16) {{\n  errno: -2,\n  code: 'ENOENT',\n  spawnargs: [\n    'mcp'\n  ]\n}}\n{tail}");
+            let errors = Arc::new(Mutex::new(VecDeque::new()));
+            let (wake, events) = channel();
+            spawn_reader(std::io::Cursor::new(trace), None, errors.clone(), Some(Arc::new(move || wake.send(()).unwrap())), None).unwrap();
+            events.into_iter().for_each(drop);
+            assert_eq!(errors.lock().unwrap().back().map(String::as_str), Some(expected));
+        }
+    }
+
+    #[test]
     fn a_prompt_written_as_the_idle_watcher_closes_the_input_is_delivered_or_refused() {
         let dir = crate::ax::tests::scratch("idle-race");
         let script = dir.join("agent.py");

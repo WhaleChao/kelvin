@@ -22,7 +22,7 @@ pub struct Turn {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(super) image_count: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) attachments: Vec<String>,
+    pub(in crate::shell) attachments: Vec<String>,
     pub steps: Vec<String>,
     pub reply: String,
     pub outcome: Outcome,

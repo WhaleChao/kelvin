@@ -365,11 +365,7 @@ impl Process {
         self.child.id()
     }
 
-    pub fn steer(&self, prompt: &str) -> std::io::Result<()> {
-        self.steer_with_images(prompt, &[])
-    }
-
-    pub(crate) fn steer_with_images(&self, prompt: &str, images: &[Vec<u8>]) -> std::io::Result<()> {
+    pub(crate) fn steer(&self, prompt: &str, images: &[Vec<u8>]) -> std::io::Result<()> {
         let images: Vec<_> = images.iter().map(Vec::as_slice).collect();
         self.turns.as_ref().ok_or(std::io::ErrorKind::Unsupported)?.write(super::images::claude_line(prompt, &images))
     }

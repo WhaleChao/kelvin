@@ -142,7 +142,7 @@ impl Engine {
                     let prompt = if words.is_empty() { String::new() } else { format!("The person says: {}", words.join("\n")) };
                     let results = member.results_seen;
                     if let Ok(images) = super::launch::attachments(&self.work, new.iter().copied())
-                        && live.process.steer_with_images(&prompt, &images).is_ok()
+                        && live.process.steer(&prompt, &images).is_ok()
                     {
                         live.steered = true;
                         changed |= record(journal, |_| Ok(vec![Event::Shown { name: name.to_owned(), upto, results, over: false }]));

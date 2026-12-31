@@ -963,6 +963,19 @@ pub(in crate::shell) fn saved_chat(s: &mut State, folder: &std::path::Path) {
 }
 
 #[cfg(test)]
+pub(in crate::shell) fn switch_draft(s: &mut State, here: Here) {
+    super::act::go(s, here);
+}
+
+#[cfg(test)]
+pub(in crate::shell) fn imported_chat(home: &crate::shell::agentbar::Home) -> Crew {
+    assert_eq!(super::store::migrate(home), (None, true));
+    let mut chats = kelvin_ax::crew::list(&home.work);
+    assert_eq!(chats.len(), 1);
+    chats.pop().unwrap().crew
+}
+
+#[cfg(test)]
 pub(in crate::shell) fn draft_on_disk(folder: &std::path::Path) -> String {
     let home = crate::shell::agentbar::Home { config: folder.join("agents.json"), store: folder.join("store"), work: folder.join("work"), dirs: Vec::new(), kelvin: None };
     super::store::kept(&home, "now").draft

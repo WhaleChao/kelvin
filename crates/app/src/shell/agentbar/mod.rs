@@ -125,6 +125,7 @@ pub struct Bar {
     issue_at: Option<usize>,
     pub edit: TextEdit,
     pictures: images::Draft,
+    picture_drafts: HashMap<(Option<PathBuf>, u64), images::Draft>,
     last_images: Vec<images::Picture>,
     gallery: gallery::Gallery,
     pub home: Option<Home>,
@@ -170,6 +171,12 @@ impl Drop for Bar {
 impl Bar {
     fn choice(&self) -> models::Choice {
         self.agent().and_then(|agent| self.history.active.choices.get(&agent.session_key())).cloned().unwrap_or_default()
+    }
+
+    fn keep_pictures(&mut self) {
+        if !self.pictures.is_empty() {
+            self.picture_drafts.insert((self.project.clone(), self.history.active.id), std::mem::take(&mut self.pictures));
+        }
     }
 
     fn file(&self) -> Option<PathBuf> {
@@ -269,6 +276,7 @@ pub(super) fn follow_project(s: &mut State) {
     if bar.journal.loaded && (bar.journal.due.is_some() || bar.history.active.draft != bar.edit.text) {
         bar.save();
     }
+    if bar.journal.loaded { bar.keep_pictures(); }
     bar.project = project;
     let file = bar.file().expect("the agent folder is set");
     let (history, problem) = match bar.journal.unsaved.get(&file) {
@@ -296,8 +304,7 @@ pub(super) fn follow_project(s: &mut State) {
 
 fn restore_chat(s: &mut State) {
     let bar = &mut s.agent_bar;
-    bar.pictures.ready.clear();
-    bar.pictures.pending.clear();
+    bar.pictures = bar.picture_drafts.remove(&(bar.project.clone(), bar.history.active.id)).unwrap_or_default();
     bar.last_images.clear();
     gallery::restore(bar, s.waker.clone());
     bar.edit = TextEdit::new(&bar.history.active.draft);
@@ -607,9 +614,11 @@ fn select_chat(s: &mut State, id: Option<u64>) {
             ..Default::default()
         },
     };
-    let old = std::mem::replace(&mut history.active, next);
-    if !old.turns.is_empty() || !old.draft.is_empty() {
-        history.saved.push(old);
+    let has_pictures = !bar.pictures.is_empty();
+    bar.keep_pictures();
+    let old = std::mem::replace(&mut bar.history.active, next);
+    if !old.turns.is_empty() || !old.draft.is_empty() || has_pictures {
+        bar.history.saved.push(old);
     }
     bar.problem = None;
     restore_chat(s);

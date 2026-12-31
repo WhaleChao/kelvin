@@ -461,11 +461,11 @@ pub(super) fn poll(s: &mut State) -> bool {
                 s.bots.chats.retain(|chat| chat.id != id);
                 s.bots.delivery.revoking.remove(&id);
                 s.bots.store.forget(&id);
-                if showing(s, &id) {
+                if matches!(&s.bots.here, Here::Chat { chat, .. } if chat == &id) {
                     s.bots.pictures = Default::default();
-                    s.bots.here = Here::default();
-                    s.bots.edit = TextEdit::default();
+                    super::act::arrive(s, Here::default());
                 }
+                s.bots.picture_drafts.remove(&super::DraftKey::Chat(id));
             }
             News::Loaded(imported) => s.bots.store.layout.imported |= imported,
             News::Failed { chat, words, problem } => {

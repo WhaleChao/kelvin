@@ -1,9 +1,10 @@
-use std::io::{Cursor, Read};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use image::{ImageFormat, ImageReader, Limits};
+use kelvin_ax::attachments::{INPUT_LIMIT, PNG_LIMIT, read_image};
 use rune::{ClipboardContent, El, Pixels, SurfaceFit, Tx, el, icon, row};
 use rune_kit::{Spinner, glyphs};
 
@@ -12,9 +13,7 @@ use crate::theme::step;
 
 pub(super) const COUNT: usize = 4;
 const MIB: usize = 1024 * 1024;
-const INPUT: usize = 16 * MIB;
 const TOTAL: usize = 10 * MIB;
-pub(super) const PNG_LIMIT: usize = 5 * MIB;
 const FORMATS: &[ImageFormat] = &[ImageFormat::Png, ImageFormat::Jpeg, ImageFormat::Gif, ImageFormat::Bmp, ImageFormat::WebP];
 
 pub(in crate::shell) struct Picture {
@@ -27,7 +26,7 @@ pub(super) fn payload(images: &[Picture]) -> Vec<&[u8]> {
 }
 
 pub(super) fn unpack(bytes: &[u8]) -> Result<image::DynamicImage, &'static str> {
-    if bytes.len() > INPUT { return Err("Choose an image under 16 MiB."); }
+    if bytes.len() > INPUT_LIMIT { return Err("Choose an image under 16 MiB."); }
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format().map_err(|_| "Cannot read this image.")?;
     if !reader.format().is_some_and(|format| FORMATS.contains(&format)) {
         return Err("Choose a PNG, JPEG, GIF, WebP or BMP image.");
@@ -57,17 +56,6 @@ fn decode(bytes: &[u8]) -> Result<Picture, &'static str> {
     Ok(Picture { png: png.into_inner(), preview })
 }
 
-pub(super) fn read_bytes(path: &Path, limit: usize) -> Result<Vec<u8>, &'static str> {
-    let error = "Cannot read this image file.";
-    let metadata = path.symlink_metadata().map_err(|_| error)?;
-    if !metadata.is_file() { return Err(error); }
-    if metadata.len() > limit as u64 { return Err("Choose an image under 16 MiB."); }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path).map_err(|_| error)?.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(|_| error)?;
-    if bytes.len() > limit { return Err(error); }
-    Ok(bytes)
-}
-
 fn accepts(path: &Path) -> bool {
     ImageFormat::from_path(path).is_ok_and(|format| FORMATS.contains(&format))
 }
@@ -76,6 +64,12 @@ fn accepts(path: &Path) -> bool {
 pub(in crate::shell) struct Draft {
     pub(in crate::shell) ready: Vec<Picture>,
     pub(in crate::shell) pending: std::collections::VecDeque<Pending>,
+}
+
+impl Draft {
+    pub(in crate::shell) fn is_empty(&self) -> bool {
+        self.ready.is_empty() && self.pending.is_empty()
+    }
 }
 
 fn current(s: &mut State) -> (&mut Draft, &mut Option<String>) {
@@ -126,7 +120,7 @@ pub(in crate::shell) fn poll(bar: &mut Draft, problem: &mut Option<String>, wake
         let wake = wake.clone();
         kelvin_engine::threads::run_on_thread_or_here("kelvin-chat-image", move || {
             let result = match source {
-                Pending::File(path) => read_bytes(&path, INPUT).and_then(|bytes| decode(&bytes)),
+                Pending::File(path) => read_image(&path).and_then(|bytes| decode(&bytes)),
                 Pending::Clipboard(image) => decode(image.png()),
                 Pending::Reading(..) | Pending::Loading(_) => unreachable!(),
             };
@@ -148,11 +142,21 @@ fn paste_shortcut(s: &mut State, event: &rune::PhysicalInput, tx: &mut Tx) -> bo
     bar.pending.push_back(Pending::Reading(token.clone(), Some(due)));
     tx.wake_at(due);
     tx.read_clipboard(move |s: &mut State, content, tx| {
-        let queue = if bots { &mut s.bots.pictures.pending } else { &mut s.agent_bar.pictures.pending };
-        let Some(index) = queue.iter().position(|item| matches!(item, Pending::Reading(id, _) if Arc::ptr_eq(id, &token))) else { return };
-        queue.remove(index);
-        if bots != s.bots.shown || tx.focused() != Some(input(bots)) || (!bots && !editor_chat(s)) { return; }
-        if !insert(s, content, index) && !content.text().is_empty() {
+        let (found, problem) = if bots {
+            let desk = &mut s.bots;
+            (reading(&mut desk.pictures, desk.picture_drafts.values_mut(), &token), &mut desk.problem)
+        } else {
+            let sidebar = &mut s.agent_bar;
+            (reading(&mut sidebar.pictures, sidebar.picture_drafts.values_mut(), &token), &mut sidebar.problem)
+        };
+        let Some((bar, index, active)) = found else { return };
+        bar.pending.remove(index);
+        if insert(bar, problem, content, index) {
+            if active { poll(bar, problem, &s.waker, s.ui.now); }
+            return;
+        }
+        if !active || bots != s.bots.shown || tx.focused() != Some(input(bots)) || (!bots && !editor_chat(s)) { return; }
+        if !content.text().is_empty() {
             if bots {
                 s.bots.edit.paste(content.text());
                 super::super::bots::mentions_edited(s, tx);
@@ -164,15 +168,22 @@ fn paste_shortcut(s: &mut State, event: &rune::PhysicalInput, tx: &mut Tx) -> bo
     true
 }
 
-fn insert(s: &mut State, content: &ClipboardContent, index: usize) -> bool {
+fn reading<'a>(active: &'a mut Draft, others: impl Iterator<Item = &'a mut Draft>, token: &Arc<()>) -> Option<(&'a mut Draft, usize, bool)> {
+    for (i, draft) in std::iter::once(active).chain(others).enumerate() {
+        if let Some(at) = draft.pending.iter().position(|item| matches!(item, Pending::Reading(id, _) if Arc::ptr_eq(id, token))) {
+            return Some((draft, at, i == 0));
+        }
+    }
+    None
+}
+
+fn insert(bar: &mut Draft, problem: &mut Option<String>, content: &ClipboardContent, index: usize) -> bool {
     let paths = content.files().iter().filter(|path| accepts(path)).take(COUNT + 1);
     let mut pending: Vec<_> = paths.cloned().map(Pending::File).collect();
     if pending.is_empty() {
         let Some(image) = content.image() else { return false };
         pending.push(Pending::Clipboard(image.clone()));
     }
-    let (wake, now) = (s.waker.clone(), s.ui.now);
-    let (bar, problem) = current(s);
     if pending.len() + bar.ready.len() + bar.pending.len() > COUNT {
         *problem = Some("Attach up to four images per message.".into());
     } else {
@@ -180,15 +191,16 @@ fn insert(s: &mut State, content: &ClipboardContent, index: usize) -> bool {
         for (offset, item) in pending.into_iter().enumerate() {
             bar.pending.insert(index + offset, item);
         }
-        poll(bar, problem, &wake, now);
     }
     true
 }
 
 fn receive(s: &mut State, content: &ClipboardContent, tx: &mut Tx) -> bool {
     if !s.bots.shown { super::follow_project(s); }
-    let at = current(s).0.pending.len();
-    if !insert(s, content, at) { return false; }
+    let (wake, now) = (s.waker.clone(), s.ui.now);
+    let (bar, problem) = current(s);
+    if !insert(bar, problem, content, bar.pending.len()) { return false; }
+    poll(bar, problem, &wake, now);
     tx.focus(input(s.bots.shown), true);
     true
 }

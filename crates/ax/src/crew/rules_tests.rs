@@ -23,7 +23,7 @@ impl Dice {
     }
 }
 
-pub(super) fn seat(name: &str) -> Seat {
+fn seat(name: &str) -> Seat {
     let model = Model { account: "a".into(), model: "m".into(), effort: "low".into() };
     Seat { name: name.into(), bot: "bot".into(), run: String::new(), job: "work".into(), done: Vec::new(), checks: Vec::new(), access: Job::Design, model, project: None, tokens: 1000, seconds: 1000, helpers: Vec::new(), team: Vec::new(), give: Vec::new(), part: None, full: false, makes: false, projects: Vec::new() }
 }
@@ -149,6 +149,41 @@ fn holds(crew: &Crew) -> Result<(), String> {
     Ok(())
 }
 
+fn image_message(crew: &mut Crew) -> Event {
+    use kelvin_engine::kiid::Kiid;
+    use super::runner::launch::attachments;
+
+    let root = std::env::temp_dir().join(format!("kelvin-crew-image-{}", Kiid::random()));
+    let work = root.join("work");
+    let folder = root.join("conversations/images");
+    std::fs::create_dir_all(&folder).unwrap();
+    let bytes = b"image payload";
+    let id = kelvin_engine::project::backup::sha256_hex(bytes);
+    let path = folder.join(format!("{id}.png"));
+    std::fs::write(&path, bytes).unwrap();
+    let mut message = Message {
+        number: 1, from: Party::Person, to: Party::Bot("lead".into()), text: String::new(),
+        ask: false, answers: None, about: Vec::new(), choices: Vec::new(), why: String::new(),
+        images: vec![id], on_behalf: None, passed: None,
+    };
+    let encoded = serde_json::to_value(&message).unwrap();
+    let mut old = encoded.clone();
+    old.as_object_mut().unwrap().remove("images");
+    let blank: Message = serde_json::from_value(old).unwrap();
+    assert!(blank.images.is_empty());
+
+    assert!(matches!(crew.apply(2, Event::Said(blank)), Err(super::Fault::Empty)));
+    let saved: Message = serde_json::from_value(encoded).unwrap();
+    assert!(saved.text.is_empty());
+    assert_eq!(attachments(&work, std::iter::once(&saved)).unwrap(), vec![bytes.to_vec()]);
+    message.from = Party::Bot("helper".into());
+    assert!(attachments(&work, std::iter::once(&message)).unwrap().is_empty());
+    std::fs::write(&path, b"replaced").unwrap();
+    assert!(attachments(&work, std::iter::once(&saved)).is_err());
+    kelvin_engine::fs_retry::remove_dir_all(&root).unwrap();
+    Event::Said(saved)
+}
+
 #[test]
 fn any_order_of_crew_events_keeps_the_rules_of_the_model_and_replays_to_the_same_crew() {
     for run in 0..RUNS {
@@ -156,6 +191,11 @@ fn any_order_of_crew_events_keeps_the_rules_of_the_model_and_replays_to_the_same
         let mut crew = Crew::default();
         let mut log = vec![Event::Opened { seat: seat("lead") }];
         crew.apply(0, log[0].clone()).expect("opens");
+        if run == 0 {
+            let event = image_message(&mut crew);
+            crew.apply(0, event.clone()).expect("an image without text is a message");
+            log.push(event);
+        }
         for at in 0..STEPS {
             for event in step(&crew, &mut dice) {
                 let before = crew.clone();

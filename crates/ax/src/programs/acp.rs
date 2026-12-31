@@ -406,32 +406,30 @@ impl Client {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn image_prompts_require_capability_and_only_include_the_current_turn() {
-        let (out, lines) = channel();
-        let opening = Opening { cwd: "/work".into(), images: vec!["YWJj".into()], session: None, servers: json!([]), choice: Choice::default() };
-        let mut talk = Talk::new(opening, "first".into(), out);
-        assert!(matches!(talk.open(&json!({})), Err(Fault::Refused(_))));
-        assert!(lines.try_recv().is_err());
-        talk.open(&json!({ "promptCapabilities": { "image": true } })).unwrap();
-        let next = || serde_json::from_str::<Value>(&lines.try_recv().unwrap()).unwrap();
-        assert_eq!(next()["method"], "session/new");
-        let mut said = Vec::new();
-        talk.answered(Call::Open, &json!({"result":{"sessionId":"id"}}), &mut said).unwrap();
-        let prompt = next();
-        assert_eq!(prompt["params"]["prompt"], json!([
-            {"type":"image","mimeType":"image/png","data":"YWJj"},
-            {"type":"text","text":"first"}
-        ]));
-        talk.turn_ended(None, Some("end_turn"), &mut said);
-        let client = Client(Arc::new(Mutex::new(talk)));
-        client.prompt("", &[b"xyz"]).unwrap();
-        assert_eq!(next()["params"]["prompt"], json!([{"type":"image","mimeType":"image/png","data":"eHl6"}]));
-        client.talk().turn_ended(None, Some("end_turn"), &mut said);
-        client.prompt("third", &[]).unwrap();
-        assert_eq!(next()["params"]["prompt"], json!([{"type":"text","text":"third"}]));
-    }
+pub(super) fn check_image_turns() {
+    let (out, lines) = channel();
+    let opening = Opening { cwd: "/work".into(), images: vec!["YWJj".into()], session: None, servers: json!([]), choice: Choice::default() };
+    let mut talk = Talk::new(opening, "first".into(), out);
+    assert!(matches!(talk.open(&json!({})), Err(Fault::Refused(_))));
+    assert!(lines.try_recv().is_err());
+    talk.open(&json!({ "promptCapabilities": { "image": true } })).unwrap();
+    let next = || serde_json::from_str::<Value>(&lines.try_recv().unwrap()).unwrap();
+    assert_eq!(next()["method"], "session/new");
+    let mut said = Vec::new();
+    talk.answered(Call::Open, &json!({"result":{"sessionId":"id"}}), &mut said).unwrap();
+    let prompt = next();
+    assert_eq!(prompt["params"]["prompt"], json!([
+        {"type":"image","mimeType":"image/png","data":"YWJj"},
+        {"type":"text","text":"first"}
+    ]));
+    talk.turn_ended(None, Some("end_turn"), &mut said);
+    let client = Client(Arc::new(Mutex::new(talk)));
+    assert!(!client.busy());
+    client.prompt("", &[b"xyz"]).unwrap();
+    assert!(client.busy());
+    assert!(client.prompt("too soon", &[]).is_err());
+    assert_eq!(next()["params"]["prompt"], json!([{"type":"image","mimeType":"image/png","data":"eHl6"}]));
+    client.talk().turn_ended(None, Some("end_turn"), &mut said);
+    client.prompt("third", &[]).unwrap();
+    assert_eq!(next()["params"]["prompt"], json!([{"type":"text","text":"third"}]));
 }

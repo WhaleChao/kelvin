@@ -60,6 +60,22 @@ pub enum Here {
     History,
 }
 
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum DraftKey {
+    Chat(String),
+    New(String),
+}
+
+impl Here {
+    fn draft_key(&self) -> Option<DraftKey> {
+        match self {
+            Self::Chat { chat, .. } => Some(DraftKey::Chat(chat.clone())),
+            Self::New { bot, .. } => Some(DraftKey::New(bot.clone())),
+            _ => None,
+        }
+    }
+}
+
 impl Default for Here {
     fn default() -> Self {
         Here::New { bot: "projects".into(), project: None }
@@ -125,6 +141,7 @@ pub struct Desk {
     pub order: Vec<String>,
     pub edit: TextEdit,
     pub(super) pictures: images::Draft,
+    pub(super) picture_drafts: BTreeMap<DraftKey, images::Draft>,
     pub(super) gallery: gallery::Gallery,
     pub small: bool,
     pub drawer: bool,
@@ -158,6 +175,10 @@ impl Drop for Desk {
 }
 
 impl Desk {
+    pub(super) fn home(&self) -> Option<&super::agentbar::Home> {
+        self.store.home.as_ref()
+    }
+
     pub fn chat(&self) -> Option<&Chat> {
         let Here::Chat { chat, .. } = &self.here else { return None };
         self.chats.iter().find(|known| known.id == *chat)

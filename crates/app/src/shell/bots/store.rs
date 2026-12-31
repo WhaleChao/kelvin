@@ -530,6 +530,7 @@ fn remove_chats(desk: &mut Desk, chats: &Chats) {
         }
         desk.store.chats.remove(&id);
         desk.store.layout.looked.remove(&id);
+        desk.picture_drafts.remove(&super::DraftKey::Chat(id));
     }
 }
 
@@ -649,15 +650,15 @@ fn imported(at: u64, conversation: &Conversation, bot: &str) -> Option<Vec<(u64,
     let mut events = vec![Event::Opened { seat }];
     let mut number = 0;
     let lead = || Party::Bot("lead".into());
-    let mut say = |from: Party, to: Party, text: &str| {
-        if text.trim().is_empty() { return None; }
+    let mut say = |from: Party, to: Party, text: &str, images: &[String]| {
+        if text.trim().is_empty() && images.is_empty() { return None; }
         number += 1;
         let text = text.chars().take(kelvin_ax::crew::MAX_TEXT).collect();
-        Some(Event::Said(Message { number, from, to, text, ask: false, answers: None, about: Vec::new(), choices: Vec::new(), why: String::new(), images: Vec::new(), on_behalf: None, passed: None }))
+        Some(Event::Said(Message { number, from, to, text, ask: false, answers: None, about: Vec::new(), choices: Vec::new(), why: String::new(), images: images.to_vec(), on_behalf: None, passed: None }))
     };
     for turn in &conversation.turns {
-        events.extend(say(Party::Person, lead(), &turn.prompt));
-        events.extend(say(lead(), Party::Person, &turn.reply));
+        events.extend(say(Party::Person, lead(), &turn.prompt, &turn.attachments));
+        events.extend(say(lead(), Party::Person, &turn.reply, &[]));
     }
     let phase = match conversation.turns.last().map(|turn| &turn.outcome) {
         Some(Outcome::Answered) => Some(Phase::Done),

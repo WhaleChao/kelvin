@@ -27,71 +27,74 @@ fn prepared(rt: &mut rune::Runtime<State>) {
     frames(rt, 3);
 }
 
-#[test]
-fn pending_images_block_send_allow_typing_and_can_be_cancelled() {
-    let mut rt = sidebar("image-progress");
+pub(super) fn paste_and_drop(rt: &mut rune::Runtime<State>) {
     let (send, recv) = std::sync::mpsc::channel();
     rt.update(|s, _| s.agent_bar.pictures.pending.push_back(images::Pending::Loading(recv)));
     rt.paste_content(screenshot());
     rt.paste("still typing");
-    frames(&mut rt, 6);
-    assert!(on_screen(&rt, "agent-image-0"));
-    assert!(on_screen(&rt, "agent-image-1"));
+    frames(rt, 6);
+    assert!(on_screen(rt, "agent-image-0"));
+    assert!(on_screen(rt, "agent-image-1"));
     assert_eq!(rt.state.agent_bar.pictures.pending.len(), 2);
-    click(&mut rt, "agent-send");
+    click(rt, "agent-send");
     rt.update(|_, tx| tx.focus("agent-input", true));
-    frames(&mut rt, 2);
+    frames(rt, 2);
     rt.key(rune::KeyEvent { key: rune::Key::Enter, mods: rune::Mods::default() });
-    frames(&mut rt, 2);
+    frames(rt, 2);
     assert_eq!(rt.state.agent_bar.edit.text, "still typing");
     assert!(rt.state.agent_bar.running.is_none());
-    click(&mut rt, "agent-image-0");
+    click(rt, "agent-image-0");
     assert!(send.send(Err("cancelled")).is_err());
-    prepared(&mut rt);
+    prepared(rt);
     assert_eq!(rt.state.agent_bar.pictures.ready.len(), 1);
     assert!(rt.state.agent_bar.problem.is_none());
-    assert!(!on_screen(&rt, "agent-image-1"));
+    assert!(!on_screen(rt, "agent-image-1"));
     let (send, recv) = std::sync::mpsc::channel();
     rt.update(|s, _| {
+        let original = s.agent_bar.history.active.id;
         s.agent_bar.pictures.pending.push_back(images::Pending::Loading(recv));
         new_conversation(s);
-        assert!(s.agent_bar.pictures.pending.is_empty());
+        assert!(s.agent_bar.pictures.is_empty());
+        send.send(Err("late result")).unwrap();
+        select_chat(s, Some(original));
+        assert_eq!(s.agent_bar.edit.text, "still typing");
+        assert_eq!(s.agent_bar.pictures.ready.len(), 1);
+        assert_eq!(s.agent_bar.pictures.pending.len(), 1);
+        poll(s);
+        assert_eq!(s.agent_bar.problem.as_deref(), Some("late result"));
+        new_conversation(s);
     });
-    assert!(send.send(Err("late result")).is_err());
-}
-
-#[test]
-fn sidebar_pastes_text_and_images_and_accepts_dropped_files() {
-    let mut rt = sidebar("image-drop");
+    rt.update(|_, tx| tx.focus("agent-input", true));
+    frames(rt, 2);
     rt.paste("question");
-    frames(&mut rt, 2);
+    frames(rt, 2);
     rt.paste_content(screenshot());
-    prepared(&mut rt);
+    prepared(rt);
     assert_eq!(rt.state.agent_bar.edit.text, "question");
-    assert!(on_screen(&rt, "agent-image-0"));
+    assert!(on_screen(rt, "agent-image-0"));
     let dir = crate::test_ref::scratch("image-drop");
     let file = dir.join("board view.JPG");
     image::DynamicImage::new_rgb8(8, 16).save(&file).unwrap();
-    let [x, y, w, h] = rect_of(&rt, "agent-chat");
+    let [x, y, w, h] = rect_of(rt, "agent-chat");
     rt.drop_files(vec![file.clone()], Some((x + w / 2.0, y + h / 2.0)));
-    prepared(&mut rt);
-    assert!(on_screen(&rt, "agent-image-1"));
+    prepared(rt);
+    assert!(on_screen(rt, "agent-image-1"));
     rt.paste_content(ClipboardContent::new("").with_files([file.clone()]));
-    prepared(&mut rt);
+    prepared(rt);
     assert_eq!(rt.state.agent_bar.pictures.ready.len(), 3);
     rt.paste_content(ClipboardContent::new("").with_files([file.clone(), file.clone()]));
-    prepared(&mut rt);
+    prepared(rt);
     assert_eq!(rt.state.agent_bar.pictures.ready.len(), 3);
     assert!(rt.state.agent_bar.problem.as_deref().unwrap().contains("four"));
-    let [x, y, w, h] = rect_of(&rt, "agent-image-1");
+    let [x, y, w, h] = rect_of(rt, "agent-image-1");
     rt.pointer_move(x + w / 2.0, y + h / 2.0);
     rt.pointer_down(x + w / 2.0, y + h / 2.0);
     rt.pointer_up(x + w / 2.0, y + h / 2.0);
-    frames(&mut rt, 3);
+    frames(rt, 3);
     assert_eq!(rt.state.agent_bar.pictures.ready.len(), 2);
     std::fs::write(&file, "invalid").unwrap();
     rt.paste_content(ClipboardContent::new("").with_files([file]));
-    prepared(&mut rt);
+    prepared(rt);
     assert_eq!(rt.state.agent_bar.pictures.ready.len(), 2);
     assert!(rt.state.agent_bar.problem.is_some());
     rt.update(|s, _| new_conversation(s));
@@ -99,8 +102,7 @@ fn sidebar_pastes_text_and_images_and_accepts_dropped_files() {
     kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }
 
-#[test]
-fn image_only_turn_and_follow_up_reach_the_same_agent_without_embedding_bytes_in_json() {
+pub(super) fn send_and_retry_images() {
     let mut rt = sidebar("image-send");
     let dir = crate::test_ref::scratch("image-agent");
     let script = dir.join("images.py");
@@ -192,8 +194,7 @@ fn click(rt: &mut rune::Runtime<State>, key: &str) {
     frames(rt, 4);
 }
 
-#[test]
-fn saved_images_reopen_after_removing_the_source_and_the_viewer_closes_with_escape() {
+pub(super) fn reopen_and_import_images() {
     let mut rt = sidebar("image-history");
     let dir = crate::test_ref::scratch("image-history");
     let source = dir.join("sample.png");
@@ -210,6 +211,11 @@ fn saved_images_reopen_after_removing_the_source_and_the_viewer_closes_with_esca
         let (ids, problem) = bar.gallery.record(&dir.join("store"), &bar.pictures.ready);
         assert!(problem.is_none());
         assert_eq!(ids.len(), 2);
+        let first = &mut bar.history.active.turns[0];
+        first.prompt.clear();
+        first.reply.clear();
+        first.attachments = vec![ids[1].clone()];
+        first.image_count = 1;
         let turn = bar.history.active.turns.last_mut().unwrap();
         turn.attachments = ids;
         turn.image_count = 2;
@@ -254,7 +260,17 @@ fn saved_images_reopen_after_removing_the_source_and_the_viewer_closes_with_esca
     click(&mut rt, "chat-image-1-1");
     click(&mut rt, "chat-image-close");
     assert!(!on_screen(&rt, "chat-image-viewer"));
-    let turn = &rt.state.agent_bar.history.active.turns[1];
+    let bar = &rt.state.agent_bar;
+    let crew = crate::shell::bots::scenes::imported_chat(bar.home.as_ref().unwrap());
+    let [first, second, reply] = crew.messages() else { panic!("expected two user messages and one reply") };
+    let turn = &bar.history.active.turns[1];
+    assert_eq!(first.from, kelvin_ax::crew::Party::Person);
+    assert!(first.text.is_empty());
+    assert_eq!(first.images, bar.history.active.turns[0].attachments);
+    assert_eq!(second.text, turn.prompt);
+    assert_eq!(second.images, turn.attachments);
+    assert_eq!(reply.text, turn.reply);
+    assert!(reply.images.is_empty());
     let store = dir.join("store");
     let saved = store.join("images").join(format!("{}.png", turn.attachments[0]));
     std::fs::write(&saved, b"damaged").unwrap();
@@ -263,34 +279,6 @@ fn saved_images_reopen_after_removing_the_source_and_the_viewer_closes_with_esca
     legacy.as_object_mut().unwrap().remove("attachments");
     let legacy: Turn = serde_json::from_value(legacy).unwrap();
     assert!(legacy.shown().ends_with("[2 images]"));
-    drop(rt);
-    kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn agents_composer_owns_its_pasted_image_and_preserves_text() {
-    let dir = crate::test_ref::scratch("bots-image-paste");
-    let mut rt = runtime(1440.0, 900.0);
-    rt.update(|s: &mut State, _| {
-        s.manager.shown = false;
-        crate::shell::bots::scenes::saved_chat(s, &dir);
-    });
-    frames(&mut rt, 10);
-    rt.update(|_, tx| tx.focus("bots-input", false));
-    frames(&mut rt, 2);
-    rt.paste("look here");
-    frames(&mut rt, 2);
-    rt.paste_content(screenshot());
-    frames(&mut rt, 2);
-    rt.update(|s, _| until(s, "agent mode image", |s| s.bots.pictures.pending.is_empty()));
-    frames(&mut rt, 4);
-    assert_eq!(rt.state.bots.edit.text, "look here");
-    assert_eq!(rt.state.bots.pictures.ready.len(), 1);
-    assert!(rt.state.agent_bar.pictures.ready.is_empty());
-    assert!(on_screen(&rt, "agent-image-0"));
-    click(&mut rt, "agent-image-0");
-    assert!(rt.state.bots.pictures.ready.is_empty());
-    assert_eq!(rt.state.bots.edit.text, "look here");
     drop(rt);
     kelvin_engine::fs_retry::remove_dir_all(&dir).unwrap();
 }

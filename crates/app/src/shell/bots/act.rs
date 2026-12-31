@@ -55,7 +55,10 @@ pub(super) fn go(s: &mut State, here: Here) {
 pub(super) fn arrive(s: &mut State, here: Here) {
     s.bots.thread.mentions = Default::default();
     s.bots.thread.finished.changing = None;
-    s.bots.pictures = Default::default();
+    if !s.bots.pictures.is_empty() && let Some(key) = s.bots.here.draft_key() {
+        s.bots.picture_drafts.insert(key, std::mem::take(&mut s.bots.pictures));
+    }
+    s.bots.pictures = here.draft_key().and_then(|key| s.bots.picture_drafts.remove(&key)).unwrap_or_default();
     s.bots.here = here;
     s.bots.gallery = Default::default();
     restore_images(s);
@@ -246,6 +249,7 @@ fn start(s: &mut State, bot: &str, project: Option<PathBuf>, text: String, team:
         }
     };
     s.bots.edit = TextEdit::default();
+    s.bots.pictures.ready.clear();
     let chat = Chat { id: id.clone(), bot: bot.to_owned(), name: s.bots.name(bot).to_owned(), project, title: running::title(&crew), crew, draft: String::new(), unread: false, held: false };
     s.bots.thread.access = Default::default();
     s.bots.chats.push(chat);
@@ -277,6 +281,7 @@ fn projects(s: &State) -> Vec<PathBuf> {
 
 pub(super) fn drop_bot(s: &mut State, id: &str) {
     s.bots.bots.remove(id);
+    s.bots.picture_drafts.remove(&super::DraftKey::New(id.to_owned()));
     s.bots.order.retain(|known| known != id);
     for bot in s.bots.bots.values_mut() {
         bot.team.retain(|mate| mate.bot != id);

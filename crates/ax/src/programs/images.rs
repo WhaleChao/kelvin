@@ -76,35 +76,31 @@ impl Process {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::programs::{agents::Target, models::Choice};
+pub(super) fn check_image_launches(choice: &super::models::Choice) {
+    use super::agents::Target;
     use std::path::Path;
 
-    #[test]
-    fn image_files_are_scoped_to_the_run_including_resumed_turns() {
-        for like in [Like::Codex, Like::OpenCode] {
-            for (session, prompt) in [(None, "inspect"), (Some("abc"), "inspect"), (Some("abc"), "")] {
-                let agent = Agent { name: "Test".into(), like, program: "test".into(), args: Vec::new(), env: Vec::new(), configured: true };
-                let ask = Ask { choice: &Choice::default(), prompt, session, kelvin: Path::new("/kelvin"), target: Target::Editor { port: 1, token: "secret" }, run: "test", work: Path::new("/work"), search: false };
-                let mut launch = agent.launch(&ask, Vec::new());
-                let mut plain = launch.args.clone();
-                if like == Like::Codex { assert_eq!(plain.pop().as_deref(), Some("-")); }
-                let folder = attach(&mut launch, like, ask.prompt, &[b"one", b"two"]).unwrap().unwrap();
-                assert!(launch.args.starts_with(&plain));
-                let flag = if like == Like::Codex { "--image" } else { "--file" };
-                let files: Vec<_> = launch.args.windows(2).filter(|pair| pair[0] == flag).map(|pair| Path::new(&pair[1])).collect();
-                assert_eq!(files.len(), 2);
-                assert_eq!(std::fs::read(files[0]).unwrap(), b"one");
-                assert_eq!(std::fs::read(files[1]).unwrap(), b"two");
-                if like == Like::Codex {
-                    assert_eq!(launch.args.last().unwrap(), if prompt.is_empty() { "" } else { "-" });
-                    if session.is_some() { assert!(launch.args.windows(3).any(|args| args == ["resume", "abc", "--image"])); }
-                }
-                assert!(launch.stdin.ends_with(ask.prompt));
-                drop(folder);
-                assert!(files.iter().all(|path| !path.exists()));
+    for like in [Like::Codex, Like::OpenCode] {
+        for (session, prompt) in [(None, "inspect"), (Some("abc"), "inspect"), (Some("abc"), "")] {
+            let agent = Agent { name: "Test".into(), like, program: "test".into(), args: Vec::new(), env: Vec::new(), configured: true };
+            let ask = Ask { choice, prompt, session, kelvin: Path::new("/kelvin"), target: Target::Editor { port: 1, token: "secret" }, run: "test", work: Path::new("/work"), search: false };
+            let mut launch = agent.launch(&ask, Vec::new());
+            let mut plain = launch.args.clone();
+            if like == Like::Codex { assert_eq!(plain.pop().as_deref(), Some("-")); }
+            let folder = attach(&mut launch, like, ask.prompt, &[b"one", b"two"]).unwrap().unwrap();
+            assert!(launch.args.starts_with(&plain));
+            let flag = if like == Like::Codex { "--image" } else { "--file" };
+            let files: Vec<_> = launch.args.windows(2).filter(|pair| pair[0] == flag).map(|pair| Path::new(&pair[1])).collect();
+            assert_eq!(files.len(), 2);
+            assert_eq!(std::fs::read(files[0]).unwrap(), b"one");
+            assert_eq!(std::fs::read(files[1]).unwrap(), b"two");
+            if like == Like::Codex {
+                assert_eq!(launch.args.last().unwrap(), if prompt.is_empty() { "" } else { "-" });
+                if session.is_some() { assert!(launch.args.windows(3).any(|args| args == ["resume", "abc", "--image"])); }
             }
+            assert!(launch.stdin.ends_with(ask.prompt));
+            drop(folder);
+            assert!(files.iter().all(|path| !path.exists()));
         }
     }
 }

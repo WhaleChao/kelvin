@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 
-use kelvin_engine::project::backup::sha256_hex;
+use kelvin_ax::attachments::{archived, save};
 use rune::{Cursor, El, Pixels, SurfaceFit, col, el, row, spacer, text};
 use rune_kit::glyphs;
 
-use super::super::chrome::{Weight, button, icon_button};
+use super::super::chrome::{Cut, Weight, button, icon_button};
 use super::super::{icons, image_view::Viewport};
 use super::images::{self, Picture};
 use super::store::Turn;
@@ -25,29 +25,12 @@ struct Opened {
     viewport: Viewport,
 }
 
-fn archived(store: &Path, id: &str) -> Option<Vec<u8>> {
-    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) { return None; }
-    let path = store.join("images").join(format!("{id}.png"));
-    let bytes = images::read_bytes(&path, images::PNG_LIMIT).ok()?;
-    (sha256_hex(&bytes) == id).then_some(bytes)
-}
-
-fn save(store: &Path, id: &str, bytes: &[u8]) -> std::io::Result<()> {
-    let folder = store.join("images");
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(&folder)?;
-    #[cfg(not(unix))]
-    std::fs::create_dir_all(&folder)?;
-    let path = folder.join(format!("{id}.png"));
-    kelvin_engine::atomic_file::replace_entry(&path, bytes)
-}
-
 impl Gallery {
     pub(in crate::shell) fn record(&mut self, store: &Path, pictures: &[Picture]) -> (Vec<String>, Option<String>) {
         let mut problem = None;
         let ids = pictures.iter().map(|picture| {
-            let id = sha256_hex(&picture.png);
-            if let Err(error) = save(store, &id, &picture.png) {
+            let (id, result) = save(store, &picture.png);
+            if let Err(error) = result {
                 problem = Some(format!("Could not save the image for chat history. {error}"));
             }
             self.thumbs.insert(id.clone(), Some(picture.preview.clone()));
@@ -109,7 +92,8 @@ pub(super) fn for_retry(store: &Path, turn: &Turn) -> Option<Vec<Picture>> {
 }
 
 fn open(s: &mut State, id: &str) {
-    let image = s.agent_bar.home.as_ref().and_then(|home| archived(&home.store, id)).and_then(|bytes| images::unpack(&bytes).ok());
+    let home = if s.bots.shown { s.bots.home() } else { s.agent_bar.home.as_ref() };
+    let image = home.and_then(|home| archived(&home.store, id)).and_then(|bytes| images::unpack(&bytes).ok());
     let Some(image) = image else {
         let problem = if s.bots.shown { &mut s.bots.problem } else { &mut s.agent_bar.problem };
         *problem = Some("The saved image is missing or damaged.".into());
@@ -137,7 +121,7 @@ pub(in crate::shell) fn thumbnails(s: &State, gallery: &Gallery, index: usize, i
             Some(Some(pixels)) => {
                 let id = id.clone();
                 tile.role("button").label(format!("Open image {}", i + 1)).help("Open image")
-                    .hover(c.hover).cursor(Cursor::Pointer).focusable(true)
+                    .hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true)
                     .child(el().size(94.0, 68.0).pixels_fit(pixels, SurfaceFit::Fit))
                     .on_press(move |s: &mut State| open(s, &id))
             }
@@ -173,7 +157,7 @@ pub(in crate::shell) fn viewer(s: &State, [w, h]: [f32; 2]) -> Option<El> {
             if let Some(view) = viewport(s) { view.zoom(factor); }
         });
     let bar = row().h(48.0).px(step::S3).gap(step::S1).items_center()
-        .child(text(format!("{width} × {height}")).font(ty::BODY_STRONG).color(c.ink).truncate())
+        .child(Cut::Tail.text(format!("{width} × {height}")).font(ty::BODY_STRONG).color(c.ink).max_lines(1).shrink().min_w(0.0))
         .child(spacer())
         .child(tool("out", &icons::MIXED, "Zoom out", 0.75))
         .child(button(&s.theme.kit, "chat-image-scale", if opened.viewport.is_fit() { "Actual size" } else { "Fit to window" }, Weight::Secondary)

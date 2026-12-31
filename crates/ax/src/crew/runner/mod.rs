@@ -1,5 +1,5 @@
 mod desk;
-mod launch;
+pub(super) mod launch;
 mod turn;
 
 use std::collections::{BTreeMap, BTreeSet};

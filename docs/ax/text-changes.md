@@ -85,3 +85,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 - 644e613ae86275a16b813e3b97b2374aaaa45b1c398f99de3f727ee974785604 adds `case` to the views of the picture tool, so an agent can look at the case that it built. The tool list goes from 11,582 to 11,589 bytes and the instructions stay at 1,060.
 
 2026-12-30 b0084d509747721128edba9779a34f6d109db48349f79006722df7926030ee5a adds assembly, hide and mark to render and shortens the do description.
+
+2026-12-31 0e44359da9aee35a2175fd0e5bc4b9b9cf8aa69200967d481cb606c256484a21 names kelvin.check.datasheets and the project permission in chat. The repeated sheet example is shorter to keep the tool list within budget.

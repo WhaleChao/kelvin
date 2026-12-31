@@ -359,7 +359,7 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
 
 pub(in crate::shell) fn chat_downloads(s: &State, project: &std::path::Path, reply: &str, failed: fn(&mut State, String)) -> Option<El> {
     let words = reply.to_ascii_lowercase();
-    if !["allow downloads", "datasheet", "web search"].iter().any(|term| words.contains(term)) || sheets::downloads_allowed(project) {
+    if !["allow downloads", "datasheet", "web search", "internet access"].iter().any(|term| words.contains(term)) || sheets::downloads_allowed(project) {
         return None;
     }
     let project = project.to_owned();

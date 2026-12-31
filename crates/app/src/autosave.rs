@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 use kelvin_engine::core::{DocId, Engine};
 use kelvin_engine::project::backup::AutoBackup;
+use kelvin_engine::project::lockfile::held_by_another_process_in;
 use kelvin_engine::project::platform::{LocalTime, local_time};
 use kelvin_engine::project::user_settings_dir;
 use kelvin_engine::settings::common_settings::new_common_settings;
@@ -661,6 +662,9 @@ impl State {
             return;
         }
         let Some(engine) = self.engine.as_ref() else { return };
+        if self.manager.edited_by_another_process(&engine.design().dir) {
+            return;
+        }
         let history = LocalHistory::with_config(&engine.design().dir, config);
         let discarded: Vec<PathBuf> = engine.modified().iter().filter(|doc| matches!(doc, DocId::Screen(_) | DocId::Board)).map(|&doc| engine.design().file(doc).to_path_buf()).collect();
         HistoryManager::new(history.clone()).remove_autosave_files_of(&discarded);
@@ -690,6 +694,10 @@ impl State {
         self.autosave.finish();
         self.autosave.checking = None;
         if crate::shell::workspace::another_tab_holds(self, directory) {
+            return then(self, false);
+        }
+        if self.manager.held_elsewhere || held_by_another_process_in(directory) {
+            self.say(Kind::Info, "Project is open elsewhere", "Another Kelvin is editing it, so its unsaved changes are not offered here.");
             return then(self, false);
         }
         let config = self.autosave.config();

@@ -4,9 +4,11 @@
 
 The new `board.tune({nets:["D+","D-"], reroute:true})` tries replacing both unlocked legs of a detour. It keeps the same measurement endpoints and rejects regressions in DRC, opens, width, vias, longest path or sampled ground coverage across the pair. Ordinary tuning still adds folds.
 
-On the prior hub, ordinary tuning changed none of 21 outliers. The new option improved three. KiCad measured median mismatch across 35 sections at 0.659 mm, down from 0.827 mm. The count above 0.5 mm fell from 21 to 20, the worst stayed at 6.979 mm and physical SuperSpeed vias fell from 147 to 142. KiCad found no errors, unconnected items or schematic discrepancies. Ground coverage rose on all three pairs together, though one individual leg lost 1.1 percentage points.
+On the prior hub, ordinary tuning changed none of the 21 selected sections. The new option improved three. The endpoint script now handles overlapping round ends and joins in the middle of a trace. That correction lowered the initial count above 0.5 mm from 21 to 19. On the same 35 sections, median mismatch fell from 0.642 to 0.595 mm after repair, the count above 0.5 mm fell from 19 to 18 and physical SuperSpeed vias fell from 147 to 142. The worst stayed at 6.979 mm. KiCad found no errors, unconnected items or schematic discrepancies. Ground coverage improved on all three pairs, though one leg lost 1.1 percentage points.
 
-The ground regression failed with its guard disabled and passed after restoration. Seven repository checks passed. Linux debug passed all 117 AX, 77 CLI and 210 plugin tests. The matched Astra High runs are in progress. Evidence lives in output/pcbench/pd-hub-dual-retry in the main checkout.
+The fresh Astra High run kept none of 40 two-leg attempts. The first 20 stopped at the connectivity or DRC check. After silkscreen cleanup, 19 replacements left gaps and one extended the longest route or added vias. Across series capacitors, Kelvin had 22 of 26 SuperSpeed paths over 0.5 mm versus 17 on the prior board and zero on fresh KiCad. Kelvin used 38.89M tokens in 45m 01s ($20.16 estimated), KiCad 29.24M in 36m 11s ($17.81). Both passed KiCad error-level DRC and parity. Both failed the independent fabrication geometry checks. The single Kelvin Gerber open grouped two unassigned J1.MP mounting pads. Next, match the endpoints across both legs and try preserving the shorter leg while repairing the detour.
+
+The ground regression failed with its guard disabled and passed after restoration. Seven repository checks passed. Linux debug passed all 117 AX, 77 CLI and 210 plugin tests. Evidence lives in output/pcbench/pd-hub-dual-retry in the main checkout. Both benchmark machines and the temporary Linux build were removed.
 
 ## Pair-aware retries, 31 December
 

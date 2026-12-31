@@ -15,3 +15,9 @@ Release took 35.8 ms. All three runs ended at (171, 75.5) mm and one undo restor
 The app passed 29 focused tests plus the temporary benchmark. One Python plugin test needs its own environment. The original window-coordinate replay missed the handle and supplied no timings. Native pointer input, other platforms and saved-file comparisons for other handle kinds remain unverified.
 
 The library pad resize and undo test passed. The six source checks covered comments, file size, duplicate functions, unused public items, test counts and swallowed errors. I inspected `arc050.png` and `arc050final.png` from the Windows `point-editor-arc-keep-center` scene at 1440 × 900, light theme. The preview follows the handles with the previous arc hidden. Properties keeps the original coordinates until release.
+
+## Review follow-up
+
+I inspected the Windows 1440 × 900 light-theme snapshots `holeBefore.png` and `holeAfter.png`. A temporary fixture added an inner contour to the grabbed polygon in the point-editor-angles scene and moved an outer corner. The original preview darkened the hole twice. The revised preview shows the underlying tracks and pad through it and keeps both contour strokes. The halo and label offset use shared theme values.
+
+The extended carry test failed on the previous Undo path with zero history entries left instead of one. Undo now cancels the drag, and release drops the preview if the engine revision changed. The focused Windows run passed 29 tests with one Python plugin test ignored. All 11 source checks passed. The unrelated image-forwarding finding belongs to #316.

@@ -3,22 +3,26 @@
 use kelvin_engine::core::Call;
 use kelvin_engine::core::pcb_point_drag::Dragged;
 use kelvin_engine::geom::V2;
+use kelvin_engine::geom::shape_poly_set::ShapePolySet;
+use kelvin_engine::pcb::shape_geom::geom_chain;
 use kelvin_engine::kiid::Kiid;
 use kelvin_engine::pcb::layer::{B_CU, F_CU};
 use kelvin_engine::pcb::point_editor::Edited;
 use kelvin_engine::pcb::shape::ShapeType;
-use rune::{Color, El, Shape, canvas};
+use rune::{El, Shape, canvas};
 use serde_json::Value;
 
 use super::super::draw::halo_stroke;
 use super::super::{Active, draw_marks, editor, pad_tool, screen};
 use super::Target;
 use crate::shell::model::{LayerId, compact_length};
+use crate::theme::{marks::preview_halo, step};
 use crate::shell::{BOARD, FOOTPRINT, State, View};
 
 pub(super) type Move = (Target, V2, Call);
 
 pub(super) struct Preview {
+    revision: u64,
     grabbed: Dragged,
     dragged: Dragged,
     points: Value,
@@ -35,9 +39,10 @@ pub(super) fn grab(s: &State, id: Kiid) -> Option<Box<Preview>> {
     if s.board_lock().is_some() {
         return None;
     }
-    let dragged = Dragged::grab(s.engine.as_ref()?.design(), id)?;
+    let engine = s.engine.as_ref()?;
+    let dragged = Dragged::grab(engine.design(), id)?;
     let points = dragged.edit_points();
-    Some(Box::new(Preview { grabbed: dragged.clone(), dragged, points, moves: Vec::new() }))
+    Some(Box::new(Preview { revision: engine.revision(), grabbed: dragged.clone(), dragged, points, moves: Vec::new() }))
 }
 
 fn active(s: &State) -> Option<(Kiid, &Preview)> {
@@ -77,11 +82,11 @@ pub(super) fn show(s: &mut State, moves: &[Move]) -> bool {
 
 pub(super) fn end(s: &mut State) -> Vec<Move> {
     let Some(Active::PointEdit(edit)) = &mut s.tools.active else { return Vec::new() };
-    let moves = edit.preview.take().map(|preview| preview.moves).unwrap_or_default();
-    if !moves.is_empty() {
+    let Some(preview) = edit.preview.take() else { return Vec::new() };
+    if !preview.moves.is_empty() {
         hide(s, &[]);
     }
-    moves
+    if super::super::revision(s) == Some(preview.revision) { preview.moves } else { Vec::new() }
 }
 
 fn hide(s: &mut State, ids: &[Kiid]) {
@@ -121,12 +126,32 @@ pub(super) fn overlay(s: &State) -> Vec<El> {
     };
     let c = &s.theme.c;
     let ink = layer.map_or(c.accent, |layer| s.layer_color(LayerId(layer.0 as u8)));
-    let halo = Color { a: 0.7, ..c.ground };
+    let halo = preview_halo(c.ground);
     let mut shape = Shape::new();
-    for shown in outlines {
-        if filled {
-            shape = shape.fill(shown.clone(), ink.alpha(draw_marks::PREVIEW_FILL));
+    if filled {
+        let fill = ink.alpha(draw_marks::PREVIEW_FILL);
+        if let Dragged::Shape(item, _) = &preview.dragged
+            && item.base.poly.iter().any(|polygon| polygon.len() > 1)
+        {
+            let mut set = ShapePolySet::new();
+            for polygon in &item.base.poly {
+                set.add_polygon(&polygon.iter().map(geom_chain).collect::<Vec<_>>());
+            }
+            set.cache_triangulation(false, false);
+            for index in 0..set.triangulated_poly_count() {
+                let polygon = set.triangulated_polygon(index as i32);
+                for i in 0..polygon.get_triangle_count() {
+                    let (a, b, c) = polygon.get_triangle(i);
+                    shape = shape.fill(path(&[a, b, c]), fill);
+                }
+            }
+        } else {
+            for shown in &outlines {
+                shape = shape.fill(shown.clone(), fill);
+            }
         }
+    }
+    for shown in outlines {
         shape = halo_stroke(shape, shown, closed, draw_marks::PREVIEW_OUTLINE, ink, halo);
     }
     let mut out = vec![canvas(shape).key("point-preview").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))];
@@ -134,7 +159,7 @@ pub(super) fn overlay(s: &State) -> Vec<El> {
         let size = pad.size(F_CU);
         let [at_x, at_y] = screen(s, editor(s).mirror(s, pad.pos));
         let words = format!("{} × {}", compact_length(i64::from(size.x), s.doc.cursor.units), compact_length(i64::from(size.y), s.doc.cursor.units));
-        out.push(draw_marks::value_pill(s, words, [at_x + 12.0, at_y + 12.0]));
+        out.push(draw_marks::value_pill(s, words, [at_x + step::S3, at_y + step::S3]));
     }
     out
 }

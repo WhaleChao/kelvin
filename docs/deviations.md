@@ -2148,3 +2148,14 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Test: `programs_named_by_a_project_s_own_git_settings_do_not_run`
 - Outputs: none differ.
 - Decided: 2026-12-31, integration review of #309 in #316.
+
+### EasyEDA Pro .elibz2 libraries
+
+- Lane: 050-elibz2
+- Reason class: format added after KiCad 10.0.8.
+- KiCad source: KiCad 83bc97c5452a84f29d4cd13f8a84cbf570fe5c95, `common/io/easyedapro/easyedapro_v3_parser.cpp`, `pcbnew/pcb_io/easyedapro/pcb_io_easyedapro_v3_parser.cpp` and `eeschema/sch_io/easyedapro/sch_easyedapro_v3_parser.cpp`.
+- KiCad does: 10.0.8 cannot read .elibz2. The development branch reads .elibu documents inside the archive.
+- Kelvin does: `import/easyedapro/v3.rs` groups metadata and geometry by UUID and translates the records for the existing library readers.
+- Why: issue #283 reports having to redraw a community footprint.
+- Outputs: symbol and footprint libraries. Project import stays on the 10.0.8 reader.
+- Test: import the R0402 and C0402 exports from Hongshiits/furandoru-stc32g-e05 and KiCad’s LS2K0300 symbol and footprint samples.

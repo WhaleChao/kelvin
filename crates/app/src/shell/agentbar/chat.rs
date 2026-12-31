@@ -1,8 +1,8 @@
 use rune::{El, ScrollSpec, Shadow, col, el, icon, row, spacer, text};
-use rune_kit::{Markdown, MarkdownStyle, glyphs};
+use rune_kit::{MarkdownStyle, glyphs};
 
 use super::super::agent::presence_dot;
-use super::super::chrome::{Cut, Weight, button_caps, disabled_with, disclosure, icon_button, lifted};
+use super::super::chrome::{Cut, Weight, button_caps, chat_markdown, chat_prompt, disabled_with, disclosure, icon_button, lifted};
 use super::super::keymap::Action;
 use super::super::{State, dock, frame::BAR_H, icons};
 use super::store::{Outcome, Turn};
@@ -162,13 +162,12 @@ fn entry(s: &State, index: usize, named: bool, style: &MarkdownStyle) -> El {
     let bubbles = tasks::contacts(s);
     let asked = row().pl(BUBBLE_INSET).justify_end().child(
         row().min_w(0.0).shrink().px(if bubbles { step::S4 } else { step::S3 }).py(if bubbles { step::S2H } else { step::S2 }).radius(if bubbles { radius::PLATE } else { radius::PANEL }).fill(if bubbles { c.primary_fill } else { c.well })
-            .child(text(&turn.prompt).font(if tasks::shown(s) { ty::MESSAGE } else { ty::BODY }).color(if bubbles { c.primary_ink } else { c.ink }).wrap_anywhere().selectable(true).shrink().min_w(0.0)),
+            .child(chat_prompt(&turn.prompt, if tasks::shown(s) { ty::MESSAGE } else { ty::BODY }, if bubbles { c.primary_ink } else { c.ink }, if bubbles { c.primary_ink } else { s.theme.kit.c.text_accent })),
     );
     let name = named.then(|| row().gap(step::S1H).items_center()
         .child(view::mark_icon(c, super::review::like_named(&turn.agent), 14.0))
         .child(Cut::Tail.text(&turn.agent).font(ty::LABEL_STRONG).color(c.ink_muted).max_lines(1)));
-    let reply = (!turn.reply.is_empty()).then(|| Markdown::new(&turn.reply).selectable(true).tasks_read_only().scroll_wide(true)
-        .render(style).key(format!("chat-reply-{index}")).min_w(0.0));
+    let reply = (!turn.reply.is_empty()).then(|| chat_markdown(format!("chat-reply-{index}"), &turn.reply, style));
     let reply = reply.map(|body| if bubbles {
         row().pr(BUBBLE_INSET).child(col().min_w(0.0).shrink().radius(radius::PLATE).fill(c.ground).px(step::S4).py(step::S2H).child(body))
     } else { body });

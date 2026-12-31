@@ -26,14 +26,41 @@ pub fn open(s: &mut State, menu: rune::TextMenu, tx: &mut rune::Tx) {
             }
         })
         .collect();
-    let (x, y) = menu.at();
-    tx.focus_when_shown(format!("{}-{}", SHEETS[0], first_item(&rows)), tx.focus_visible());
-    s.palette.menu = Some(Menu { at: [x, y], rows, open: None, open_sub: None, clear: Some([x, y, x, y]), anchor: None });
+    show(s, menu.at(), rows, tx);
     s.palette.text_menu = Some(menu);
 }
 
+fn show(s: &mut State, (x, y): (f32, f32), rows: Vec<Row>, tx: &mut rune::Tx) {
+    tx.focus_when_shown(format!("{}-{}", SHEETS[0], first_item(&rows)), tx.focus_visible());
+    s.palette.menu = Some(Menu { at: [x, y], rows, open: None, open_sub: None, clear: Some([x, y, x, y]), anchor: None });
+}
+
+fn web_link(url: &str) -> bool {
+    url.split_once(':').is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+}
+
+pub(in crate::shell) fn open_link(s: &mut State, url: &str, tx: &mut rune::Tx) {
+    use crate::shell::feedback::Kind;
+    if !web_link(url) {
+        s.say(Kind::Info, "Link type not supported", "For security reasons, this type of link can only be copied.");
+    } else if let Err(error) = tx.open_url(url) {
+        s.say(Kind::Info, "Could not open link", error.to_string());
+    }
+}
+
+pub(in crate::shell) fn link_menu(s: &mut State, url: &str, point: rune::PointerPress, tx: &mut rune::Tx) {
+    let item = |label: &str, pick| Row::Item { label: label.into(), keys: Vec::new(), pick, disabled: None, checked: None };
+    let mut rows = Vec::new();
+    if web_link(url) {
+        rows.push(item("Open link", Pick::OpenLink(url.into())));
+    }
+    rows.push(item("Copy link", Pick::CopyLink(url.into())));
+    s.palette.text_menu = None;
+    show(s, (point.x, point.y), rows, tx);
+}
+
 pub(crate) fn is_open(s: &State) -> bool {
-    s.palette.menu.as_ref().is_some_and(|menu| menu.rows.iter().any(|row| matches!(row, Row::Item { pick: Pick::Text(..), .. })))
+    s.palette.menu.as_ref().is_some_and(|menu| menu.rows.iter().any(|row| matches!(row, Row::Item { pick: Pick::Text(_) | Pick::OpenLink(_) | Pick::CopyLink(_), .. })))
 }
 
 pub(super) fn pick(s: &mut State, id: &str, tx: &mut rune::Tx) {

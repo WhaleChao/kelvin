@@ -13,8 +13,8 @@ use rune_kit::{MarkdownStyle, glyphs};
 
 use super::super::preview::{self, Shot};
 use super::super::{State, busy, faces, works};
-use super::{entries, finished, pins};
-use crate::shell::{chrome::{Weight, button, icon_button}, icons};
+use super::{finished, pins};
+use crate::shell::{chrome::{Weight, button, chat_markdown, icon_button}, icons};
 use crate::theme::{Appearance, radius, space, step, text as ty};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -464,7 +464,7 @@ pub(super) fn first(s: &State, index: usize) -> String {
 pub(super) fn body(s: &State, index: usize, words: &str, column: f32, style: &MarkdownStyle) -> El {
     let parsed = embed(words);
     let active = s.bots.thread.reply.active.as_ref().filter(|p| p.index == index);
-    let markdown = |suffix, content| entries::markdown(format!("bots-reply-{index}-{suffix}"), content, style);
+    let markdown = |suffix, content| chat_markdown(format!("bots-reply-{index}-{suffix}"), content, style);
     if parsed.is_none() && active.is_none() { return markdown("text", words); }
     let (before, after) = parsed.as_ref().map_or((words, ""), |item| (item.before, item.after));
     let panel = if let Some(p) = active {

@@ -1,8 +1,8 @@
 use kelvin_ax::crew::{Cause, Entry, Member, Message, Party, Phase, Point, Pointer};
 use rune::{Cursor, El, col, el, icon, row, text};
-use rune_kit::{Markdown, MarkdownStyle, glyphs};
+use rune_kit::{MarkdownStyle, glyphs};
 
-use super::super::super::chrome::{Cut, Weight, button};
+use super::super::super::chrome::{Cut, Weight, button, chat_prompt};
 use super::super::{Here, Side, State, act, faces, picker};
 use super::{finished, made, plan, run, who};
 use crate::theme::{radius, space, step, stroke, text as ty};
@@ -46,7 +46,7 @@ fn person(s: &State, words: &str, column: f32) -> El {
     let c = &s.theme.c;
     row().justify_end().min_w(0.0).child(
         row().min_w(0.0).shrink().max_w((column * PERSON_PART).floor()).px(step::S3H).py(step::S2H).radius(radius::PLATE).fill(c.well)
-            .child(text(words).font(ty::MESSAGE).color(c.ink).wrap_anywhere().selectable(true).shrink().min_w(0.0)),
+            .child(chat_prompt(words, ty::MESSAGE, c.ink, s.theme.kit.c.text_accent)),
     )
 }
 
@@ -64,12 +64,8 @@ fn brief(s: &State, member: &Member, column: f32) -> Block {
         .child(ring(c.ink_muted).mt(step::HALF))
         .child(text(want).font(ty::BODY).color(c.ink).wrap_anywhere().selectable(true).grow(1.0).min_w(0.0)));
     let job = row().child(row().min_w(0.0).shrink().max_w((column * PERSON_PART).floor()).px(step::S3H).py(step::S2H).radius(radius::PLATE).fill(c.well)
-        .child(text(&member.seat.job).font(ty::MESSAGE).color(c.ink).wrap_anywhere().selectable(true).shrink().min_w(0.0)));
+        .child(chat_prompt(&member.seat.job, ty::MESSAGE, c.ink, s.theme.kit.c.text_accent)));
     Block { voice: Voice::Person, el: col().key("bots-brief").gap(step::S2).min_w(0.0).children(heading).child(job).child(col().gap(step::S1).children(done)) }
-}
-
-pub(super) fn markdown(key: String, words: &str, style: &MarkdownStyle) -> El {
-    Markdown::new(words).selectable(true).tasks_read_only().scroll_wide(true).render(style).key(key).min_w(0.0)
 }
 
 fn show_item(s: &mut State, label: &str) {

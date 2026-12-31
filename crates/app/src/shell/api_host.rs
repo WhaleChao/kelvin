@@ -796,7 +796,7 @@ mod tests {
         let at = |s: &crate::shell::State| s.engine.as_ref().unwrap().design().pcb().footprints.iter().find(|found| found.uuid == footprint).unwrap().pos;
         let start = at(&s);
         s.run_command("item.move", serde_json::json!({ "ids": [footprint.to_string()], "dx": 1_000_000, "dy": 0 }));
-        let (moved, depth) = (at(&s), s.engine.as_ref().unwrap().undo_depth());
+        let moved = at(&s);
         assert_ne!(moved, start, "the edit");
         let request = request_bytes(&token, "script", &cmd::RevertDocument { document: Some(board_document()) });
         s.engine.as_mut().unwrap().set_view_only(true).unwrap();

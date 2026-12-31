@@ -19,7 +19,8 @@ pub(in crate::crew) fn attachments<'a>(work: &std::path::Path, messages: impl It
     let store = work.with_file_name("conversations");
     let mut remaining = 32 * 1024 * 1024;
     let mut images = Vec::new();
-    for message in messages.filter(|m| m.from == Party::Person) {
+    let mut seen = std::collections::HashSet::new();
+    for message in messages.filter(|m| m.from == Party::Person && !m.images.is_empty() && seen.insert(m.number)) {
         for id in &message.images {
             let bytes = crate::attachments::archived(&store, id)
                 .ok_or_else(|| format!("Cannot read an image from message {}. Paste it again.", message.number))?;
@@ -163,8 +164,8 @@ impl Engine {
             Some(project) if session.is_none() => crate::ax::open(json!({ "path": project }), Syntax::Do).map_or_else(|why| why.to_string(), |(_, reply)| reply.text),
             _ => String::new(),
         };
-        let words = match &session {
-            Some(_) => prompt::resumed(&before, member, self.setup.talk),
+        let (words, given) = match &session {
+            Some(_) => (prompt::resumed(&before, member, self.setup.talk), Vec::new()),
             None => prompt::launch(&before, member, &prompt::About { name: &bot_name, instructions: &instructions, memory: &memory, talk: self.setup.talk, design: &design }),
         };
         if attempt > 1 && let Some(project) = &project {
@@ -188,7 +189,7 @@ impl Engine {
             *noted.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
             let _ = wake.send(Command::Wake);
         });
-        let images = attachments(&self.work, before.unread(name, member.read)).map_err(died)?;
+        let images = attachments(&self.work, given.into_iter().chain(before.unread(name, member.read))).map_err(died)?;
         let images: Vec<_> = images.iter().map(Vec::as_slice).collect();
         let process = Process::start_with_images(launch, agent.like, &words, &work, &images, Some(waker)).map_err(|error| died(format!("{} did not start. {error}", agent.name)))?;
         let pid = process.id();

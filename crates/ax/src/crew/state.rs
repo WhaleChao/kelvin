@@ -990,7 +990,7 @@ impl Crew {
             let Some(question) = self.message(number).filter(|_| !self.answered(number)) else { break };
             let (to, next) = (question.from.clone(), question.passed);
             if !matches!(&to, Party::Bot(name) if self.under_stopped(name)) {
-                self.push(at, Message { to, answers: Some(number), images: Vec::new(), ..copy.clone() });
+                self.push(at, Message { to, answers: Some(number), ..copy.clone() });
             }
             answers = next;
         }

@@ -1,4 +1,5 @@
 mod datasheet;
+mod attachments;
 mod opencode;
 
 use std::path::{Path, PathBuf};

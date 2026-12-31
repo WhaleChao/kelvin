@@ -174,6 +174,7 @@ pub struct Process {
     errors: Arc<Mutex<VecDeque<String>>>,
     turns: Option<Arc<Turns>>,
     acp: Option<Client>,
+    pub(super) images: Option<super::images::Folder>,
 }
 
 struct Turns {
@@ -338,6 +339,7 @@ impl Process {
             errors,
             turns,
             acp,
+            images: None,
         })
     }
 
@@ -346,13 +348,17 @@ impl Process {
     }
 
     pub fn send(&self, prompt: &str) -> std::io::Result<()> {
+        self.send_with_images(prompt, &[])
+    }
+
+    pub fn send_with_images(&self, prompt: &str, images: &[&[u8]]) -> std::io::Result<()> {
         if let Some(client) = &self.acp {
             while self.said.try_recv().is_ok() {}
-            return client.prompt(prompt);
+            return client.prompt(prompt, images);
         }
         let turns = self.turns.as_ref().ok_or(std::io::ErrorKind::Unsupported)?;
         while self.said.try_recv().is_ok() {}
-        turns.write(user_line(prompt))
+        turns.write(super::images::claude_line(prompt, images))
     }
 
     pub fn id(&self) -> u32 {

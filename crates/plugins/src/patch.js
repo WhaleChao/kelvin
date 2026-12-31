@@ -329,37 +329,19 @@
     }
     if (problems.length) throw refuse(problems);
     const { board, schematic } = k.summary();
-    const all = (kind, fields) => [...k.find({ kind, fields, limit: 1000000 })];
-    const drawings = () => new Map(k.items({ document: "schematic" }).map((item) => [item.id, item]));
-    const spot = (document, x, y) => `${document} ${Math.round(x * 1000)} ${Math.round(y * 1000)}`;
-    const held = schematic ? drawings() : new Map();
-    const loose = new Set();
-    if (schematic) {
-      const document = new Map(all("symbol", ["id", "sheet"]).map((row) => [row.sheet, held.get(row.id)?.document]));
-      for (const pin of all("pin", ["ref", "sheet", "x", "y"])) if (gone.has(pin.ref)) loose.add(spot(document.get(pin.sheet), pin.x, pin.y));
-    }
+    const netsOfPins = () => new Map((schematic ? [...k.find({ kind: "pin", fields: ["ref", "number", "net"], limit: 1000000 })] : [])
+      .filter((pin) => !pin.ref.startsWith("#") && !gone.has(pin.ref)).map((pin) => [`${pin.ref}.${pin.number}`, pin.net]));
     const dangling = () => new Set(board ? (k.apply("board.cleanup_tracks_and_vias", { dangling_tracks: true, dangling_vias: true, dry_run: true }).output?.[0]?.report ?? []).flatMap((row) => row.items) : []);
     const opens = () => (board ? k.board.opens({ limit: 0 }).nets : {});
-    const before = dangling(), linked = opens();
-    k.apply("item.delete", { ids: [...ids] });
-    if (schematic) {
-      const document = new Map([...drawings()].map(([id, item]) => [id, item.document]));
-      const sheets = new Map(all("symbol", ["id", "sheet"]).map((row) => [row.sheet, document.get(row.id)]));
-      const pins = new Set(all("pin", ["ref", "sheet", "x", "y"]).filter((pin) => !pin.ref.startsWith("#") || /^#FLG/.test(pin.ref)).map((pin) => spot(sheets.get(pin.sheet), pin.x, pin.y)));
-      const at = (row) => spot(document.get(row.id), row.x, row.y);
-      const wires = all("wire", ["id", "x1", "y1", "x2", "y2"]).map((row) => ({ id: row.id, ends: [spot(document.get(row.id), row.x1, row.y1), spot(document.get(row.id), row.x2, row.y2)] }));
-      const tags = [...all("label", ["id", "x", "y"]), ...all("power", ["id", "ref", "x", "y"]).filter((row) => !/^#FLG/.test(row.ref ?? ""))].map((row) => ({ id: row.id, at: at(row) }));
-      for (const item of drawings().values()) if (item.kind === "no_connect") tags.push({ id: item.id, at: spot(item.document, item.x / 1e6, item.y / 1e6) });
-      const drop = new Set(), open = [...loose];
-      while (open.length) {
-        const here = open.pop();
-        if (pins.has(here)) continue;
-        const joined = wires.filter((wire) => !drop.has(wire.id) && wire.ends.includes(here));
-        if (joined.length > 1) continue;
-        tags.filter((tag) => tag.at === here).forEach((tag) => drop.add(tag.id));
-        for (const wire of joined) drop.add(wire.id), open.push(wire.ends.find((end) => end !== here) ?? here);
-      }
-      if (drop.size) k.apply("item.delete", { ids: [...drop] });
+    const before = dangling(), linked = opens(), named = netsOfPins();
+    k.apply("item.delete", { ids: [...ids], tidy_wires: true });
+    const renames = new Map();
+    for (const [pin, net] of netsOfPins()) {
+      const from = named.get(pin);
+      if (from === undefined || from === net || /^(Net|unconnected)-\(/.test(from)) continue;
+      const key = JSON.stringify([from, net]);
+      if (!renames.has(key)) renames.set(key, { from, to: net, pins: [] });
+      renames.get(key).pins.push(pin);
     }
     let copper = 0;
     for (let round = 0; board && round < 100; round++) {
@@ -370,7 +352,7 @@
     }
     const cut = Object.entries(opens()).filter(([net, count]) => count > (linked[net] ?? 0)).map(([net]) => net);
     const joined = cut.length ? k.board.autoroute({ nets: cut }) : undefined;
-    return { removed: [...gone], ...(joined ? { joined_again: cut } : {}), ...(copper ? { tracks_removed: copper } : {}) };
+    return { removed: [...gone], ...(renames.size ? { nets_renamed: [...renames.values()] } : {}), ...(joined ? { joined_again: cut } : {}), ...(copper ? { tracks_removed: copper } : {}) };
   };
 
   const patchParts = (first, second, third) => {

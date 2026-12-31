@@ -362,6 +362,7 @@ mod sch_pin_display;
 pub mod sch_global_edit;
 pub mod sch_justify;
 pub mod sch_label;
+mod sch_leftovers;
 pub mod sch_net_rename;
 pub mod sch_point_editor;
 pub mod sch_properties;

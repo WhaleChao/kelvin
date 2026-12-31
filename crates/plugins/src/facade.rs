@@ -314,7 +314,7 @@ mod tests {
 (footprint "Pad" (layer "F.Cu") (at 10 10) (property "Reference" "U1" (at 0 2) (layer "F.SilkS")) (pad "1" smd circle (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "LINK")))
 (footprint "Pad" (layer "B.Cu") (at 30 10) (property "Reference" "U2" (at 0 2) (layer "F.SilkS")) (pad "1" smd circle (at 0 0) (size 0.5 0.5) (layers "B.Cu") (net "LINK")))
 (segment (start 10 10) (end 15 10) (width 0.15) (layer "F.Cu") (net "LINK"))
-(segment (start 15.04 10) (end 19.97 10) (width 0.15) (layer "F.Cu") (net "LINK"))
+(segment (start 15.04 10) (end 19.75 10) (width 0.15) (layer "F.Cu") (net "LINK"))
 (via (at 20 10) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net "LINK"))
 (segment (start 20 10) (end 30 10) (width 0.15) (layer "B.Cu") (net "LINK"))
 )"#).unwrap();

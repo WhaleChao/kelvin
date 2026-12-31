@@ -68,8 +68,9 @@
         for (const layer of layers.slice(1)) link(center, at(via.x, via.y, layer), 0);
         for (const i of loose) {
           const node = nodes[i];
+          const track = node.to[0][2];
           const distance = Math.hypot(node.x - via.x, node.y - via.y);
-          if (distance > 0 && distance <= via.size / 2 && layers.includes(node.layer)) link(center, i, distance);
+          if (distance > 0 && distance <= (via.size + track.width) / 2 && layers.includes(node.layer)) link(center, i, distance);
         }
       }
       const inner = nodes.length;

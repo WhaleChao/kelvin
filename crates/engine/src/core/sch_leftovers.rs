@@ -48,9 +48,12 @@ impl Net {
         for spot in spots {
             nodes.entry(key(*spot)).or_default();
         }
-        let mut wires = Vec::new();
+        let (mut wires, mut lines) = (Vec::new(), Vec::new());
         let (mut junctions, mut labels, mut sheet_pins, mut closed) = (Vec::new(), Vec::new(), Vec::new(), HashSet::new());
         for item in &screen.items {
+            if let SchItem::Line(line) = item {
+                lines.push((line.start, line.end));
+            }
             if let Some((start, end)) = is_wire(item) {
                 nodes.entry(key(start)).or_default();
                 nodes.entry(key(end)).or_default();
@@ -78,7 +81,7 @@ impl Net {
                 }
             }
         }
-        labels.retain(|point| !closed.contains(&key(*point)));
+        labels.retain(|point| !closed.contains(&key(*point)) || lines.iter().filter(|(start, end)| test_segment_hit(*point, *start, *end, 1)).nth(1).is_some());
         let mut edges = Vec::new();
         for (wire, start, end) in wires {
             let mut along = vec![start, end];

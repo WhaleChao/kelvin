@@ -1,5 +1,17 @@
 # Progress
 
+## 31 December, agent questions and project merges
+
+#326 adds Antigravity and Grok Build to the agent bar and Chief after permission in Accounts. Both installed CLIs answered ACP initialization. Antigravity accepted a model selection. Grok requested sign-in. Local stand-ins completed eight turns across both programs, the editor and Chief. No paid or authenticated model turn ran.
+
+#328 reproduced when the bot ended its turn with an unanswered question. All 15 crew cases passed, including both choices surviving turn end and one answer resuming the bot once.
+
+#329 reproduced when the engine returned unrelated conflicts before the filled-board error. A second project with 24 schematic label conflicts asked about the zone first. Keeping it allowed 23 bot labels and one live label to land with the board unchanged. The review scene now moves 20 parts on a copy of the demo board. The old fixture could display conflicts but failed parsing when someone clicked Look.
+
+On Linux, all 11 source checks, six focused library tests, 14 app tests and 50 file, font and fixture tests passed. Three opt-in CLI tests were skipped. The workspace check and Clippy passed for all targets.
+
+Judged the light and dark captures of agent-bar-provider-menu, conflicts and preview at 960×640 and 1440×900. The picker and conflict list earned A. The narrow preview earned B for the shortened project name. The provider picker showed Antigravity and routed Grok Build to Accounts. F9 and a click on Allow enabled just Grok Build (scan.png and approved.png). In partial.png, picked.png and scroll.png a click preserved the prior choice, an override took effect and the wheel reached the last of 20 conflicts. The preview showed 19 live choices and one bot choice. Edit choices restored the selections (edit.png). Put into the project moved C2 and showed Undo (commit.png). The question scene kept both answers visible (question.png). #327 stays open for a separate decision.
+
 ## 31 December, desktop file opens
 
 The desktop file handler now leaves Chief before opening a supported file. The two-project regression failed with Chief still visible, then passed alongside the tour and draft checks. The workspace check passed for all targets and all 11 source checks passed.

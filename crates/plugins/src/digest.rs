@@ -61,7 +61,7 @@ fn at_mm(entry: &Value) -> Option<Value> {
     Some(json!([mm(at.first()?.as_i64()?), mm(at.get(1)?.as_i64()?)]))
 }
 
-const FINISH: &str = "kelvin.converge({budget_s: 300}) lifts what blocks these, nudges small parts and routes again";
+const FINISH: &str = "kelvin.converge({budget_s: 300}) nudges parts out of the way, or lays all unlocked copper again when that closes more";
 
 fn autoroute(output: &Value) -> Option<Value> {
     let failed = output["failed"].as_array()?;

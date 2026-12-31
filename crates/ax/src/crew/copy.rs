@@ -247,9 +247,17 @@ fn library_inputs(engine: &Engine, design: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn pass_downloads(from: &Path, design: &Path) -> Result<(), String> {
+    if let Some(owner) = from.parent().filter(|owner| sheets::downloads_allowed(owner)) {
+        sheets::allow_downloads(design).map_err(|error| format!("The lookups you allowed for {} could not be passed on: {error}", owner.display()))?;
+    }
+    Ok(())
+}
+
 pub fn make(task: &Path, from: &Path) -> Result<PathBuf, String> {
     let design = task.join("design");
     if let Some(made) = load::<Basis>(&task.join("base.json"))? {
+        pass_downloads(&made.from, &design)?;
         return Ok(design.join(made.entry));
     }
     let from = fs::canonicalize(from).map_err(|error| words("find", from, error))?;
@@ -275,9 +283,7 @@ pub fn make(task: &Path, from: &Path) -> Result<PathBuf, String> {
         }
         kelvin_engine::atomic_file::write(&target, text.as_bytes()).map_err(|error| words("write", &target, error))?;
     }
-    if let Some(owner) = from.parent().filter(|owner| sheets::downloads_allowed(owner)) {
-        sheets::allow_downloads(&design).map_err(|error| format!("The lookups you allowed for {} could not be passed on: {error}", owner.display()))?;
-    }
+    pass_downloads(&from, &design)?;
     let made = design.join(&entry);
     let files = made::copy_in(from.parent().unwrap_or(Path::new("")), &design)?;
     store(&task.join("base.json"), &Basis { from, entry, docs, extra, made: files })?;

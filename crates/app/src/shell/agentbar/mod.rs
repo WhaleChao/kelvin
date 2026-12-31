@@ -654,14 +654,11 @@ pub fn submit(s: &mut State) {
 
 pub(super) enum Sending {
     Chat,
-    Check { search: bool },
+    Check,
 }
 
 pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -> bool {
-    let (fresh, search) = match sending {
-        Sending::Chat => (false, false),
-        Sending::Check { search } => (true, search),
-    };
+    let fresh = matches!(sending, Sending::Check);
     if s.agent_bar.busy() {
         return false;
     }
@@ -697,7 +694,8 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -
     let session = s.agent_bar.history.active.sessions.get(&agent.session_key()).filter(|_| !fresh).cloned();
     let now = s.ui.now;
     let key = agent.key();
-    if fresh {
+    let search = s.engine.as_ref().is_some_and(|engine| kelvin_engine::datasheet_check::sheets::downloads_allowed(&engine.design().dir));
+    if fresh || search {
         end_warm(s);
     }
     if !fresh && !s.agent_bar.pictures.ready.is_empty() && agent.like == agents::Like::Droid {

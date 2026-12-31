@@ -145,8 +145,7 @@ pub(in crate::shell) fn start(s: &mut State) {
         s.agent_bar.scan();
     }
     s.checks.datasheets.problem = None;
-    let search = s.engine.as_ref().is_some_and(|engine| sheets::downloads_allowed(&engine.design().dir));
-    if !agentbar::send(s, PROMPT, ASKED, agentbar::Sending::Check { search }) {
+    if !agentbar::send(s, PROMPT, ASKED, agentbar::Sending::Check) {
         s.checks.datasheets.problem = s.agent_bar.problem.clone();
         return;
     }
@@ -358,6 +357,26 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
     block.child(actions(s, k, entry))
 }
 
+pub(in crate::shell) fn chat_downloads(s: &State, project: &std::path::Path, reply: &str, failed: fn(&mut State, String)) -> Option<El> {
+    let words = reply.to_ascii_lowercase();
+    if !["allow downloads", "datasheet", "web search"].iter().any(|term| words.contains(term)) || sheets::downloads_allowed(project) {
+        return None;
+    }
+    let project = project.to_owned();
+    let button = allow_button(&s.theme.kit, move |s| {
+        if let Err(error) = sheets::allow_downloads(&project) {
+            failed(s, error.to_string());
+        }
+    });
+    Some(col().gap(step::S1H).min_w(0.0)
+        .child(line(&s.theme.c, "chat-downloads", "Allow datasheet downloads and web search for this project? Searches send part numbers to a search engine.", true))
+        .child(row().child(button.key("chat-allow-downloads"))))
+}
+
+fn allow_button(k: &Kit, allow: impl Fn(&mut State) + 'static) -> El {
+    Button::new("Allow downloads").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(allow).build(k)
+}
+
 fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     let Kept { sites: asked, downloads_allowed, .. } = &s.checks.datasheets.kept;
     let sites = asked.join(", ");
@@ -374,8 +393,8 @@ fn downloads(s: &State, k: &Kit, c: &Colors) -> Option<El> {
     } else {
         format!("The agent wants datasheets from {sites}. Kelvin downloads nothing until you allow it for this project.")
     };
-    let words = format!("{words} Allowing it also lets the check search the web, which sends part numbers to a search engine.");
-    let button = Button::new("Allow downloads").variant(ButtonVariant::Neutral).control_size(ControlSize::Regular).on_press(allow).build(k).key("datasheet-allow");
+    let words = format!("{words} Allowing it also lets agents search the web, which sends part numbers to a search engine.");
+    let button = allow_button(k, allow).key("datasheet-allow");
     Some(col().key("datasheet-downloads").gap(step::S1H).child(line(c, "datasheet-sites", words, true)).child(row().child(button)))
 }
 

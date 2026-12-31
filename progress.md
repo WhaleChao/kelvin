@@ -1,8 +1,14 @@
 # Progress
 
+## 31 December, desktop file opens
+
+The desktop file handler now leaves Chief before opening a supported file. The two-project regression failed with Chief still visible, then passed alongside the tour and draft checks. The workspace check passed for all targets and all 11 source checks passed.
+
+On the Mac mini, all seven Launch Services opens showed the editor in an ad hoc test bundle. `plain-launch.png` showed Chief. The staged-from-chief, staged-kicad_pro, staged-kicad_pcb, staged-kicad_sch and staged-warm-kicad_pro captures showed the requested document. The board snapshots at 960 × 640 and 1440 × 900 in light and dark earned A. The cold staged-kelvin-assembly capture earned C because it showed “Choose a board project” at five seconds. The staged-warm-kelvin-assembly and staged-assembly-recheck captures showed both boards without input. Windows and Linux desktop launches remain untested.
+
 ## 31 December, contributor PRs
 
-Merged #317, #318 and #323. Cold opens in the Mac test bundle went from 0/3 to 3/3. Warm opens passed 3/3. The full packaged editor still needs a cold launch check. The [silkscreen replay](docs/progress/050-silk.md) passed both JLCPCB checks. On #316 at 18d834fe76, Linux ran 3,130 tests with 0 failures and 143 ignored. The words and agent-text checks failed. The 51 save and recovery model cases matched expectations. The existing crew test reproduced empty image payloads for a shared message and a forwarded answer, then passed with the fix. Words found zero problems. Agent text passed at 11,595 bytes for the tool list and 1,060 for instructions.
+Merged #317, #318 and #323. Cold opens in the Mac test bundle went from 0/3 to 3/3. Warm opens passed 3/3. The packaged Mac editor at 4805cb1dec accepted all six file opens for #296, but Chief covered the document. The [silkscreen replay](docs/progress/050-silk.md) passed both JLCPCB checks. On #316 at 18d834fe76, Linux ran 3,130 tests with 0 failures and 143 ignored. The words and agent-text checks failed. The 51 save and recovery model cases matched expectations. The existing crew test reproduced empty image payloads for a shared message and a forwarded answer, then passed with the fix. Words found zero problems. Agent text passed at 11,595 bytes for the tool list and 1,060 for instructions.
 
 Chat users can review a pasted image beside a link and reopen it without leaving the board. Linux headless renders chat316-normal.png, chat316-dark.png, chat316-small.png and chat316-smalldark.png show the thumbnail, URL and composer at 1440 × 900 and 960 × 640. The viewer controls and image fit in chat316-viewer.png. Grade A for these states. The fixture used the editor reference as a pasted image. Native clipboard and browser launch remain unchecked.
 

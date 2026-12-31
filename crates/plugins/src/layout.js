@@ -247,6 +247,11 @@
     return new Map([...on].filter(([, layer]) => layer));
   };
   const failedRow = (row) => Object.fromEntries([["net", row.net], ["from", row.from], ["to", row.to], ["kind", row.kind ?? "open"], ["why", row.why], ["blocker", row.blocker], ["fix", row.fix]].filter(([, value]) => value != null));
+  const named = (row) => ({
+    net: row.net, from: row.from_name, to: row.to_name, kind: row.kind, why: row.reason, blocker: row.blocker, fix: row.fix,
+    ends: [row.at, row.to].map((at) => at.map((nm) => nm / 1e6)),
+    blocker_net: /^(track|via) /.test(row.blocker ?? "") ? row.neck?.blocker_net : undefined,
+  });
   const reroute_nets = (names_, seconds, region, widths = {}, sides = new Map()) => {
     const args = { retry: true, max_seconds: Math.max(1, Math.round(seconds)) };
     if (region?.items) Object.assign(args, region);
@@ -258,7 +263,7 @@
       const more = autoroute(args, widths);
       done = { ...more, routed: (done.routed ?? 0) + (more.routed ?? 0), vias: (done.vias ?? 0) + (more.vias ?? 0) };
     }
-    return { routed: done.routed ?? 0, vias: done.vias ?? 0, failed: done.failed ?? [], opens: done.board_opens, high_voltage: done.high_voltage };
+    return { routed: done.routed ?? 0, vias: done.vias ?? 0, failed: (done.failed ?? []).map(named), opens: done.board_opens, high_voltage: done.high_voltage };
   };
 
   const pourNets = () => {
@@ -268,7 +273,8 @@
     return [...byNet].map(([net, layers]) => ({ net, layers }));
   };
 
-  const LIFTED_MOST = 4;
+  const LIFTED_MOST = 6;
+  const SMALL_PADS = 8;
   const FINISH = "kelvin.converge({budget_s: 300}) lifts what blocks these, nudges small parts and routes again";
   const suspended = (body) => {
     const zones = [...k.find({ kind: "zone", fields: ["id", "net", "keepout", "teardrop"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
@@ -691,31 +697,45 @@
   };
 
   const CONVERGE_HINT = 'kelvin.converge({budget_s: 60, max_iters: 6, lock: ["J1", "USB_*"]})';
-  const padAt = (name) => {
-    const [ref, pin] = String(name).split(".");
-    const pad = [...k.find({ kind: "pad", ref, fields: ["pad", "x", "y"], limit: 200 })].find((row) => row.pad === pin);
-    return pad ? [pad.x, pad.y] : undefined;
-  };
 
   const lift = (row, liftable, left) => {
-    const lifted = [];
+    const lifted = new Set([row.net]);
     const widths = widthsOf();
     const work = () => {
-      let blocked = row;
-      while (blocked && lifted.length < LIFTED_MOST) {
-        const net = blocked.blocker_net;
-        if (!liftable(net) || net === row.net || lifted.includes(net)) return false;
-        const ids = ["track", "via"].flatMap((kind) => [...k.find({ kind, net, fields: ["id", "locked"], limit: 1000000 })]).filter((item) => !item.locked).map((item) => item.id);
+      const waiting = [row.net];
+      while (waiting.length) {
+        const [net] = waiting;
+        const [blocked] = reroute_nets([net], Math.min(left(), 15), undefined, widths).failed;
+        if (!blocked) {
+          waiting.shift();
+          continue;
+        }
+        const other = blocked.blocker_net;
+        if (lifted.size > LIFTED_MOST || !liftable(other) || lifted.has(other)) return false;
+        const ids = ["track", "via"].flatMap((kind) => [...k.find({ kind, net: other, fields: ["id", "locked"], limit: 1000000 })]).filter((item) => !item.locked).map((item) => item.id);
         if (!ids.length) return false;
         k.apply("item.delete", { ids });
-        lifted.push(net);
-        blocked = reroute_nets([row.net], Math.min(left(), 15), undefined, widths).failed[0];
+        lifted.add(other);
+        waiting.push(other);
       }
-      if (blocked) return false;
-      reroute_nets(lifted, Math.min(left(), 30), undefined, widths);
       return true;
     };
-    return (pourNets().length ? suspended(work).value : work()) && lifted;
+    return (pourNets().length ? suspended(work).value : work()) && [...lifted].slice(1);
+  };
+
+  const nudge = (row, stays, left) => {
+    const [, ref, x, y] = /^Move (\S+) away from the channel by X ([+-][\d.]+) mm, Y ([+-][\d.]+) mm/.exec(row.fix ?? "") ?? [];
+    if (!ref || stays(ref)) return false;
+    const [part] = k.find({ kind: "part", ref, fields: ["id", "x", "y", "pads", "locked"], limit: 2 });
+    if (!part || part.locked || part.pads > SMALL_PADS) return false;
+    k.apply("item.move", { ids: [part.id], dx: mm(Number(x)), dy: mm(Number(y)) });
+    const route = () => {
+      autoroute({ moved: [ref], retry: true, max_seconds: Math.round(Math.min(left(), 15)) });
+      reroute_nets([row.net], Math.min(left(), 15));
+    };
+    if (pourNets().length) suspended(route);
+    else route();
+    return [{ ref, from_mm: [part.x, part.y], to_mm: [part.x + Number(x), part.y + Number(y)] }];
   };
 
   const converge = (given, deps) => {
@@ -727,6 +747,7 @@
     const refs = new Set([...k.find({ kind: "part", fields: ["ref"], limit: 1000000 })].map((row) => row.ref));
     const lock = locked.filter((name) => refs.has(name));
     const heldNets = new Set(expand(target, locked.filter((name) => !refs.has(name)), CONVERGE_HINT));
+    const stays = (ref) => lock.includes(ref) || /^(J|P|H|MH|FID)\d/i.test(ref);
     const pouredNets = new Set(pourNets().map((pour) => pour.net));
     const liftable = (net) => net && !heldNets.has(net) && !pouredNets.has(net) && !/([+-]|[_\dD][PN])$/i.test(net);
     const deadline = Date.now() + budget * 1000;
@@ -745,13 +766,13 @@
           const done = k.attempt(() => {
             const result = body();
             const next = measure(deps);
-            if (!(score(next) < score(before)) || Object.keys(added(first, next)).length) return false;
+            if (result === false || !(score(next) < score(before)) || Object.keys(added(first, next)).length) return false;
             now = next;
             step.did.push(label);
             return result ?? true;
           });
           if (done.error) step.did.push(`${label} failed: ${done.error.cause}`);
-          return done.ok;
+          return done.ok && done.value;
         };
         const openNets = Object.keys(now.state.nets);
         if (openNets.length) {
@@ -763,21 +784,22 @@
           for (const row of (step.failed ?? []).slice(0, 12)) {
             if (now.opens === 0 || Date.now() >= deadline) break;
             if (!now.state.nets[row.net]) continue;
-            if (liftable(row.blocker_net) && keep(`lift ${row.net}`, () => {
-              const lifted = lift(row, liftable, left);
-              if (lifted) for (const net of lifted) report.lifted.add(net);
-              return Boolean(lifted);
-            })) continue;
-            const [from, to] = [padAt(row.from), padAt(row.to)];
-            if (!from || !to) continue;
-            keep(`channel ${row.from} to ${row.to}`, () => {
-              const opened = k.apply("board.open_channel", { from_mm: from, to_mm: to, lock }).output[0];
-              if (!opened.moved.length) return false;
-              report.moved.push(...opened.moved);
-              const route = () => reroute_nets([row.net], Math.min(left(), 15));
-              if (pourNets().length) suspended(route);
-              else route();
-            });
+            const lifted = liftable(row.blocker_net) && keep(`lift for ${row.net}`, () => lift(row, liftable, left));
+            if (lifted) {
+              for (const net of lifted) report.lifted.add(net);
+              continue;
+            }
+            const moved = row.fix && keep(`nudge for ${row.net}`, () => nudge(row, stays, left))
+              || keep(`channel ${row.from} to ${row.to}`, () => {
+                const [from_mm, to_mm] = row.ends;
+                const opened = k.apply("board.open_channel", { from_mm, to_mm, lock }).output[0];
+                if (!opened.moved.length) return false;
+                const route = () => reroute_nets([row.net], Math.min(left(), 15));
+                if (pourNets().length) suspended(route);
+                else route();
+                return opened.moved;
+              });
+            if (moved) report.moved.push(...moved);
           }
         }
         if (now.errors.starved_thermal && Date.now() < deadline) keep("thermal", () => solidify(deps).length > 0);

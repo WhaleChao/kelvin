@@ -209,9 +209,6 @@ fn failed_row(entry: &Value) -> Value {
     let mut row = named_row(entry, &why);
     if let Some(blocker) = neck.and_then(|neck| neck["blocker_net"].as_str()).filter(|net| !net.is_empty()) {
         row["blocker"] = json!(blocker);
-        if entry["blocker"].as_str().is_some_and(|name| name.starts_with("track ") || name.starts_with("via ")) {
-            row["blocker_net"] = json!(blocker);
-        }
     }
     diagnostic_row(entry, row)
 }

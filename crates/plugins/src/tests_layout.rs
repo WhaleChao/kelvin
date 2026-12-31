@@ -23,7 +23,7 @@ fn spec(finish: &str) -> String {
 const ROUTED: &str = r#"finish: {pour: {net: "GND", layers: ["F.Cu"]}},"#;
 
 #[test]
-fn a_reroute_that_opens_a_connection_or_adds_a_drc_error_is_rolled_back_whole() {
+fn a_reroute_that_opens_a_connection_adds_a_drc_error_or_loses_ground_is_rolled_back_whole() {
     let (_dir, mut engine) = project("layout-rollback");
     value(go(&mut engine, &format!("{}return built.finish.unconnected.total", spec(ROUTED)), Mode::Apply));
     let before = kelvin_engine::pcb::write_board(engine.design().pcb());
@@ -41,6 +41,35 @@ fn a_reroute_that_opens_a_connection_or_adds_a_drc_error_is_rolled_back_whole() 
     assert!(reply["new_errors"]["clearance"].as_u64().unwrap_or(0) > 0, "{reply}");
     assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before, "{reply}");
     assert_eq!(engine.undo_depth(), depth, "{reply}");
+
+    let file = crate::testing::scratch("pair-detour").join("detour.kicad_pcb");
+    let copper = r#"(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0") (general (thickness 1.6))
+(layers (0 "F.Cu" signal) (2 "B.Cu" signal) (5 "F.SilkS" user) (25 "Edge.Cuts" user))
+(gr_rect (start 5 4) (end 35 16) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+(net 0 "") (net 1 "D+") (net 2 "D-") (net 3 "GND")
+(segment (start 10 10) (end 13 7) (width 0.2) (layer "F.Cu") (net "D+"))
+(segment (start 13 7) (end 27 7) (width 0.2) (layer "F.Cu") (net "D+"))
+(segment (start 27 7) (end 30 10) (width 0.2) (layer "F.Cu") (net "D+"))
+(segment (start 10 11) (end 30 11) (width 0.2) (layer "F.Cu") (net "D-"))"#;
+    let plane = r#"(zone (net "GND") (layer "B.Cu") (hatch edge 0.5) (connect_pads (clearance 0.2)) (min_thickness 0.15) (fill yes (thermal_gap 0.2) (thermal_bridge_width 0.3) (island_removal_mode 1)) (polygon (pts (xy 6 5)(xy 34 5)(xy 34 9)(xy 6 9)))))"#;
+    let retry = r#"return kelvin.board.tune({nets:["D+","D-"],reroute:true})"#;
+    for ground in ["", plane] {
+        let mut board = copper.to_owned();
+        for (i, x, y, net) in [(1, 10, 10, "D+"), (2, 30, 10, "D+"), (3, 10, 11, "D-"), (4, 30, 11, "D-")] {
+            board.push_str(&format!(r#"(footprint "Pad" (layer "F.Cu") (at {x} {y}) (property "Reference" "U{i}" (at 0 2) (layer "F.SilkS")) (pad "1" smd circle (at 0 0) (size 0.5 0.5) (layers "F.Cu") (net "{net}")))"#));
+        }
+        std::fs::write(&file, format!("{board}{ground})")).unwrap();
+        let mut engine = kelvin_engine::core::Engine::open(&file).unwrap();
+        let before = kelvin_engine::pcb::write_board(engine.design().pcb());
+        let result = value(go(&mut engine, retry, Mode::Apply));
+        if ground.is_empty() {
+            assert_eq!(result["lengths_mm"]["D+"], json!([22.485, 20]), "{result}");
+            assert_eq!(result["rerouted"], true, "{result}");
+        } else {
+            assert_eq!(result["rerouted"], false, "{result}");
+            assert_eq!(kelvin_engine::pcb::write_board(engine.design().pcb()), before);
+        }
+    }
 }
 
 const ZONE_TEXTS: &str = r##"const bare = (text) => { let out = text; for (;;) { const at = out.indexOf("(filled_polygon"); if (at < 0) return out; let depth = 0; let end = at; for (; end < out.length; end++) { if (out[end] === "(") depth++; else if (out[end] === ")" && --depth === 0) break; } out = out.slice(0, at) + out.slice(end + 1); } };

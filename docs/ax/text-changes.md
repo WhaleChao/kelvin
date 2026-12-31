@@ -99,3 +99,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 2026-12-31 c058f8fe32dd2c3ebf7a8639f1f2aec0806ec901a5efea80375d3be036f3e755 keeps the mounting-hole move option and datasheet permissions alongside the routing guide. It points agents to pair tuning and the geometry checks that remain after routing.
 
 2026-12-31 b8bdca1058f5202d41387642611c17455bb2be62eb58023207444c24f49e6b58 tells agents to keep pair routing on and use the assigned width for both legs during retries.
+
+2026-12-31 7e7a61075531e98f7c3f070ee275ea4135dfc668bf30f6b6eb50209257913c23 shows agents how to retry both legs of a differential pair when one takes a detour. Ordinary tuning still adds folds.

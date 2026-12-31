@@ -1155,11 +1155,12 @@ declare namespace kelvin {
     /**
      * Matches track lengths: folds are added to the shorter nets until every net is as long as the longest, measured along the track from pad centre to pad centre. target_mm sets the length instead. Nets named as a pair (+/-, P/N) that are both in the list are folded together. A net with more than two pads is measured between its two pads furthest apart along the track; between names the two parts or pins to use. The folds keep the clearance rules and gap_mm between themselves (default two track widths).
      * lengths_mm gives the length, or [before, after] where it changed. fold_gap_mm is the bare board between folds. not_matched names nets without room for enough folds. dry_run only measures.
-     * Defaults: within_mm 0.1, dry_run false.
+     * For a detour, reroute:true tries replacing both legs of one unlocked pair on their current layers. Omit target_mm and gap_mm. It keeps a shorter mismatch only if connectivity, DRC and sampled adjacent ground coverage hold. rerouted reports whether the trial was kept. dry_run never edits.
+     * Defaults: within_mm 0.1, dry_run false, reroute false.
      * Example: return kelvin.board.tune({nets: ["MCLK", "BCLK", "DATA"], within_mm: 0.25, gap_mm: 0.25})
      * Example: return kelvin.board.tune({nets: ["DQ0", "DQ1"], between: ["U1", "U2"], dry_run: true}).lengths_mm
      */
-    function tune(options: { nets: string[]; within_mm?: number; target_mm?: number; between?: [string | string[], string | string[]]; gap_mm?: number; dry_run?: boolean }): { target_mm: number; lengths_mm: Record<string, number | [number, number]>; fold_gap_mm?: number; measured?: Record<string, string>; not_matched?: string[]; why?: string };
+    function tune(options: { nets: string[]; reroute?: boolean; within_mm?: number; target_mm?: number; between?: [string | string[], string | string[]]; gap_mm?: number; dry_run?: boolean }): { rerouted?: boolean; target_mm: number; lengths_mm: Record<string, number | [number, number]>; fold_gap_mm?: number; measured?: Record<string, string>; not_matched?: string[]; why?: string };
 
     /**
      * Cuts an opening inside the board, drawn as a closed edge on Edge.Cuts. path_mm with width_mm mills a slot of that width along the path, with rounded ends and outer corners as a milling bit leaves them. trace: true turns every Edge.Cuts line that is 0.3 mm wide or more into such a slot and removes the line: boards from Eagle and other programs draw milled slots that way, and a board house may ignore them. trace also takes a list of ids.

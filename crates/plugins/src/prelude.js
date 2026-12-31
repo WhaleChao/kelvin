@@ -64,7 +64,7 @@
   const adder = lazy(() => loadAdd()({ bad, query, apply, attempt: (body) => attempt(body), holes: (list) => kelvin.board.holes(list), find: (filter) => find(filter) }));
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
-  const tuner = lazy(() => loadTune()({ bad }));
+  const tuner = lazy(() => loadTune()({ bad, copperState }));
   const loadOutline = globalThis.__loadOutline;
   const edges = lazy(() => loadOutline()({ bad, shown, finite, call, find, apply, hide, setHoles, addedId, withPoints }));
   const loadDeck = globalThis.__loadDeck;
@@ -816,7 +816,7 @@
   };
   const drc = Object.freeze(Object.assign(report("drc"), { local: (options) => call("drc_local", options ?? {}) }));
 
-  const copperState = () => {
+  const copperState = ({ tracesOnly = false } = {}) => {
     const { rules, not_checked, next_from } = call("drc_local", { identities: true });
     const nets = opens({ limit: 0 }).nets;
     const issues = new Map();
@@ -826,7 +826,7 @@
         issues.set(key, (issues.get(key) ?? 0) + 1);
       }
     }
-    const complete = !not_checked && next_from == null && rules.every(row => !row.capped && row.violations.length === row.count);
+    const complete = !not_checked && next_from == null && rules.every(row => row.violations.length === row.count && (!row.capped || tracesOnly && row.rule === "lib_footprint_issues" && row.severity === "warning"));
     const accepts = next => complete && next.complete
       && [...next.issues].every(([key, count]) => count <= (issues.get(key) ?? 0))
       && Object.entries(next.nets).every(([name, count]) => count <= (nets[name] ?? 0));

@@ -4,12 +4,12 @@
   const TARGET = "kelvin.board.tune";
   const HINT = 'kelvin.board.tune({nets: ["SDA", "SCL"], within_mm: 0.2, gap_mm: 0.25})';
   const EVERY = 1000000;
-  const TRACK = ["id", "net", "layer", "x1", "y1", "x2", "y2", "xm", "ym", "width", "length"];
+  const TRACK = ["id", "net", "locked", "layer", "x1", "y1", "x2", "y2", "xm", "ym", "width", "length"];
   const nm = (mm) => Math.round(mm * 1e6);
   const round = (mm) => Math.round(mm * 1e3) / 1e3;
   const last = (net) => net.slice(net.lastIndexOf("/") + 1);
 
-  return ({ bad }) => {
+  return ({ bad, copperState }) => {
     const fail = (why) => bad(TARGET, why, HINT);
 
     const touches = (pad, layer) => pad.drill > 0 || layer === (pad.side === "back" ? "B.Cu" : "F.Cu");
@@ -103,7 +103,7 @@
       return { length: far[goal], tracks: [...used] };
     };
 
-    const viasOf = (net) => [...k.find({ kind: "via", fields: ["net", "x", "y", "size", "layers"], limit: EVERY })].filter((via) => net === undefined || via.net === net);
+    const viasOf = (net) => [...k.find({ kind: "via", fields: ["id", "locked", "net", "x", "y", "size", "layers"], limit: EVERY })].filter((via) => net === undefined || via.net === net);
     const tracksOf = (net) => [...k.find({ kind: "track", net, fields: TRACK, limit: EVERY })].filter((track) => track.net === net);
     const route = (pads) => {
       const path = shortest(pads, tracksOf(pads[0].net), viasOf(pads[0].net));
@@ -121,9 +121,86 @@
       return undefined;
     };
 
+    const centerline = (t) => {
+      const dx = t.x2 - t.x1, dy = t.y2 - t.y1;
+      if (t.xm == null) return f => [nm(t.x1 + dx * f), nm(t.y1 + dy * f)];
+      const mx = t.xm - t.x1, my = t.ym - t.y1;
+      const cross = mx * dy - my * dx;
+      if (!cross) throw fail("cannot measure the ground under a degenerate arc");
+      const a = mx * mx + my * my, b = dx * dx + dy * dy;
+      const cx = (a * dy - b * my) / (2 * cross), cy = (b * mx - a * dx) / (2 * cross);
+      const start = Math.atan2(-cy, -cx), radius = Math.hypot(cx, cy);
+      let sweep = Math.atan2(dy - cy, dx - cx) - start;
+      if (sweep * cross < 0) sweep += Math.sign(cross) * 2 * Math.PI;
+      return f => [nm(t.x1 + cx + radius * Math.cos(start + f * sweep)), nm(t.y1 + cy + radius * Math.sin(start + f * sweep))];
+    };
+
+    const ground = (tracks) => {
+      const layers = ["F.Cu", ...Array.from({ length: k.layers().copper_layers - 2 }, (_, i) => `In${i + 1}.Cu`), "B.Cu"];
+      let length = 0, missing = 0;
+      for (const t of tracks) {
+        const layer = layers.indexOf(t.layer);
+        if (layer < 0) throw fail("cannot measure the ground beside " + t.layer);
+        const count = Math.max(1, Math.ceil(t.length / 0.025));
+        const at = centerline(t);
+        const points = Array.from({ length: count }, (_, i) => at((i + 0.5) / count));
+        for (const hits of k.board.zonesAt(points)) {
+          if (!hits.some(hit => Math.abs(layers.indexOf(hit.layer) - layer) === 1 && /^(0V$|GND|.*GND$|VSS|EARTH)/i.test(last(hit.net)))) missing += t.length / count;
+        }
+        length += t.length;
+      }
+      return { fraction: length ? missing / length : 0, missing };
+    };
+
+    const skew = (paths) => {
+      const [a, b] = paths.values();
+      return Math.abs(a.length - b.length);
+    };
+
+    const retryPair = (names, ends, now, vias, within_mm) => {
+      let why;
+      const tracks = names.flatMap(tracksOf);
+      const holes = vias.filter(v => names.includes(v.net));
+      const copper = [...tracks, ...holes];
+      const reject = (reason) => { why = reason; return false; };
+      const trial = k.attempt(() => {
+        if (copper.some(t => t.locked)) return reject("the pair contains locked copper");
+        const refill = k.find({ kind: "zone", fields: ["id"], limit: 1 }).length > 0;
+        if (refill) k.apply("zone.fill", {});
+        const initial = copperState({ tracesOnly: true });
+        if (!initial.complete || names.some(net => initial.nets[net])) return reject("check the pair for opens and complete DRC first");
+        const support = refill && ground(tracks);
+        k.apply("item.delete", { ids: copper.map(t => t.id) });
+        const layers = [...new Set(tracks.map(t => t.layer))];
+        const route = k.apply("board.autoroute", { nets: names, pairs: true, shove: false, layers, skew: nm(within_mm), max_seconds: 10 }).output[0];
+        if (!route.connections || route.routed !== route.connections) return reject("the new route left a gap");
+        const nextVias = viasOf().filter(v => names.includes(v.net));
+        const next = new Map(names.map(net => [net, tracksOf(net)]));
+        const paths = new Map(names.map(net => [net, shortest(ends.get(net), next.get(net), nextVias.filter(v => v.net === net))]));
+        if (names.some(net => !paths.get(net)) || round(skew(paths)) >= round(skew(now))) return reject("the new route did not reduce skew");
+        const longest = Math.max(...names.map(net => paths.get(net).length));
+        if (longest > Math.max(...names.map(net => now.get(net).length)) || nextVias.length > holes.length) return reject("the new route extended the longest path or added vias");
+        for (const net of names) {
+          const min = Math.min(...tracks.filter(t => t.net === net).map(t => t.width));
+          if (next.get(net).some(t => t.width < min)) return reject("the new route narrowed a trace");
+        }
+        if (refill) {
+          k.apply("zone.fill", {});
+          const after = ground([...next.values()].flat());
+          if (after.fraction > support.fraction + 1e-9 || after.missing > support.missing + 1e-6) {
+            return reject("the new route lost adjacent ground coverage");
+          }
+        }
+        if (!initial.accepts(copperState({ tracesOnly: true }))) return reject("the new route failed the connectivity or DRC comparison");
+        return paths;
+      });
+      if (trial.ok) return trial;
+      return { ok: false, why: trial.error ? String(trial.error.cause ?? trial.error.message) : why };
+    };
+
     const tune = (options) => {
-      const { nets, within_mm = 0.1, target_mm, between, gap_mm, dry_run = false, ...rest } = options ?? {};
-      if (Object.keys(rest).length) throw fail(`${Object.keys(rest)[0]} is not an option; the options are nets, within_mm, target_mm, between, gap_mm, dry_run`);
+      const { nets, within_mm = 0.1, target_mm, between, gap_mm, dry_run = false, reroute = false, ...rest } = options ?? {};
+      if (Object.keys(rest).length) throw fail(`${Object.keys(rest)[0]} is not an option; the options are nets, within_mm, target_mm, between, gap_mm, dry_run, reroute`);
       if (!Array.isArray(nets) || !nets.length) throw fail("nets is the list of nets to match");
       for (const [name, value] of Object.entries({ within_mm, target_mm, gap_mm })) if (value !== undefined && !(value > 0)) throw fail(`${name} is ${JSON.stringify(value)}; expected mm above 0`);
       if (between !== undefined && !(Array.isArray(between) && between.length === 2)) throw fail('between names the two ends of each net, such as ["U1", "J2"] or ["U1.3", "J2.1"]');
@@ -133,6 +210,9 @@
         if (close.length !== 1) throw fail(close.length ? `${name} is ${close.join(" and ")}` : `the board has no net ${name}`);
         return close[0];
       });
+      if (reroute !== false && (reroute !== true || names.length !== 2 || !names.some(net => /[P+][0-9_]*$/.test(net) && partnerOf(net, names)) || target_mm !== undefined || gap_mm !== undefined)) {
+        throw fail("reroute:true needs one differential pair and no target_mm or gap_mm");
+      }
       const busy = new Set();
       const vias = viasOf();
       const ends = new Map(names.map((net) => {
@@ -159,7 +239,17 @@
       const open = names.filter((net) => !now.get(net));
       if (open.length) throw fail(`no track joins the two pads of ${open.join(", ")}; route ${open.length === 1 ? "it" : "them"} first`);
       const before = new Map(names.map((net) => [net, now.get(net).length]));
-      const goal = target_mm ?? Math.max(...before.values());
+      let goal = target_mm ?? Math.max(...before.values());
+      let rerouted, why;
+      if (reroute && !dry_run && skew(now) > within_mm) {
+        const trial = retryPair(names, ends, now, vias, within_mm);
+        rerouted = trial.ok;
+        why = trial.why;
+        if (trial.ok) {
+          for (const [net, path] of trial.value) now.set(net, path);
+          goal = Math.max(...names.map(net => now.get(net).length));
+        }
+      }
       const close = within_mm / 4;
       const mean = (group, read) => group.reduce((sum, net) => sum + read(net).length, 0) / group.length;
 
@@ -203,7 +293,7 @@
         }
       };
 
-      if (!dry_run) {
+      if (!dry_run && !reroute) {
         const paired = new Set();
         for (const net of names) {
           const other = partnerOf(net, names);
@@ -215,8 +305,8 @@
       }
       const off = names.filter((net) => Math.abs(goal - now.get(net).length) > within_mm);
       const lengths = Object.fromEntries(names.map((net) => [net, dry_run || round(before.get(net)) === round(now.get(net).length) ? round(before.get(net)) : [round(before.get(net)), round(now.get(net).length)]]));
-      const folded = names.filter((net) => now.get(net).length > before.get(net) + 0.001);
-      return { target_mm: round(goal), lengths_mm: lengths, ...(folded.length ? { fold_gap_mm: round(gap_mm ?? 2 * Math.min(...folded.flatMap((net) => now.get(net).tracks.map((track) => track.width)))) } : {}), ...(names.some((net) => busy.has(net)) && !between ? { measured: Object.fromEntries([...ends].map(([net, pads]) => [net, pads.map((pad) => `${pad.ref}.${pad.number}`).join(" to ")])) } : {}), ...(off.length && !dry_run ? { not_matched: off, why: "no straight stretch has room for more folds; move parts or tracks apart, or allow a smaller gap_mm" } : {}) };
+      const folded = reroute ? [] : names.filter((net) => now.get(net).length > before.get(net) + 0.001);
+      return { target_mm: round(goal), lengths_mm: lengths, ...(rerouted !== undefined ? { rerouted } : {}), ...(folded.length ? { fold_gap_mm: round(gap_mm ?? 2 * Math.min(...folded.flatMap((net) => now.get(net).tracks.map((track) => track.width)))) } : {}), ...(names.some((net) => busy.has(net)) && !between ? { measured: Object.fromEntries([...ends].map(([net, pads]) => [net, pads.map((pad) => `${pad.ref}.${pad.number}`).join(" to ")])) } : {}), ...(off.length && !dry_run ? { not_matched: off, why: why ?? (reroute ? "the improved pair still exceeds within_mm" : "no straight stretch has room for more folds; move parts or tracks apart, or allow a smaller gap_mm") } : {}) };
     };
     return { tune, route };
   };

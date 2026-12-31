@@ -1,5 +1,13 @@
 # Progress
 
+## Two-leg repair, 31 December
+
+The new `board.tune({nets:["D+","D-"], reroute:true})` tries replacing both unlocked legs of a detour. It keeps the same measurement endpoints and rejects regressions in DRC, opens, width, vias, longest path or sampled ground coverage across the pair. Ordinary tuning still adds folds.
+
+On the prior hub, ordinary tuning changed none of 21 outliers. The new option improved three. KiCad measured median mismatch across 35 sections at 0.659 mm, down from 0.827 mm. The count above 0.5 mm fell from 21 to 20, the worst stayed at 6.979 mm and physical SuperSpeed vias fell from 147 to 142. KiCad found no errors, unconnected items or schematic discrepancies. Ground coverage rose on all three pairs together, though one individual leg lost 1.1 percentage points.
+
+The ground regression failed with its guard disabled and passed after restoration. Seven repository checks passed. Linux debug passed all 117 AX, 77 CLI and 210 plugin tests. The matched Astra High runs are in progress. Evidence lives in output/pcbench/pd-hub-dual-retry in the main checkout.
+
 ## Pair-aware retries, 31 December
 
 The previous hub run dropped pair mode and narrowed SuperSpeed signals during targeted retries. Named-net retries now default to pair mode. For named nets, the router protects a mate that was complete before the request. Freezing newly laid mates on internal retries raised the full-board replay from 9 to 12 opens, so the router can still move its own new copper. A width below an assigned pair class needs explicit soft mode on the affected net. One gap gets a bounded search beside the finished trace. Swapping the routing order of a single missing leg exhausted the budget on the first attempt, so multi-gap repairs use the ordinary search and check skew afterward.

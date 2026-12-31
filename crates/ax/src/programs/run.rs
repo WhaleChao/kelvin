@@ -277,7 +277,9 @@ fn spawn_reader(stream: impl std::io::Read + Send + 'static, send: Option<Sender
                 }
                 None => {
                     let mut kept = errors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if !line.trim().is_empty() {
+                    let spawn_detail = kept.back().is_some_and(|error| error.starts_with("Error: spawn "))
+                        && (line.starts_with(char::is_whitespace) || line == "}");
+                    if !spawn_detail && !line.trim().is_empty() {
                         kept.push_back(line.trim().to_owned());
                     }
                     while kept.len() > KEPT_ERRORS {

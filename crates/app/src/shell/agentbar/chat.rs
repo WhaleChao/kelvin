@@ -172,12 +172,16 @@ fn entry(s: &State, index: usize, named: bool, style: &MarkdownStyle) -> El {
     let reply = reply.map(|body| if bubbles {
         row().pr(BUBBLE_INSET).child(col().min_w(0.0).shrink().radius(radius::PLATE).fill(c.ground).px(step::S4).py(step::S2H).child(body))
     } else { body });
+    let downloads = if index + 1 == turns.len() && super::editor_chat(s) && turn.outcome == Outcome::Answered {
+        s.engine.as_ref().and_then(|engine| super::super::checks::datasheets::chat_downloads(s, &engine.design().dir, &turn.reply, |s, error| s.agent_bar.problem = Some(error)))
+    } else { None };
     col().key(format!("chat-turn-{index}")).gap(step::S3).min_w(0.0)
         .child(asked)
         .child(col().gap(step::S2).min_w(0.0)
             .children(name)
             .children(steps(s, index, turn))
             .children(reply)
+            .children(downloads)
             .children(super::points::view(s, index, turn))
             .children(ended(s, turn, index + 1 == turns.len()))
             .children(super::save::view(s, index, turn).map(|save| row().ml(-step::S2).child(save.min_w(0.0)))))

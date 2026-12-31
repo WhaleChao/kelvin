@@ -661,10 +661,10 @@ impl State {
             self.run_autosave(&config);
             return;
         }
-        if self.manager.edited_by_another_process() {
+        let Some(engine) = self.engine.as_ref() else { return };
+        if self.manager.edited_by_another_process(&engine.design().dir) {
             return;
         }
-        let Some(engine) = self.engine.as_ref() else { return };
         let history = LocalHistory::with_config(&engine.design().dir, config);
         let discarded: Vec<PathBuf> = engine.modified().iter().filter(|doc| matches!(doc, DocId::Screen(_) | DocId::Board)).map(|&doc| engine.design().file(doc).to_path_buf()).collect();
         HistoryManager::new(history.clone()).remove_autosave_files_of(&discarded);

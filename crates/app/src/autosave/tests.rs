@@ -296,6 +296,13 @@ fn a_session_that_ends_without_asking_leaves_the_unsaved_work_to_be_offered() {
     let drafts = || LocalHistory::with_config(&directory, HistoryConfig::load()).recovery_offer().is_some();
     assert!(drafts(), "a close settles no draft while another process edits");
     live.unlock().unwrap();
+    let neighbor = directory.join("~neighbor.kicad_pro.lck");
+    std::fs::write(&neighbor, "").unwrap();
+    let other = std::fs::File::open(&neighbor).unwrap();
+    other.try_lock_shared().unwrap();
+    s.close_autosave(false);
+    assert!(drafts(), "a close settles no draft while another process edits a project of the same folder");
+    other.unlock().unwrap();
     s.close_autosave(false);
     assert!(!drafts(), "the discarded edit is not offered once this window is alone");
     drop(s);

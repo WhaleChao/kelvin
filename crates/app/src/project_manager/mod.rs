@@ -25,7 +25,7 @@ use std::sync::mpsc;
 use kelvin_engine::core::project_op;
 use kelvin_engine::project::backup::{self, AutoBackup, BackupOutcome};
 use kelvin_engine::project::history::ManagerSettings;
-use kelvin_engine::project::lockfile::{Lockfile, project_lock_files};
+use kelvin_engine::project::lockfile::{Lockfile, held_by_another_process_in, project_lock_files};
 use kelvin_engine::project::platform::{LocalTime, default_user_projects_path};
 use kelvin_engine::vcs::{HistoryConfig, LocalHistory};
 use kelvin_engine::project::template::{ProjectTemplate, TemplateFolders};
@@ -202,8 +202,8 @@ impl Manager {
         self.jobs.is_some()
     }
 
-    pub(crate) fn edited_by_another_process(&self) -> bool {
-        self.locks.iter().any(Lockfile::shared_with_another_process)
+    pub(crate) fn edited_by_another_process(&self, directory: &Path) -> bool {
+        held_by_another_process_in(directory) || self.locks.iter().any(Lockfile::shared_with_another_process)
     }
 
     pub fn load_recent(&mut self) {
@@ -302,7 +302,7 @@ pub(crate) fn close_current(s: &mut State) {
         back_up(&project, &AutoBackup::load(), &s.manager.backup_failures.0);
         report_backup_failures(s);
         if let Some(directory) = project.parent()
-            && !s.manager.edited_by_another_process()
+            && !s.manager.edited_by_another_process(directory)
         {
             LocalHistory::with_config(directory, HistoryConfig::load()).close_project(AutoBackup::load().limit_total_size);
         }

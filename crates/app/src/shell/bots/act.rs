@@ -158,6 +158,7 @@ fn send_message(s: &mut State, to: Party, text: String, answers: Option<u64>, im
 }
 
 pub(super) fn send(s: &mut State) {
+    s.checks.datasheets.forget_downloads();
     if !s.bots.pictures.pending.is_empty() { return; }
     let Some((text, team)) = super::mentions::resolve(s) else { return };
     if text.is_empty() && s.bots.pictures.ready.is_empty() {

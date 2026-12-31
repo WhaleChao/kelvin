@@ -41,6 +41,9 @@ fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding
     kelvin_engine::datasheet_check::sheets::allow_downloads(&s.engine.as_ref().unwrap().design().dir).unwrap();
     let resumed = chat(&mut s);
     assert!(asked(&resumed, "mcp__kelvin,WebSearch") && asked(&resumed, "--resume"), "{}", resumed["argv"]);
+    let run = s.agent_bar.warm.as_ref().expect("the allowed chat stays warm").run.clone();
+    chat(&mut s);
+    assert_eq!(s.agent_bar.warm.as_ref().unwrap().run, run);
     std::fs::remove_file(&file).unwrap();
     datasheets::start(&mut s);
     while s.agent_bar.running.is_some() {
@@ -53,7 +56,7 @@ fn the_datasheet_check_sends_its_instructions_to_the_agent_and_shows_the_finding
     }
     let record: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     assert!(asked(&record, "mcp__kelvin,WebSearch"), "the user allowed it: {record}");
-    assert!(s.agent_bar.warm.is_none(), "a process that can search is not kept for the chat bar");
+    assert!(s.agent_bar.warm.is_none(), "a separate check never becomes the chat process");
 }
 
 #[test]

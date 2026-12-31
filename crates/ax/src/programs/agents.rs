@@ -479,7 +479,7 @@ impl Agent {
                 self.args.clone()
             }
         };
-        let keep = if member { Some(super::run::STEERED_FOR) } else { (token.is_some() && !ask.search).then_some(super::run::WARM_FOR) };
+        let keep = if member { Some(super::run::STEERED_FOR) } else { token.is_some().then_some(super::run::WARM_FOR) };
         Launch { program, args, env, stdin, files, keep: keep.filter(|_| self.like == Like::Claude), acp }
     }
 }

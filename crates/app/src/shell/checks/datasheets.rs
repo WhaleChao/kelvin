@@ -30,6 +30,7 @@ pub struct Datasheets {
     problem: Option<String>,
     incomplete: Option<String>,
     kept: Kept,
+    chat_permission: std::cell::RefCell<Option<(std::path::PathBuf, bool)>>,
     board_marks: Vec<(kelvin_engine::geom::V2, Severity)>,
     sheet_marks: Vec<ScreenMarker>,
 }
@@ -48,6 +49,20 @@ impl Kept {
 }
 
 impl Datasheets {
+    pub(in crate::shell) fn forget_downloads(&mut self) {
+        *self.chat_permission.get_mut() = None;
+    }
+
+    pub(in crate::shell) fn downloads_allowed(&self, project: &std::path::Path) -> bool {
+        let mut cached = self.chat_permission.borrow_mut();
+        if let Some((dir, allowed)) = cached.as_ref() && dir == project {
+            return *allowed;
+        }
+        let allowed = sheets::downloads_allowed(project);
+        *cached = Some((project.to_owned(), allowed));
+        allowed
+    }
+
     pub(in crate::shell) fn board_marks(&self) -> Option<Vec<(kelvin_engine::geom::V2, Severity)>> {
         self.open.then(|| self.board_marks.clone())
     }
@@ -220,6 +235,7 @@ fn dismiss(s: &mut State) {
 fn allow(s: &mut State) {
     let Some(engine) = s.engine.as_ref() else { return };
     let done = sheets::allow_downloads(&engine.design().dir);
+    s.checks.datasheets.forget_downloads();
     reread(s, done.err());
 }
 
@@ -359,13 +375,15 @@ fn detail(s: &State, k: &Kit, c: &Colors, entry: &Listed) -> El {
 
 pub(in crate::shell) fn chat_downloads(s: &State, project: &std::path::Path, reply: &str, failed: fn(&mut State, String)) -> Option<El> {
     let words = reply.to_ascii_lowercase();
-    if !["allow downloads", "datasheet", "web search", "internet access"].iter().any(|term| words.contains(term)) || sheets::downloads_allowed(project) {
+    if !["allow downloads", "datasheet", "web search", "internet access"].iter().any(|term| words.contains(term)) || s.checks.datasheets.downloads_allowed(project) {
         return None;
     }
     let project = project.to_owned();
     let button = allow_button(&s.theme.kit, move |s| {
         if let Err(error) = sheets::allow_downloads(&project) {
             failed(s, error.to_string());
+        } else {
+            s.checks.datasheets.forget_downloads();
         }
     });
     Some(col().gap(step::S1H).min_w(0.0)

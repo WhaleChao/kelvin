@@ -137,6 +137,7 @@ pub struct Bar {
     journal: store::Journal,
     pub running: Option<Running>,
     pub warm: Option<Warm>,
+    warm_search: bool,
     pub level: Level,
     save: save::SaveAs,
 }
@@ -694,10 +695,12 @@ pub(super) fn send(s: &mut State, prompt: &str, shown: &str, sending: Sending) -
     let session = s.agent_bar.history.active.sessions.get(&agent.session_key()).filter(|_| !fresh).cloned();
     let now = s.ui.now;
     let key = agent.key();
-    let search = s.engine.as_ref().is_some_and(|engine| kelvin_engine::datasheet_check::sheets::downloads_allowed(&engine.design().dir));
-    if fresh || search {
+    s.checks.datasheets.forget_downloads();
+    let search = s.engine.as_ref().is_some_and(|engine| s.checks.datasheets.downloads_allowed(&engine.design().dir));
+    if fresh || s.agent_bar.warm_search != search {
         end_warm(s);
     }
+    s.agent_bar.warm_search = search;
     if !fresh && !s.agent_bar.pictures.ready.is_empty() && agent.like == agents::Like::Droid {
         s.agent_bar.problem = Some("Droid cannot take images in this chat. Choose another agent or remove the images.".into());
         return false;

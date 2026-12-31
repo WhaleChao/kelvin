@@ -22,6 +22,7 @@ mod preview;
 mod running;
 pub(super) mod scenes;
 mod store;
+pub(super) use store::allowed;
 mod thread;
 pub(super) mod window;
 pub(super) use thread::reply::tick as replay;

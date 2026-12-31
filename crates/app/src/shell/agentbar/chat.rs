@@ -79,6 +79,19 @@ pub(super) fn move_to(s: &mut State, docked: bool) {
     s.agent_bar.edit.focused = true;
 }
 
+pub(in crate::shell) fn can_open_from_presence(s: &State) -> bool {
+    s.agent_bar.docked && crate::ai_switch::on(s) && !tasks::shown(s)
+}
+
+pub(in crate::shell) fn open_from_presence(s: &mut State, tx: &mut rune::Tx) {
+    if !can_open_from_presence(s) { return; }
+    if !s.ui.panels { dock::keeping_still(s, |s| s.ui.panels = true); }
+    if !s.agent_bar.open { super::toggle(s); }
+    if matches!(line::of(s), Line::Ask | Line::Working) {
+        tx.focus_when_shown("agent-input", true);
+    }
+}
+
 pub(super) fn open_button(s: &State) -> El {
     let c = &s.theme.c;
     view::soft(c, "agent-chat-open", "Open chat sidebar").w(view::SEG_H).justify_center()

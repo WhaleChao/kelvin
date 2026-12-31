@@ -143,10 +143,10 @@ pub struct Bar {
 
 pub(crate) fn carry_conversation(s: &mut State, from: &Path, to: &Path) {
     let bar = &mut s.agent_bar;
-    let Some(home) = &bar.home else { return };
     let active = bar.project.as_deref() == Some(from) && bar.journal.loaded;
+    if active { bar.keep_draft(); }
+    let Some(home) = &bar.home else { return };
     let source = if active {
-        bar.history.active.draft.clone_from(&bar.edit.text);
         Some(&bar.history)
     } else {
         bar.journal.unsaved.get(&store::file_for(&home.store, from))
@@ -158,7 +158,7 @@ pub(crate) fn carry_conversation(s: &mut State, from: &Path, to: &Path) {
 
 impl Drop for Bar {
     fn drop(&mut self) {
-        if self.journal.loaded && (self.journal.due.is_some() || self.history.active.draft != self.edit.text) {
+        if self.journal.loaded && (self.journal.due.is_some() || self.draft_changed()) {
             self.save();
         }
         self.journal.retry(true);
@@ -187,8 +187,19 @@ impl Bar {
         })
     }
 
-    fn save(&mut self) {
+    fn draft_changed(&self) -> bool {
+        self.history.active.draft != self.edit.text || self.pictures.changed(&self.history.active.draft_images)
+    }
+
+    fn keep_draft(&mut self) {
         self.history.active.draft.clone_from(&self.edit.text);
+        if let Some(home) = &self.home && let Err(problem) = self.pictures.save(&home.store, &mut self.history.active.draft_images) {
+            self.problem = Some(problem);
+        }
+    }
+
+    fn save(&mut self) {
+        self.keep_draft();
         if let Some(file) = self.file() {
             self.journal.due = None;
             self.journal.save(file, &self.history);
@@ -273,7 +284,7 @@ pub(super) fn follow_project(s: &mut State) {
     bar.home.get_or_insert_with(Home::of_this_computer);
     let focused = bar.edit.focused;
     let initial = (!bar.journal.loaded && !bar.edit.text.is_empty()).then(|| bar.edit.text.clone());
-    if bar.journal.loaded && (bar.journal.due.is_some() || bar.history.active.draft != bar.edit.text) {
+    if bar.journal.loaded && (bar.journal.due.is_some() || bar.draft_changed()) {
         bar.save();
     }
     if bar.journal.loaded { bar.keep_pictures(); }
@@ -286,7 +297,7 @@ pub(super) fn follow_project(s: &mut State) {
     bar.journal.loaded = true;
     bar.history = history;
     if let Some(text) = initial && bar.history.active.draft != text {
-        if !bar.history.active.draft.is_empty() || !bar.history.active.turns.is_empty() {
+        if !bar.history.active.draft.is_empty() || !bar.history.active.draft_images.is_empty() || !bar.history.active.turns.is_empty() {
             let id = bar.history.next_id();
             let old = std::mem::replace(&mut bar.history.active, store::Conversation { id, ..Default::default() });
             bar.history.saved.push(old);
@@ -304,7 +315,13 @@ pub(super) fn follow_project(s: &mut State) {
 
 fn restore_chat(s: &mut State) {
     let bar = &mut s.agent_bar;
-    bar.pictures = bar.picture_drafts.remove(&(bar.project.clone(), bar.history.active.id)).unwrap_or_default();
+    bar.pictures = bar.picture_drafts.remove(&(bar.project.clone(), bar.history.active.id)).unwrap_or_else(|| {
+        let mut pictures = images::Draft::default();
+        if let Some(home) = &bar.home && let Err(problem) = pictures.restore(&home.store, &bar.history.active.draft_images) {
+            bar.problem = Some(problem);
+        }
+        pictures
+    });
     bar.last_images.clear();
     gallery::restore(bar, s.waker.clone());
     bar.edit = TextEdit::new(&bar.history.active.draft);
@@ -597,8 +614,8 @@ fn select_chat(s: &mut State, id: Option<u64>) {
     }
     end_warm(s);
     let bar = &mut s.agent_bar;
+    bar.keep_draft();
     let history = &mut bar.history;
-    history.active.draft.clone_from(&bar.edit.text);
     let next = match id {
         Some(id) => {
             let Some(index) = history.saved.iter().position(|chat| chat.id == id) else { return };
@@ -795,7 +812,7 @@ pub fn poll(s: &mut State) -> bool {
     }
     let listed = hear_models(s) | jobs::poll(s) | tasks::logins::poll(s) | routines::poll(s) | crate::shell::bots::poll(s);
     let bar = &mut s.agent_bar;
-    if bar.open && bar.journal.loaded && bar.history.active.draft != bar.edit.text {
+    if bar.open && bar.journal.loaded && bar.draft_changed() {
         bar.history.active.draft.clone_from(&bar.edit.text);
         bar.journal.due.get_or_insert(s.ui.now + 0.18);
     }

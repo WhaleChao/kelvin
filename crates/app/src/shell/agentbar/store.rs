@@ -51,6 +51,8 @@ pub struct Conversation {
     pub(in crate::shell) bot: super::tasks::Bot,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub draft: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(in crate::shell) draft_images: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) task: Option<super::jobs::Record>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

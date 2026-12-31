@@ -892,9 +892,9 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         }
     }
 
-    let untuned = if plan.pairs && pairs.is_empty() && job.cancelled() {
-        let joined = |net: i32| log.iter().flat_map(|entry| &entry.of).any(|&index| connections[index].net == net);
-        groups(plan).iter().filter(|group| group.nets.into_iter().all(joined)).count()
+    let untuned = if pairs.is_empty() && !log.is_empty() {
+        let joined: BTreeSet<_> = log.iter().flat_map(|entry| &entry.of).map(|&index| connections[index].net).collect();
+        groups(plan).iter().filter(|group| group.nets.iter().all(|net| joined.contains(net))).count()
     } else {
         0
     };
@@ -970,7 +970,8 @@ pub(super) fn route(plan: &Plan, base_board: &Board, inputs: &RouterInputs, tool
         output["warnings"].as_array_mut().expect("warnings array").push(json!({"code":"zones_filled_before_search","count":plan.prepared,"items":[]}));
     }
     if untuned > 0 {
-        output["warnings"].as_array_mut().expect("warnings array").push(json!({"code":"pair_lengths_not_tuned","count":untuned,"items":[]}));
+        let code = if plan.pairs && job.cancelled() { "pair_lengths_not_tuned" } else { "pair_skew_unchecked" };
+        output["warnings"].as_array_mut().expect("warnings array").push(json!({"code":code,"count":untuned,"items":[]}));
     }
     if let Some(intent) = &plan.intent {
         output["intent"] = intent.summary();

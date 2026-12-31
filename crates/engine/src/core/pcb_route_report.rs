@@ -328,6 +328,18 @@ pub fn digest(output: &Value, max_rows: usize) -> Value {
     if let Some(stopped) = output["stopped"].as_str() {
         out["stopped"] = json!(stopped);
     }
+    let over = rows_of(output, "pairs").filter_map(|row| {
+        let skew = row["skew_nm"].as_i64()?;
+        let limit = row["skew_limit_nm"].as_i64()?;
+        (skew > limit).then_some((skew - limit, row))
+    });
+    let mut count = 0;
+    if let Some((_, worst)) = over.inspect(|_| count += 1).max_by_key(|(excess, _)| *excess) {
+        out["pair_skew"] = json!({
+            "over_limit": count, "worst_excess_pair": worst["pair"],
+            "skew_nm": worst["skew_nm"], "limit_nm": worst["skew_limit_nm"],
+        });
+    }
     if !warnings.is_empty() {
         out["warnings"] = json!(warnings);
     }

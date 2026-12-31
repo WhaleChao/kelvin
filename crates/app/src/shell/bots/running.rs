@@ -31,6 +31,7 @@ pub(super) enum Op {
 
 enum Ask {
     Do(String, Op),
+    Unsent { words: String, ids: Vec<String>, problem: String },
     Resume(String),
     Proposal(String, u64),
     Save(String, u64, PathBuf, crew::SaveIntent),
@@ -180,6 +181,12 @@ impl Worker {
                     Ask::Wake => {}
                     Ask::Schedule(items) => due.extend(items),
                     Ask::Do(chat, op) => self.act(&chat, op),
+                    Ask::Unsent { words, ids, problem } => {
+                        self.tell(News::Problem(match kelvin_ax::attachments::save_unsent(&self.home.store, &words, &ids) {
+                            Ok(file) => format!("{problem} Unsent message saved to {}", file.display()),
+                            Err(error) => format!("{problem} Could not save the unsent message. {error}\n{words}"),
+                        }));
+                    }
                     Ask::Resume(chat) => {
                         self.held.remove(&chat);
                         if let Some(runner) = &self.runner {
@@ -470,27 +477,33 @@ pub(super) fn poll(s: &mut State) -> bool {
             }
             News::Loaded(imported) => s.bots.store.layout.imported |= imported,
             News::Failed { chat, draft, problem } => {
-                s.bots.problem = Some(format!("Kelvin could not do that. {problem}"));
-                let Some((words, ids)) = draft else { continue };
+                let Some((words, ids)) = draft else {
+                    s.bots.problem = Some(format!("Kelvin could not do that. {problem}"));
+                    continue;
+                };
                 let active = matches!(&s.bots.here, Here::Chat { chat: current, .. } if current == &chat);
-                if active && s.bots.pictures.ready.is_empty() && let Some(current) = s.bots.chats.iter_mut().find(|known| known.id == chat) {
-                    current.draft_images.clone_from(&ids);
+                let Some(home) = &s.bots.store.home else { continue };
+                let current = s.bots.chats.iter_mut().find(|known| known.id == chat);
+                let occupied = if active {
+                    !s.bots.edit.text.is_empty() || !s.bots.pictures.is_empty()
+                } else {
+                    current.as_ref().is_none_or(|known| !known.draft.is_empty() || !known.draft_images.is_empty())
+                        || s.bots.picture_drafts.contains_key(&super::DraftKey::Chat(chat))
+                };
+                if occupied {
+                    feed.send(Ask::Unsent { words, ids, problem });
+                    continue;
                 }
-                if !ids.is_empty() && let Some(home) = &s.bots.store.home {
-                    let pictures = if active {
-                        Some(&mut s.bots.pictures)
-                    } else {
-                        s.bots.picture_drafts.get_mut(&super::DraftKey::Chat(chat.clone()))
-                    };
-                    if let Some(pictures) = pictures && let Err(error) = pictures.restore(&home.store, &ids) {
+                s.bots.problem = Some(format!("Kelvin could not do that. {problem}"));
+                if active {
+                    s.bots.edit = TextEdit::new(&words);
+                    if let Err(error) = s.bots.pictures.restore(&home.store, &ids) {
                         s.bots.problem = Some(format!("{problem} {error}"));
                     }
                 }
-                if active && s.bots.edit.text.is_empty() {
-                    s.bots.edit = TextEdit::new(&words);
-                } else if let Some(chat) = s.bots.chats.iter_mut().find(|known| known.id == chat) {
-                    if !active { chat.draft_images.extend(ids); }
-                    chat.draft = words;
+                if let Some(current) = current {
+                    current.draft = words;
+                    current.draft_images = ids;
                 }
             }
             News::Elsewhere(elsewhere) => s.bots.elsewhere = elsewhere,

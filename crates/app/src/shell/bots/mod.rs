@@ -409,13 +409,7 @@ pub(in crate::shell) fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> boo
 pub(in crate::shell) fn recover_images(s: &mut State, folder: &std::path::Path, pictures: images::Draft, ids: &[String]) {
     scenes::saved_chat(s, folder);
     s.bots.pictures = pictures;
-    act::send(s);
-    let start = std::time::Instant::now();
-    while s.bots.problem.is_none() {
-        running::poll(s);
-        assert!(start.elapsed().as_secs() < 10);
-        std::thread::yield_now();
-    }
+    fail_send(s, "", false);
     assert_eq!(s.bots.pictures.ready.len(), ids.len());
     store::sync(&mut s.bots);
     let home = s.bots.store.home.clone().unwrap();
@@ -429,4 +423,35 @@ pub(in crate::shell) fn recover_images(s: &mut State, folder: &std::path::Path, 
     act::arrive(s, Here::default());
     assert_eq!(store::draft_images(&s.bots), ids);
     assert_eq!(s.bots.pictures.ready.len(), ids.len());
+
+    let archive = folder.join("store");
+    for away in [false, true] {
+        s.bots = Default::default();
+        let folder = folder.join(if away { "away" } else { "active" });
+        scenes::saved_chat(s, &folder);
+        s.bots.pictures.restore(&archive, ids).unwrap();
+        s.bots.edit = TextEdit::new("original");
+        fail_send(s, "newer", away);
+        store::sync(&mut s.bots);
+        let kept = store::kept(s.bots.store.home.as_ref().unwrap(), "now");
+        assert_eq!(kept.draft, "newer");
+        assert!(kept.draft_images.is_empty());
+        let (_, path) = s.bots.problem.as_deref().unwrap().rsplit_once("Unsent message saved to ").unwrap();
+        let file = std::path::Path::new(path);
+        assert_eq!(file.parent().unwrap(), folder.join("store/unsent"));
+        assert_eq!(std::fs::read_to_string(file).unwrap(), format!("original\n../images/{}.png\n../images/{}.png", ids[0], ids[1]));
+    }
+}
+
+#[cfg(test)]
+fn fail_send(s: &mut State, next: &str, away: bool) {
+    act::send(s);
+    s.bots.edit = TextEdit::new(next);
+    if away { act::go(s, Here::default()); }
+    let start = std::time::Instant::now();
+    while s.bots.problem.is_none() {
+        running::poll(s);
+        assert!(start.elapsed().as_secs() < 10);
+        std::thread::yield_now();
+    }
 }

@@ -145,9 +145,9 @@ pub fn enumerate_symbol_lib(library_path: &Path, log: &mut WxLog) -> Result<Vec<
     if super::v3::is_library(library_path) {
         let library_name = fix_illegal_library_chars(&file_stem(library_path));
         let mut parser = SchParser::default();
-        return super::v3::library(library_path, "SYMBOL")?.into_iter().map(|doc| {
-            let mut symbol = parser.parse_symbol(&doc.lines, &BTreeMap::new())?.lib_symbol;
-            name_symbol(&mut symbol, &library_name, &doc.title);
+        return super::v3::library(library_path, "SYMBOL")?.into_iter().map(|(title, doc)| {
+            let mut symbol = parser.parse_symbol(&doc.symbol_lines(&title)?, &BTreeMap::new())?.lib_symbol;
+            name_symbol(&mut symbol, &library_name, &title);
             Ok(symbol)
         }).collect();
     }

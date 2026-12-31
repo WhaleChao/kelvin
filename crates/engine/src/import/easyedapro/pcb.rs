@@ -273,7 +273,7 @@ pub fn can_read_library(path: &Path) -> bool {
 
 pub fn footprint_enumerate(library_path: &Path) -> Result<Vec<String>, IoError> {
     if super::v3::is_library(library_path) {
-        return Ok(super::v3::library(library_path, "FOOTPRINT")?.into_iter().map(|doc| doc.title).collect());
+        return Ok(super::v3::library(library_path, "FOOTPRINT")?.into_keys().collect());
     }
     let mut names = Vec::new();
     if has_extension(library_path, &["efoo"]) {
@@ -309,9 +309,9 @@ pub fn footprint_load(library_path: &Path, footprint_name: &str) -> Result<Optio
         footprint
     };
     if super::v3::is_library(library_path) {
-        let docs = super::v3::library(library_path, "FOOTPRINT")?;
-        return docs.into_iter().find(|doc| doc.title == footprint_name)
-            .map(|doc| parse_footprint(&Value::Null, "", &doc.lines).map(finish)).transpose();
+        let mut docs = super::v3::library(library_path, "FOOTPRINT")?;
+        return docs.remove(footprint_name)
+            .map(|doc| parse_footprint(&Value::Null, "", &doc.footprint_lines()?).map(finish)).transpose();
     }
     let mut ignored = Vec::new();
     if has_extension(library_path, &["efoo"]) {

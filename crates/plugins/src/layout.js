@@ -695,12 +695,26 @@
 
   const CONVERGE_HINT = 'kelvin.converge({budget_s: 60, max_iters: 6, lock: ["J1", "USB_*"]})';
 
-  const start_over = (keeps, seconds) => {
+  const start_over = (keeps, left, deps, first) => {
     const widths = widthsOf();
-    const ids = ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net", "locked"], limit: 1000000 })].filter((item) => !item.locked && !keeps(item.net, kind)).map((item) => item.id));
-    if (!ids.length) return false;
-    k.apply("item.delete", { ids });
-    autoroute({ retry: true, max_seconds: Math.max(1, Math.round(seconds)) }, widths);
+    const loose = () => ["track", "via"].flatMap((kind) => [...k.find({ kind, fields: ["id", "net", "locked"], limit: 1000000 })].filter((item) => !item.locked && !keeps(item.net, kind)));
+    const route = () => autoroute({ retry: true, max_seconds: Math.max(1, Math.round(left())) }, widths);
+    const illegal = () => {
+      const now = measure(deps);
+      const fresh = added(first, now);
+      const hit = new Set(now.state.rules.filter((row) => row.severity === "error" && fresh[row.rule]).flatMap((row) => row.violations).flatMap((row) => row.uuids ?? []));
+      return hit.size ? loose().filter((item) => hit.has(item.id)).map((item) => item.id) : [];
+    };
+    const old = loose();
+    if (!old.length) return false;
+    k.apply("item.delete", { ids: old.map((item) => item.id) });
+    route();
+    for (const again of [true, false]) {
+      const ids = illegal();
+      if (!ids.length) break;
+      k.apply("item.delete", { ids });
+      if (again) route();
+    }
     return true;
   };
 
@@ -762,7 +776,7 @@
           }
           if (now.opens && !report.started_over && Date.now() < deadline) {
             report.started_over = true;
-            keep("start over", () => start_over(keeps, left()));
+            keep("start over", () => start_over(keeps, left, deps, first));
           }
         }
         if (now.errors.starved_thermal && Date.now() < deadline) keep("thermal", () => solidify(deps).length > 0);

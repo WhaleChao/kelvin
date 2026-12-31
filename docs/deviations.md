@@ -2135,7 +2135,7 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Why: a library search ran code from the project folder.
 - Test: `the_library_manager_reads_a_database_row_and_resolves_the_source_symbols`
 - Outputs: a library that is not allowed shows an error in place of its symbols.
-- Decided: pending review upstream, 2026-12-30.
+- Decided: 2026-12-31, the owner's order to review and merge the open pull requests.
 
 ### A project's own git settings do not start programs
 
@@ -2147,4 +2147,4 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Why: opening a project from a ZIP file or a shared folder ran a program that the project named.
 - Test: `programs_named_by_a_project_s_own_git_settings_do_not_run`
 - Outputs: none differ.
-- Decided: pending review upstream, 2026-12-30.
+- Decided: 2026-12-31, the owner's order to review and merge the open pull requests.

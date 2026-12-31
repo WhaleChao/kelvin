@@ -15,6 +15,22 @@ use crate::programs::agents::{Agent, Ask, Like, Target};
 use crate::programs::models::Choice;
 use crate::programs::run::{Process, Waker};
 
+pub(in crate::crew) fn attachments<'a>(work: &std::path::Path, messages: impl Iterator<Item = &'a super::super::Message>) -> Result<Vec<Vec<u8>>, String> {
+    let store = work.with_file_name("conversations");
+    let mut remaining = 32 * 1024 * 1024;
+    let mut images = Vec::new();
+    for message in messages.filter(|m| m.from == Party::Person) {
+        for id in &message.images {
+            let bytes = crate::attachments::archived(&store, id)
+                .ok_or_else(|| format!("Cannot read an image from message {}. Paste it again.", message.number))?;
+            if bytes.len() > remaining { return Err("Too many pending images. Send fewer images at once.".into()); }
+            remaining -= bytes.len();
+            images.push(bytes);
+        }
+    }
+    Ok(images)
+}
+
 pub(super) fn wakeable(crew: &Crew, member: &Member) -> bool {
     let name = &member.seat.name;
     match member.phase {
@@ -172,7 +188,9 @@ impl Engine {
             *noted.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
             let _ = wake.send(Command::Wake);
         });
-        let process = Process::start(launch, &work, Some(waker)).map_err(|error| died(format!("{} did not start. {error}", agent.name)))?;
+        let images = attachments(&self.work, before.unread(name, member.read)).map_err(died)?;
+        let images: Vec<_> = images.iter().map(Vec::as_slice).collect();
+        let process = Process::start_with_images(launch, agent.like, &words, &work, &images, Some(waker)).map_err(|error| died(format!("{} did not start. {error}", agent.name)))?;
         let pid = process.id();
         let born = turn::born(pid).unwrap_or_default();
         record(journal, |_| Ok(vec![Event::Spawned { name: name.clone(), pid, born }]));

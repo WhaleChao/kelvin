@@ -464,7 +464,7 @@ fn told(crew: &Crew, tasks: &Path, me: &str, from: &str, items: &[Pointer]) -> V
         let text = format!("{me} took the changes of {from}. Changed items you also have: {} ({} in all). Read them again before you change them.", named.join(", "), hit.len());
         messages.push(Message {
             number: (crew.messages().len() + messages.len()) as u64 + 1, from: Party::Kelvin, to: Party::Bot(name.clone()), text, ask: false, answers: None,
-            about: hit.into_iter().take(NAMED).cloned().collect(), choices: Vec::new(), why: String::new(), on_behalf: None, passed: None,
+            about: hit.into_iter().take(NAMED).cloned().collect(), choices: Vec::new(), why: String::new(), images: Vec::new(), on_behalf: None, passed: None,
         });
     }
     messages

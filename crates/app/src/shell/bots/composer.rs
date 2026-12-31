@@ -5,7 +5,7 @@ pub(crate) use above::{Asker, card};
 pub(super) use above::{asks, plate, quiet};
 pub(super) use access::{ACCESS, Access, full_for, run};
 
-use rune::{Cursor, El, Key, KeyEvent, Shadow, TextEdit, Tx, auto_grow, col, edit_access, el, icon, row, spacer, text, text_input};
+use rune::{Cursor, El, Key, KeyEvent, Shadow, TextEdit, Tx, auto_grow, col, edit_access, icon, row, spacer, text, text_input};
 
 use super::super::chrome::{Weight, button, icon_button, scrolled};
 use super::super::{agentbar::menus, icons};
@@ -77,6 +77,10 @@ fn choose_mention(s: &mut State, tx: &mut Tx) {
     tx.focus(INPUT, false);
 }
 
+fn dismiss_mentions(s: &mut State) {
+    s.bots.thread.mentions.dismissed = Some(s.bots.edit.text.clone());
+}
+
 fn mention_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let options = options(s);
     if options.is_empty() { return false; }
@@ -89,7 +93,7 @@ fn mention_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tx.scroll_into_view(format!("bots-mention-{}", options[next]));
         }
         Key::Enter | Key::Tab if !ev.mods.shift => insert(s, tx, &options[cursor]),
-        Key::Escape => s.bots.thread.mentions.dismissed = Some(s.bots.edit.text.clone()),
+        Key::Escape => dismiss_mentions(s),
         _ => return false,
     }
     tx.instant();
@@ -206,27 +210,32 @@ pub(super) fn view(s: &State, width: f32) -> El {
         .child(if linked { send_button(s) } else {
             button(&s.theme.kit, "bots-connect", "Connect an agent", Weight::Primary).on_press(|s: &mut State| act::go(s, Here::Accounts))
         });
+    let prompt = row().px(step::S2).child(input(s));
+    let (prompt, tools) = match mention_menu(s, width) {
+        Some(menu) => (prompt.key("bots-mention-prompt").modal(true, dismiss_mentions)
+            .child(menu.above("bots-box", step::S2)), tools.inert()),
+        None => (prompt, tools),
+    };
     let field = col().key("bots-box").min_w(0.0).padding(step::S2H).gap(step::S2).fill(c.raised)
         .border(1.0, c.edge)
         .role("region").label("Message a bot")
         .children(thread::finished::chip(s))
-        .child(row().px(step::S2).child(input(s)))
+        .child(prompt)
         .child(tools);
     let field = if joined {
         field.corners([0.0, 0.0, radius::PLATE, radius::PLATE])
     } else {
         field.radius(radius::PLATE).box_shadow(Shadow { y: 2.0, blur: 6.0, color: c.shadow, ..Shadow::default() })
     };
-    let menu = mention_menu(s, width)
-        .or_else(|| matches!(s.bots.picking, Some(picker::Picking::Chat | picker::Picking::Helpers)).then(|| picker::menu(s, width, MENU_H)).flatten())
-        .map(|menu| el().h(0.0).child(menu.pin(Some(0.0), None, None, Some(step::S2))));
+    let menu = matches!(s.bots.picking, Some(picker::Picking::Chat | picker::Picking::Helpers)).then(|| picker::menu(s, width, MENU_H)).flatten()
+        .map(|menu| menu.above("bots-box", step::S2));
     let problem = s.bots.problem.as_ref().map(|words| text(words).key("bots-problem").font(ty::LABEL).color(c.error).wrap().pb(step::S2).role("alert"));
     let composer = col().key("bots-composer").w(width).min_w(0.0)
         .children(problem)
         .children(line.map(|line| col().pb(step::S2).child(line)))
-        .children(menu)
         .children(panel)
         .child(field)
+        .children(menu)
         .children(s.bots.thread.access.open.then(|| access::menu(s)));
     super::images::target(s, composer)
 }

@@ -1141,6 +1141,9 @@
     const at = points.map(([x, y]) => [Math.round(x * 1e6), Math.round(y * 1e6)]).filter(([x, y], index, all) => all.findIndex(([otherX, otherY]) => Math.hypot(otherX - x, otherY - y) < 1000) === index);
     const listed = (part) => at.some((point) => stands(part, point));
     const fresh = at.filter((point) => !mounting.some((part) => stands(part, point)));
+    const mounts = new Set(mounting.map((part) => part.ref));
+    const cut = parts.find((part) => bores.has(part.ref) && !mounts.has(part.ref) && fresh.some((point) => stands(part, point)));
+    if (cut) throw bad(target, `${cut.ref} (${cut.footprint}) already has a hole at ${cut.x}, ${cut.y}, and a second hole there fails DRC`, `kelvin.patch({"${cut.ref}": null}) removes it first`);
     const fixed = (ref) => wired.has(ref) || locked.has(ref);
     const movable = move ? mounting.filter((part) => !listed(part) && !fixed(part.ref)) : [];
     const moved = [];

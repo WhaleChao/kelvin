@@ -2,7 +2,7 @@ use kelvin_engine::core::Engine;
 use kelvin_engine::pcb::footprint::FP_BOARD_ONLY;
 use serde_json::{Value, json};
 
-use super::{Mode, go, project, value};
+use super::{Mode, error, go, project, value};
 
 const HOLE_FOOTPRINT: &str = "MountingHole:MountingHole_2.2mm_M2";
 
@@ -74,6 +74,13 @@ return kelvin.board.holes([{at_mm: [130, 118], drill_mm: 7.2}])"#, Mode::Apply))
     assert_eq!((added["refs"].as_array().unwrap().len(), added.get("moved")), (4, None), "{added}");
     assert_eq!(existing.map(|reference| footprint(&engine, reference).unwrap()), before, "without move nothing moves: {added}");
     let (_, x, y) = before[1];
+    let refused = error(go(&mut engine, r#"return kelvin.board.holes({at_mm: [[130, 118]], size: "M3"})"#, Mode::Apply));
+    assert!(refused.contains(&format!("{cut} (")) && refused.contains("already has a hole at 130, 118"), "{refused}");
+    let resized = value(go(&mut engine, &format!(r#"const reply = kelvin.board.holes({{at_mm: [[110, 110], [120, 110], [{x}, {y}]], size: "M5"}});
+return {{reply, footprints: ["H1", "H2", "J9"].map((ref) => kelvin.find({{kind: "part", ref, fields: ["footprint"]}})[0].footprint)}}"#), Mode::Apply));
+    let names: Vec<&str> = resized["footprints"].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect();
+    assert!(names[0].contains("5.3mm_M5") && names[1].contains("2.2mm_M2") && names[2].contains("4.3mm_M4"), "only the loose hole is resized: {resized}");
+    assert_eq!((&resized["reply"]["locked_kept"], &resized["reply"]["wired_not_resized"]), (&json!(["H2"]), &json!(["J9"])), "{resized}");
     let moved = value(go(&mut engine, &format!(r#"return kelvin.board.holes({{at_mm: [[121, 110], [{}, {y}], [131, 118]], size: "M2", move: true}})"#, x + 1.0), Mode::Apply));
     assert_eq!((moved["moved"].as_array().unwrap().len(), moved["locked_kept"].clone()), (3, json!(["H2"])), "{moved}");
     assert_eq!(["H2", "J9", &cut].map(|reference| footprint(&engine, reference).unwrap()), [before[1], before[3], before[4]], "a locked, wired or cut hole never moves: {moved}");

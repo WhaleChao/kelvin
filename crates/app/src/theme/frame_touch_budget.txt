@@ -69,6 +69,7 @@ lib_fields/mod.rs	whole design	1
 lib_links/mod.rs	whole design	2
 library_tables/mod.rs	file	2
 library_tables/scenes.rs	file	1
+main.rs	file	1
 navlib/session.rs	wait	4
 navlib/spnav.rs	wait	3
 pad_table/mod.rs	whole design	2

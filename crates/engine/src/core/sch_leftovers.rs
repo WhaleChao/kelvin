@@ -5,7 +5,7 @@ use crate::kiid::Kiid;
 use crate::sch::connectivity::items::{is_point_on_segment, test_segment_hit};
 use crate::sch::field::FieldId;
 use crate::sch::label::LabelKind;
-use crate::sch::lib_symbol::{LibSymbol, PowerKind};
+use crate::sch::lib_symbol::{LibSymbol, PinType, PowerKind};
 use crate::sch::screen::SchItem;
 use crate::sch::wires::{connection_points, symbol_pins};
 
@@ -49,7 +49,7 @@ impl Net {
             nodes.entry(key(*spot)).or_default();
         }
         let mut wires = Vec::new();
-        let (mut junctions, mut labels, mut sheet_pins) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut junctions, mut labels, mut sheet_pins, mut closed) = (Vec::new(), Vec::new(), Vec::new(), HashSet::new());
         for item in &screen.items {
             if let Some((start, end)) = is_wire(item) {
                 nodes.entry(key(start)).or_default();
@@ -65,6 +65,7 @@ impl Net {
                     SchItem::Junction(_) => junctions.push(point),
                     SchItem::Label(_) => labels.push(point),
                     SchItem::Sheet(_) => sheet_pins.push(point),
+                    SchItem::Symbol(_) | SchItem::NoConnect(_) => _ = closed.insert(key(point)),
                     _ => {}
                 }
                 let node = nodes.entry(key(point)).or_default();
@@ -77,6 +78,7 @@ impl Net {
                 }
             }
         }
+        labels.retain(|point| !closed.contains(&key(*point)));
         let mut edges = Vec::new();
         for (wire, start, end) in wires {
             let mut along = vec![start, end];
@@ -167,38 +169,48 @@ impl Net {
     }
 }
 
-fn net_name(item: &SchItem, libs: &BTreeMap<String, LibSymbol>) -> Option<(bool, String)> {
+fn net_names(item: &SchItem, libs: &BTreeMap<String, LibSymbol>) -> Vec<(bool, String)> {
     match item {
-        SchItem::Label(label) if label.kind != LabelKind::Directive => Some((label.kind == LabelKind::Global, label.text.text.clone())),
+        SchItem::Label(label) if label.kind != LabelKind::Directive => vec![(label.kind == LabelKind::Global, label.text.text.clone())],
         SchItem::Symbol(symbol) => {
-            let power = libs.get(&symbol.sch_symbol_library_name())?.power;
-            let value = symbol.fields.iter().find(|field| field.id == FieldId::Value)?.text.text.clone();
-            (power != PowerKind::Normal).then_some((power == PowerKind::Global, value))
+            let Some(lib) = libs.get(&symbol.sch_symbol_library_name()) else { return Vec::new() };
+            if lib.power == PowerKind::Normal {
+                return symbol_pins(symbol, Some(lib)).into_iter().filter(|pin| pin.kind == PinType::PowerIn && !pin.visible).map(|pin| (true, pin.name)).collect();
+            }
+            symbol.fields.iter().filter(|field| field.id == FieldId::Value).map(|field| (lib.power == PowerKind::Global, field.text.text.clone())).collect()
         }
-        _ => None,
+        _ => Vec::new(),
     }
+}
+
+fn may_match(a: &(bool, String), b: &(bool, String)) -> bool {
+    a == b || (a.0 == b.0 && (a.1.contains("${") || b.1.contains("${")))
 }
 
 fn ties_used_names(design: &Design, doc: DocId, net: &Net, island: &[V2]) -> bool {
     let held: Vec<&SchItem> = island.iter().flat_map(|point| &net.nodes[&key(*point)].names).collect();
     let ids: HashSet<Kiid> = held.iter().map(|item| item.uuid()).collect();
     let libs = &design.screen(doc).lib_symbols;
-    let mut names: BTreeSet<(bool, String)> = held.iter().filter_map(|item| net_name(item, libs)).collect();
+    let mut names: BTreeSet<(bool, String)> = held.iter().flat_map(|item| net_names(item, libs)).collect();
     names.retain(|name| {
         design.documents().into_iter().filter(|&other| matches!(other, DocId::Screen(_)) && (name.0 || other == doc)).any(|other| {
             let screen = design.screen(other);
-            screen.items.iter().any(|item| !ids.contains(&item.uuid()) && net_name(item, &screen.lib_symbols).as_ref() == Some(name))
+            screen.items.iter().any(|item| !ids.contains(&item.uuid()) && net_names(item, &screen.lib_symbols).iter().any(|other| may_match(other, name)))
         })
     });
     names.len() > 1
 }
 
 pub(super) fn pin_spots(design: &Design, ids: &[Kiid]) -> BTreeMap<usize, Vec<V2>> {
-    let wanted: HashSet<Kiid> = ids.iter().copied().collect();
+    let mut wanted: HashSet<Kiid> = ids.iter().copied().collect();
     let mut spots: BTreeMap<usize, Vec<V2>> = BTreeMap::new();
     for doc in design.documents() {
         let DocId::Screen(index) = doc else { continue };
         let screen = design.screen(doc);
+        let groups = || screen.items.iter().filter_map(|item| if let SchItem::Group(group) = item { Some(group) } else { None });
+        while let Some(group) = groups().find(|group| wanted.contains(&group.uuid) && !group.members.iter().all(|member| wanted.contains(member))) {
+            wanted.extend(group.members.iter().copied());
+        }
         for item in &screen.items {
             if let SchItem::Symbol(symbol) = item
                 && wanted.contains(&symbol.uuid)

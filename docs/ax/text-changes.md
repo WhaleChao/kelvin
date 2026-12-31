@@ -87,3 +87,5 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 2026-12-30 b0084d509747721128edba9779a34f6d109db48349f79006722df7926030ee5a adds assembly, hide and mark to render and shortens the do description.
 
 2026-12-31 a66ed3b21162deafbbb1dc5d239b48aeba5d3bc9288be282d0f6bfc2f221db11 adds a ROUTE line: all open nets in one autoroute call, converge to finish, no hand-written router or solver. An agent on 0.3.4 routed in stages and wrote its own router and voltage-drop solver, because the text never named converge. Three rare options (DXF marks, cutout trace, rules refill) leave the text; search still gives them. The tool list goes from 11,593 to 11,600 bytes.
+
+2026-12-31 b1ea1cac8c4a1b99c76a510f0242a3b17d3fff35df7018b97e3f804d5317a0d3 marks `do` with `anthropic/alwaysLoad`, so Claude Code shows it from the start and not only after a search. Three short asides leave the text to pay for it. The tool list goes from 11,600 to 11,590 bytes.

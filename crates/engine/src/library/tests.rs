@@ -100,7 +100,11 @@ fn a_library_loads_again_when_its_file_changed() {
     let footprints = manager.footprint_library("Resistor_SMD").unwrap();
     std::fs::write(project.dir.join("Device.kicad_sym"), SYMBOLS.replace("(symbol \"R_Small\"", "(symbol \"R_Tiny\"").replace("\"R_Small\"", "\"R_Tiny\"")).unwrap();
     std::fs::write(project.dir.join("Resistor_SMD.pretty/R_1206.kicad_mod"), footprint("R_1206", "Resistor SMD 1206", &["1", "2"])).unwrap();
+    let (held, row) = (super::manager::Cache::default(), manager.row(LibraryKind::Symbol, "Device").unwrap());
+    let refusal = super::LibraryError::Read { path: row.path.clone(), message: crate::database::permission::REFUSAL.to_string() };
+    super::manager::cached(&held, row, || None, |_| Err::<u8, _>(refusal)).unwrap_err();
     std::thread::sleep(super::manager::RECHECK_AFTER + std::time::Duration::from_millis(100));
+    assert_eq!(*super::manager::cached(&held, row, || None, |_| Ok(1)).unwrap(), 1, "a library that the user allowed since is read");
     let late_preview = manager.share();
     let refreshed = manager.share();
     assert_eq!(refreshed.symbol_library("Device").unwrap().infos[1].name, "R_Tiny");

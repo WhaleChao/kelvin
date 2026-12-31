@@ -2124,3 +2124,15 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Outputs: no design file changes. A hotkey file that Kelvin saves has the same key for all three names. When a file has different keys for them, the first one that is set stays.
 - Test: `every_menu_entry_resolves_and_is_listed_once_in_its_palette`
 - Decided: 2026-12-30, the owner's order to finish and merge pull request 291.
+
+### A project's ODBC library connects only after the user allows it
+
+- Lane: outside contribution
+- Reason class: loses or corrupts work
+- KiCad source: `eeschema/sch_io/database/sch_io_database.cpp`, `connect`
+- KiCad does: it connects with the connection string of the library file, which can name a driver file in the project folder.
+- Kelvin does: a database library from the project's own table connects only after the user presses Test connection in its settings (`crates/engine/src/database/permission.rs`). The permission holds for that file and that connection. Libraries of the user's own table and SQLite files need none.
+- Why: a library search ran code from the project folder.
+- Test: `the_library_manager_reads_a_database_row_and_resolves_the_source_symbols`
+- Outputs: a library that is not allowed shows an error in place of its symbols.
+- Decided: pending review upstream, 2026-12-30.

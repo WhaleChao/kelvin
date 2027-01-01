@@ -23,6 +23,7 @@ pub(super) fn finish(project: &Path, source: &Path, written: &[PathBuf]) -> Resu
 }
 
 fn finish_staged(project: &Path, written: &[PathBuf]) -> Result<Vec<String>, CommandError> {
+    let project = &std::path::absolute(project).map_err(refused)?;
     let name = project.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let Some(mut schematic) = load(project, &name, written)? else { return Ok(Vec::new()) };
     link_symbols(&mut schematic, project, &name)?;
@@ -45,21 +46,28 @@ fn load(project: &Path, name: &str, written: &[PathBuf]) -> Result<Option<Schema
     let dir = project.parent().unwrap_or(Path::new(""));
     let text = fs::read_to_string(project).map_err(refused)?;
     let files: Vec<_> = project_top_level_sheets(&text, dir, name).into_iter().map(|sheet| (dir.join(sheet.file_name), sheet.uuid)).filter(|(file, _)| file.is_file()).collect();
-    if files.is_empty() {
+    if files.is_empty() || written.is_empty() {
         return Ok(None);
     }
     let mut schematic = load_top_level_sheets(&files, name).map_err(refused)?;
-    let written: Vec<PathBuf> = written.iter().map(|file| normalize(file)).collect();
     for loaded in &mut schematic.screens {
-        if !written.contains(&normalize(&loaded.file)) {
+        if !among(written, &loaded.file) {
             loaded.file = PathBuf::new();
             *loaded.screen = Screen::new();
         }
+    }
+    if schematic.screens.iter().all(|loaded| loaded.file.as_os_str().is_empty()) {
+        return Err(CommandError::Refused("none of its sheets is among the files that the import wrote".to_owned()));
     }
     match schematic.screens.iter().find_map(|loaded| loaded.screen.load_error.as_ref()) {
         Some(failure) => Err(CommandError::Refused(failure.error.clone())),
         None => Ok(Some(schematic)),
     }
+}
+
+pub(super) fn among(written: &[PathBuf], file: &Path) -> bool {
+    let full = |path: &Path| std::path::absolute(path).map(|path| normalize(&path)).ok();
+    written.iter().any(|written| full(written) == full(file))
 }
 
 fn write_sheets(schematic: &Schematic) -> Result<(), CommandError> {

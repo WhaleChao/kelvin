@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::import_altium_finish::among;
 use super::import_any::{import_any, plain_note};
 use crate::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING};
 use crate::sch::erc::describe::Units;
@@ -203,6 +204,11 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             let result = import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
             assert!(read(&out.join("P.kicad_sch")).contains("\"Footprint\" \"Mine:R0805\""));
             assert!(result["notes"].to_string().contains("The footprint fields were not matched with the board: P.kicad_pcb cannot be read back: "), "{}", result["notes"]);
+        }),
+        ("a_sheet_that_the_import_wrote_is_known_by_its_relative_path", || {
+            let sheet = std::env::current_dir().expect("the working folder").join("out").join("P.kicad_sch");
+            assert!(among(&[PathBuf::from("out/../out/P.kicad_sch")], &sheet));
+            assert!(!among(&[PathBuf::from("out/Q.kicad_sch")], &sheet));
         }),
     ];
     crate::test_ref::run_cases(cases);

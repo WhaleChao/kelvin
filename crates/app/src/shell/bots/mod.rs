@@ -19,6 +19,7 @@ mod setup;
 pub(super) use places::install_choices;
 pub(super) mod routines;
 mod preview;
+pub(super) use preview::close as close_preview;
 mod running;
 pub(super) mod scenes;
 mod store;

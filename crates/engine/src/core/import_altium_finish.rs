@@ -2,12 +2,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::import::altium::project_files::altium_project_parameters;
 use crate::import::common::string_utils::fix_illegal_library_name_chars;
 use crate::library::footprint::footprint_names;
-use crate::library::LibraryKind;
+use crate::library::{LibraryKind, LibraryManager};
 use crate::library::tables::configured_rows;
 use crate::pcb::footprint::LibId as FootprintId;
 use crate::project::library_table::LibraryTableType;
+use crate::project::project_file::ProjectFile;
+use crate::sch::annotate::{AnnotateAlgo, AnnotateOrder, AnnotateScope, SymbolFilter};
 use crate::sch::common::LibId;
 use crate::sch::erc::library::project_environment;
 use crate::sch::field::{Field, FieldId};
@@ -15,17 +18,25 @@ use crate::sch::hierarchy::{Schematic, load_top_level_sheets, normalize, project
 use crate::sch::screen::{SchItem, Screen};
 use crate::sch::{LibSymbol, SymbolLib, write_screen, write_symbol_lib};
 
-use super::project_import::{cache_nickname, kicad_row, project_table, write_text};
+use super::commit::Commit;
+use super::design::Design;
+use super::project_import::{cache_nickname, kicad_row, project_table, write, write_text};
+use super::project_import_sch::is_altium_project;
+use super::sch_annotate::{AnnotateOptions, annotate_symbols};
 use super::{CommandError, refused};
 
 pub(super) fn finish(project: &Path, source: &Path, written: &[PathBuf]) -> Result<Vec<String>, CommandError> {
-    finish_staged(project, written).map_err(|error| CommandError::Refused(format!("Cannot finish the import of {}: {error}", source.display())))
+    finish_staged(project, source, written).map_err(|error| CommandError::Refused(format!("Cannot finish the import of {}: {error}", source.display())))
 }
 
-fn finish_staged(project: &Path, written: &[PathBuf]) -> Result<Vec<String>, CommandError> {
+fn finish_staged(project: &Path, source: &Path, written: &[PathBuf]) -> Result<Vec<String>, CommandError> {
     let project = &std::path::absolute(project).map_err(refused)?;
     let name = project.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let Some(mut schematic) = load(project, &name, written)? else { return Ok(Vec::new()) };
+    if is_altium_project(source) {
+        add_parameters(project, source)?;
+    }
+    let Some(schematic) = load(project, &name, written)? else { return Ok(Vec::new()) };
+    let mut schematic = number_power_symbols(schematic, project)?;
     link_symbols(&mut schematic, project, &name)?;
     let mut notes = Vec::new();
     let board = board_footprints(project).unwrap_or_else(|error| {
@@ -40,6 +51,43 @@ fn finish_staged(project: &Path, written: &[PathBuf]) -> Result<Vec<String>, Com
         count => Some(format!("{count} footprint fields name no library: no board or footprint library beside the schematic has their footprints")),
     });
     Ok(notes)
+}
+
+fn add_parameters(project: &Path, source: &Path) -> Result<(), CommandError> {
+    let parameters = altium_project_parameters(source);
+    if parameters.is_empty() {
+        return Ok(());
+    }
+    let mut file = ProjectFile::parse(&fs::read_to_string(project).map_err(refused)?).map_err(refused)?;
+    let mut variables = file.text_variables();
+    for (name, value) in parameters {
+        variables.entry(name.to_uppercase()).or_insert(value);
+    }
+    file.set_text_variables(&variables);
+    write(project, &file.write())
+}
+
+fn number_power_symbols(schematic: Schematic, project: &Path) -> Result<Schematic, CommandError> {
+    let Some(current) = schematic.hierarchy.first().cloned() else { return Ok(schematic) };
+    let dir = project.parent().unwrap_or(Path::new(""));
+    let mut design = Design::new(dir.to_path_buf(), Some(schematic), None, LibraryManager::for_directory(Some(dir)));
+    let mut commit = Commit::new(&mut design, None);
+    let options = AnnotateOptions {
+        scope: AnnotateScope::All,
+        order: AnnotateOrder::XPosition,
+        method: AnnotateAlgo::IncrementalByRef,
+        start_number: 0,
+        recursive: true,
+        reset: false,
+        regroup: false,
+        filter: SymbolFilter::Power,
+    };
+    if let Err(error) = annotate_symbols(&mut commit, &current, &[], &[], options) {
+        commit.revert();
+        return Err(error);
+    }
+    commit.finish();
+    Ok(design.schematic.take().expect("the design holds the schematic that it was made with"))
 }
 
 fn load(project: &Path, name: &str, written: &[PathBuf]) -> Result<Option<Schematic>, CommandError> {

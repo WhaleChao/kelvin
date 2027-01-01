@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -204,6 +205,28 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             let result = import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
             assert!(read(&out.join("P.kicad_sch")).contains("\"Footprint\" \"Mine:R0805\""));
             assert!(result["notes"].to_string().contains("The footprint fields were not matched with the board: P.kicad_pcb cannot be read back: "), "{}", result["notes"]);
+        }),
+        ("a_project_brings_its_parameters_and_numbered_power_symbols", || {
+            let project = projects("parameters", &["Two.SchDoc"]);
+            let parameters = "[Parameter1]\r\nName=PROJ_Title\r\nValue=Clock\r\n[Parameter2]\r\nName=DRAFT\r\nValue=\r\n[Parameter3]\r\nName=proj_title\r\nValue=Second\r\n";
+            fs::write(&project, read(&project) + parameters).expect("the project is written");
+            let (out, _) = run(&project, "Q");
+            let file = crate::project::project_file::ProjectFile::parse(&read(&out.join("Q.kicad_pro"))).expect("the project file parses");
+            assert_eq!(file.text_variables(), BTreeMap::from([("DRAFT".into(), String::new()), ("PROJ_TITLE".into(), "Clock".into())]));
+            let report = erc(&out, "Q");
+            assert!(!report.contains("unresolved_variable"), "{report}");
+            let text = read(&out.join("Q.kicad_sch"));
+            for reference in ["#PWR01", "#PWR02", "R1"] {
+                assert!(text.contains(&format!("\"Reference\" \"{reference}\"")) && text.contains(&format!("(reference \"{reference}\")")), "{reference}: {text}");
+            }
+            assert!(!text.contains("#PWR?"), "{text}");
+        }),
+        ("a_project_with_a_board_only_brings_its_parameters", || {
+            let folder = crate::test_ref::scratch("altium-import-board-parameters");
+            fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+            fs::write(folder.join("Two.PrjPcb"), "[Design]\r\nVersion=1.0\r\n[Document1]\r\nDocumentPath=Two.PcbDoc\r\n[Parameter1]\r\nName=Rev\r\nValue=B\r\n").expect("the project is written");
+            let (out, _) = run(&folder.join("Two.PrjPcb"), "P");
+            assert!(read(&out.join("P.kicad_pro")).contains("\"REV\": \"B\""));
         }),
         ("a_sheet_that_the_import_wrote_is_known_by_its_relative_path", || {
             let sheet = std::env::current_dir().expect("the working folder").join("out").join("P.kicad_sch");

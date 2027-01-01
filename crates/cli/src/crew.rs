@@ -9,7 +9,7 @@ use kelvin_ax::bots::{Bot, Library, Model};
 use kelvin_ax::crew::{self, Listed, Phase, Runner, Seat, Setup};
 use kelvin_ax::talk::Talk;
 
-const USAGE: &str = "usage: kelvin crew list
+pub(crate) const USAGE: &str = "usage: kelvin crew list
        kelvin crew show CREW
        kelvin crew run BOT \"JOB\" [--project PROJECT] [--full] [--talk new|some|expert]
        kelvin crew agree CREW

@@ -40,6 +40,7 @@ pub const PROGRAM_NAME: &str = "kicad-cli";
 
 pub const KELVIN_COMMANDS: &[(&str, &str)] = &[
     ("mcp", "MCP server for agents: kelvin mcp [PROJECT], or --attach [PORT] for a running app"),
+    ("crew", "manage bot crews and answer questions (kelvin crew --help)"),
     ("do", "run one script on one project without MCP, preview or checked save: kelvin do PROJECT CODE [--save] [--json] [--discard-draft]"),
     ("ax", "run agent tool calls from the shell"),
     ("api", "KiCad IPC API server: kelvin api serve FILE"),

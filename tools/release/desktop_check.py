@@ -322,6 +322,9 @@ def check_editor_actions(app, project):
 
 def new_things():
     program, cli = unpack(new_feed)
+    root = subprocess.check_output([cli, "--help"], env=env, timeout=30, text=True)
+    crew = subprocess.check_output([cli, "crew", "--help"], env=env, timeout=30, text=True)
+    assert "kelvin crew --help" in root and "kelvin crew agree CREW" in crew
     check_import(cli)
     check_chat(program)
     set_up(update={"checked": int(time.time()), "enabled": False, "install": False})

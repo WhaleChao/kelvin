@@ -67,6 +67,16 @@ fn erc(out: &Path, project: &str) -> String {
 #[test]
 fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
     let cases: &[(&str, fn())] = &[
+        ("a_sheet_parameter_reaches_the_project_and_the_later_sheet_wins", || {
+            let project = projects("sheet-parameters", &["A.SchDoc", "B.SchDoc"]);
+            for (file, by) in [("A.SchDoc", "Alice"), ("B.SchDoc", "Bob")] {
+                let parameter = format!("RECORD=41|OWNERPARTID=-1|TEXT={by}|NAME=DrawnBy");
+                fs::write(project.with_file_name(file), sheet(&[&TWO[..], &[parameter.as_str()]].concat())).expect("the sheet is written");
+            }
+            fs::write(&project, read(&project) + "[Parameter1]\r\nName=DrawnBy\r\nValue=Carol\r\n").expect("the project is written");
+            let (out, _) = run(&project, "Q");
+            assert!(read(&out.join("Q.kicad_pro")).contains("\"DRAWNBY\": \"Bob\""), "{}", read(&out.join("Q.kicad_pro")));
+        }),
         ("a_power_port_and_a_pin_on_junctions_of_collinear_wires_stay_connected", || {
             let (out, _) = run(&design("junctions").join("Two.SchDoc"), "P");
             let text = read(&out.join("P.kicad_sch"));

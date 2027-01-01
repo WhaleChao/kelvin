@@ -1,7 +1,7 @@
 // Port of KiCad 10.0.8 eeschema/sch_io/altium/sch_io_altium.cpp: LoadSchematicFile, ParseAltiumSch, ParseStorage,
 // ParseAdditional, ParseFileHeader and ParseASCIISchematic, and eeschema/sch_screen.cpp: UpdateSymbolLinks.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::io_error::IoError;
@@ -34,6 +34,7 @@ pub struct LoadedSchematic {
     pub min_wire_width: Option<i32>,
     pub min_bus_width: Option<i32>,
     pub top_level_sheets: Vec<TopLevelSheetInfo>,
+    pub text_vars: BTreeMap<String, String>,
 }
 
 fn is_binary_file(path: &Path) -> bool {
@@ -382,6 +383,7 @@ pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, 
     loader.flush_messages();
     let mut screens = std::mem::take(&mut loader.screens);
     let sheet_targets = std::mem::take(&mut loader.sheet_targets);
+    let text_vars = std::mem::take(&mut loader.text_vars);
     let mut parts = std::mem::take(&mut loader.symbol_parts);
     update_symbol_links(&mut screens, &mut parts);
     let (min_wire_width, min_bus_width) = line_widths(&screens);
@@ -400,5 +402,5 @@ pub fn load_schematic_file(path: &Path, project_dir: &Path, project_name: &str, 
 
     let mut schematic = imported_schematic(screens, sheet_screens, root_uuid, project_name);
     normalize_repeated_sheet_instances(&mut schematic);
-    Ok(LoadedSchematic { schematic, min_wire_width, min_bus_width, top_level_sheets: Vec::new() })
+    Ok(LoadedSchematic { schematic, min_wire_width, min_bus_width, top_level_sheets: Vec::new(), text_vars })
 }

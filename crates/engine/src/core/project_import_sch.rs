@@ -127,6 +127,7 @@ fn load(format: SchematicFormat, input: &Path, dir: &Path, project_name: &str, s
             Ok(Loaded {
                 sheet_names,
                 default_line_widths: (imported.min_wire_width, imported.min_bus_width),
+                text_variables: imported.text_vars.into_iter().collect(),
                 ..Loaded::of(imported.schematic)
             })
         }

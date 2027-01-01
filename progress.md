@@ -1,5 +1,19 @@
 # Progress
 
+## 1 January, report verification on fixes/036-findings
+
+The macOS sandbox rejected a symlink to Codex 0.180.0 with status 71. The same executable at its resolved path completed a turn with a local test provider. Tests for the launch path, refusing late queued edits (#338) and opening a symbol from Properties (#339) failed when their fixes were removed. All seven focused tests then passed. The first source check flagged file IO in the chat package. File reads now live in AX.
+
+The Rune replay edited and withdrew a queued message, pasted a CSV, dropped a CPL and summarized a Gerber ZIP. Invalid, binary, oversized and symlinked inputs preserved the draft. The footprint editor initially loaded the part without switching views. Replaying with a project library now opens the part. Disabling and enabling an account persisted through rescanning. Narrow Nets captures now show three rows. Six Windows 11 snapshots on Intel UHD 770 and RTX 4070 Ti showed no repeated circles. A local MCP process completed 450 open calls and 45 catalog refreshes over two idle intervals. Three DRC controls passed. Of 17 save replays, 15 passed at first and the two missing stock footprints passed with the installed KiCad libraries.
+
+A second replay opened the crew journal in two readers. The next prompt contained only the correction, and an edit after delivery failed. The first failed edit lost its text. After routing that failure through draft recovery, the same test kept the correction. Withdrawal removes the message from the thread and pending input. The local event log still records its history. Earlier versions cannot read the new revision event.
+
+I inspected the headless captures in ~/kelvin-build/036-findings/shots. The mouse and keyboard replays used Rune. At 1100 × 640, nets-1100x640.png loses the list, while fixed-1100x640.png, nets-1.5x.png and nets-2x.png keep three rows. I also checked nets-1440x940.png, fixed-1440x940.png, queue.png, edit.png, props.png, accounts-before.png and accounts-after.png. Windows captures use 1100x640.png, 1200x820.png and 1440x940.png for Intel and the same names prefixed with nv- for NVIDIA. These Windows captures use the 0.3.5 package.
+
+All 11 source checks and cargo check --workspace --all-targets --locked passed. The 56 focused tests comprise 10 app, 5 AX, 17 CLI save, 6 session, 11 MCP and batch, 3 DRC and 4 merge, routing and KiCad 11 checks. Temporary replays also exercised the journal, account persistence and manufacturing inputs. Manufacturing text goes into an editable draft, with a summary for ZIPs. Native picker interaction and a hosted Codex turn remain unverified.
+
+Open questions include Windows 10 crashes, the exact Windows 11 board and driver, the smogsens and lys files and settings, a long Mac tool disconnect, enterprise sign-in, curve handle input, website frame times and model tool choice. Automated saves that add errors still stop. No changes to format guarantees, hardware validation, telemetry, social feedback, Backplane or the deferred Docs tab.
+
 ## 1 January, changes after 0.3.5
 
 These fixes are on main, outside the published packages. [Draft recovery](docs/progress/chat-draft-recovery.md) covers #331 and #332. A failed send cannot overwrite a newer message. Recovering it from the saved file is manual when the composer already has a draft.

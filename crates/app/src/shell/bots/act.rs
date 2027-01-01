@@ -339,7 +339,10 @@ pub(super) fn attach(_: &mut State, tx: &mut Tx) {
         Ok(Some(file)) => match &mut s.bots.here {
             Here::New { project, .. } => *project = Some(file),
             _ => {
-                if let Some(chat) = chat(s) { chat.project = Some(file); }
+                if let Some(chat) = s.bots.chat() {
+                    let bot = chat.bot.clone();
+                    go(s, Here::New { bot, project: Some(file) });
+                }
             }
         },
         Ok(None) => {}

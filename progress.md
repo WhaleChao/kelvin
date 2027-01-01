@@ -1,5 +1,15 @@
 # Progress
 
+## 1 January, seven follow-up reports on fixes/036-findings
+
+An incomplete socket reply reproduced an EOF error during search. The CLI now retries interrupted reads once and treats a lost write reply as uncertain. With an explicitly requested recovery draft, a checked save that rejects a short leaves the board untouched. Both tests failed before the change and passed afterward. Search returned nothing for pathfinding and a sheet drop target for voltage drop. Search now ranks board.autoroute and kelvin.xray first. A cable query still selects calc.cable_size. Both native board tools ran locally. The model’s choice in the original session remains unknown. A scheduling replay showed that an offscreen upload ran before visible content during scrolling. The corrected queue deferred it with and without an idle deadline. Five site tests and the production build passed. GPU frame times remain unverified.
+
+On Windows 11, twelve headless StickHub captures at 1× and 2× on Intel UHD 770 and RTX 4070 Ti showed normal rendering before, during and after wheel zoom. I inspected the PNGs in ~/kelvin-build/036-findings/7win for Intel and NVIDIA at 0.1, 0.36 and 1.6 seconds, including the dark variants. A separate Microsoft Basic Render Driver capture (Microsoft-0.36.png) also looked normal. Issue #74 remains open. No Windows 10 installation or crash trace was available.
+
+Kelvin 0.3.5 and KiCad 10.0.8 found the same 352 violations and 148 unconnected items on ten Windows demo boards. All violations matched by rule, severity, UUID and position. Four unconnected endpoints differed on the unrouted mixer. KiCad itself varied across three reruns. The original smogsens and lys designs and settings remain unavailable. The Windows settings guard was already red before the first oracle run (28 December timestamp versus 24 November baseline). After each private wrapper invocation the guard produced the same timestamps. No baseline was changed.
+
+A fresh MCP process loaded the blocked track on F.Cu from (105, 105) to (125, 120) mm without changing the original file. The draft option is limited to board and schematic edits. The Mac report still needs the original long session to confirm the cause. All 23 focused Rust tests passed. The source check initially rejected a renamed regression test. Restoring its registered name brought all 11 checks back to green. The locked workspace check passed for all targets on macOS. Logs are under ~/kelvin-build/036-findings, including seven-final.log, seven-final-live.log, seven-checks2.log and seven-final-workspace.log.
+
 ## 1 January, report verification on fixes/036-findings
 
 The macOS sandbox rejected a symlink to Codex 0.180.0 with status 71. The same executable at its resolved path completed a turn with a local test provider. Tests for the launch path, refusing late queued edits (#338) and opening a symbol from Properties (#339) failed when their fixes were removed. All seven focused tests then passed. The first source check flagged file IO in the chat package. File reads now live in AX.

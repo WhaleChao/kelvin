@@ -1,5 +1,17 @@
 # Progress
 
+## 1 January 2027, editor replay and new reports
+
+Main at d099fb4470 includes #357 and #358. Before the fixes on 7676d8176f, Undo left a completed route segment in place and Snap to grid timed out after a click. On Windows the integrated tree passed all ten regular routing and editing cases, the separate seeded worker replay and all eleven source checks. The merged tree matches the tested tree. Contributor preview deployments lacked Vercel access.
+
+For #359, the unmodified case builder refused four of six Linux trials with M2.5 mounting holes. The floor was 4, 5, 6 or 10 mm. The same six trials now pass. A second run with 15 screw and two snap designs produced 34 valid, single-solid STEP files. The bore and counterbore samples on both holes passed for M1.6 through M5. One 2 mm control had insufficient lid depth for a stock screw. On a synthetic 66 × 48 × 1.6 mm board with a 3.25 mm part, ten cases built without warnings and reproduced every outside dimension given in the report. No physical case was printed.
+
+On Windows, the length field rejected mixed inches such as -1 3/8". The corrected field reads that as -34.925 mm. The extended length test passed, including a mixed fraction with no suffix in inch mode. All eleven source checks, the workspace check with all targets and 34 focused tests passed. The focused run omitted two release cases.
+
+The #342 Linux pointer replay exercised Board and Schematic at three zoom levels each in the ordinary editor, chat and Agents design view. The previous code placed all 18 pointer events within 0.007 logical pixels of the expected canvas position. That result leaves the reported COSMIC crosshair offset unexplained. Keep #342 open.
+
+The January work covers all 21 rows in the January 1 roadmap. Compare each lane against its original acceptance criteria, review the code and rerun the affected checks on the integrated tree. Keep the separate bug hunt for after integration. #359 adds a screw-joint failure on thick case floors.
+
 ## 1 January 2027, roadmap work and release hold
 
 Keep 0.3.7 unpublished. The signed packages remain in the GitHub draft targeting b79c204c6f. All 12 desktop jobs passed and the checks on main at 4db2c9336d succeeded. Downloads and the workspace version follow 0.3.6 while the release is on hold. Five site tests and the site build passed with those links restored.

@@ -6,17 +6,21 @@ const CANCELLED: u8 = 2;
 const REVOKED: &str = "Full access is off. Save the project manually.";
 
 #[derive(Clone)]
-pub struct SaveIntent(Option<Arc<AtomicU8>>);
+pub struct SaveIntent {
+    automatic: Option<Arc<AtomicU8>>,
+    new_copy: bool,
+}
 
 impl SaveIntent {
-    pub const MANUAL: Self = Self(None);
+    pub const MANUAL: Self = Self { automatic: None, new_copy: false };
+    pub const NEW_COPY: Self = Self { automatic: None, new_copy: true };
 
     pub fn automatic() -> Self {
-        Self(Some(Arc::default()))
+        Self { automatic: Some(Arc::default()), new_copy: false }
     }
 
     pub fn cancel_before_publish(&self) {
-        if let Some(state) = &self.0 { state.fetch_or(CANCELLED, Ordering::AcqRel); }
+        if let Some(state) = &self.automatic { state.fetch_or(CANCELLED, Ordering::AcqRel); }
     }
 }
 
@@ -115,7 +119,7 @@ pub fn save_with_intent(crew_dir: &Path, result: u64, to: &Path, intent: SaveInt
     if let Some(why) = journal.broken() { return Err(why.to_owned()); }
     let crew = journal.crew();
     let lead = crew.lead().ok_or("This crew has no lead.")?;
-    if let Some(state) = &intent.0 && (!crew.full_at_finish() || state.load(Ordering::Acquire) != 0) {
+    if let Some(state) = &intent.automatic && (!crew.full_at_finish() || state.load(Ordering::Acquire) != 0) {
         interrupt(&mut journal, result)?;
         return Err(REVOKED.into());
     }
@@ -124,8 +128,12 @@ pub fn save_with_intent(crew_dir: &Path, result: u64, to: &Path, intent: SaveInt
     {
         return Err("The design changed. Check the latest result before saving.".into());
     }
-    if let Some(saved) = receipt(&mut journal, intent.0.is_none())? { return Ok((saved.path, saved.result)); }
-    if intent.0.is_some() && !journal.crew().full_at_finish() { return Err(REVOKED.into()); }
+    if let Some(saved) = receipt(&mut journal, intent.automatic.is_none())?
+        && !intent.new_copy
+    {
+        return Ok((saved.path, saved.result));
+    }
+    if intent.automatic.is_some() && !journal.crew().full_at_finish() { return Err(REVOKED.into()); }
     let path = deliver_copy(&journal, to, Some(result), intent)?;
     Ok((path, result))
 }
@@ -137,14 +145,14 @@ pub fn deliver(crew_dir: &Path, to: &Path) -> Result<PathBuf, String> {
 }
 
 fn publish(stage: &Path, folder: &Path, intent: &SaveIntent) -> io::Result<()> {
-    if let Some(state) = &intent.0 {
+    if let Some(state) = &intent.automatic {
         state.compare_exchange(0, PUBLISHING, Ordering::AcqRel, Ordering::Acquire).map_err(|_| io::Error::other(REVOKED))?;
     }
     #[cfg(windows)]
     let result = fs::rename(stage, folder);
     #[cfg(not(windows))]
     let result = kelvin_engine::fs_retry::rename_new(stage, folder);
-    if let Some(state) = &intent.0 {
+    if let Some(state) = &intent.automatic {
         state.fetch_and(!PUBLISHING, Ordering::Release);
     }
     result
@@ -164,6 +172,10 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
     let mut record = if let Some(result) = result {
         let (_, docs, settings) = opened(&file)?;
         allowed(lead.seat.access, &base.docs, &docs)?;
+        if intent.new_copy {
+            may_set(lead.seat.access, &base.extra, &settings)?;
+            made::changed(&base.made, &design, Some(lead.seat.access))?;
+        }
         if base.docs == docs { return Err("The crew has not drawn anything yet.".into()); }
         Some(Saved { path: PathBuf::new(), result, docs, settings: Some(settings), pending: None })
     } else { None };
@@ -180,7 +192,7 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
         if let Some(saved) = &mut record {
             saved.pending = Some(id.clone());
             saved.path = to.join(name).join(&entry);
-            store(&receipt, saved)?;
+            if !intent.new_copy { store(&receipt, saved)?; }
             let flag = marker(&stage, &id);
             fs::File::create_new(&flag).map_err(|error| words("make", &flag, error))?;
         }
@@ -196,7 +208,7 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
             let path = folder.join(&entry);
             if let Some(saved) = &mut record && saved.path != path {
                 saved.path.clone_from(&path);
-                store(&receipt, saved)?;
+                if !intent.new_copy { store(&receipt, saved)?; }
             }
             match publish(&stage, &folder, &intent) {
                 Ok(()) => return Ok((path, record)),

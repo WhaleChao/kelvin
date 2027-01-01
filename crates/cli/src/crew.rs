@@ -13,6 +13,7 @@ pub(crate) const USAGE: &str = "usage: kelvin crew list
        kelvin crew show CREW
        kelvin crew run BOT \"JOB\" [--project PROJECT] [--full] [--talk new|some|expert]
        kelvin crew agree CREW
+       kelvin crew deliver CREW --to FOLDER   save a fresh copy and use it for future proposals
        kelvin crew full CREW on|off
        kelvin crew say CREW \"WORDS\" [--to NAME]
        kelvin crew stop CREW [NAME]
@@ -156,6 +157,15 @@ fn done(words: &[&str]) -> Result<(), String> {
         }
         ["show", id] => found(&work, id).map(|listed| show(&listed)),
         ["run", bot, job, rest @ ..] => start(&folder, work, bot, job, wish(rest)?),
+        ["deliver", id, "--to", folder] => {
+            let listed = found(&work, id)?;
+            let lead = listed.crew.lead().ok_or("This crew has no lead.")?;
+            let to = std::path::absolute(folder).map_err(|error| error.to_string())?;
+            let dir = crew::crews(&work).join(&listed.id);
+            let (path, _) = crew::save_with_intent(&dir, lead.result, &to, crew::SaveIntent::NEW_COPY)?;
+            say_line!("Saved {}. Future proposals use this copy.", path.display());
+            Ok(())
+        }
         ["agree", id] => {
             crew::agree(&work, id)?;
             carry_on(&folder, work, id)

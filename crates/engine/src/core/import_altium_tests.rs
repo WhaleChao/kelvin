@@ -97,6 +97,14 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             let text = read(&out.join("P.kicad_sch"));
             assert!(text.contains("\"Reference\" \"R1\"") && !text.contains("OTHER"));
         }),
+        ("a_schematic_that_cannot_be_read_fails_although_a_board_lies_beside_it", || {
+            let folder = design("unreadable");
+            fs::write(folder.join("Two.SchDoc"), "not an Altium file").expect("the sheet is written");
+            fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+            let out = crate::test_ref::scratch("altium-import-out");
+            assert!(import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).is_err());
+            assert!(!out.join("P.kicad_pcb").exists() && !out.join("P.kicad_pro").exists());
+        }),
         ("a_layer_without_a_kicad_layer_is_not_called_lost", || {
             assert_eq!(plain_note("Error: Unknown mapping of the Altium layer kind 'TentingTop'."), "Altium layer kind 'TentingTop' has no KiCad layer. Its drawings are on a user layer that has the Altium layer's name.");
             assert_eq!(plain_note("Error: Unknown mapping of the Altium layer 'X'."), "Error: Unknown mapping of the Altium layer 'X'.");

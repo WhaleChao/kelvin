@@ -192,7 +192,7 @@ pub fn altium_design(opened: &Path) -> Option<PathBuf> {
         return None;
     }
     if extension(opened) == "schdoc" && let Ok(listed) = opened.canonicalize() {
-        let folder = opened.parent().map(|folder| if folder.as_os_str().is_empty() { Path::new(".") } else { folder }).and_then(|folder| fs::read_dir(folder).ok());
+        let folder = fs::read_dir(opened.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new("."))).ok();
         let mut projects: Vec<_> = folder.into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| extension(path) == "prjpcb").collect();
         projects.sort();
         if let Some(project) = projects.into_iter().find(|project| altium_project_documents(project).schematics.iter().any(|sheet| Path::new(sheet).canonicalize().is_ok_and(|path| path == listed))) {
@@ -202,22 +202,24 @@ pub fn altium_design(opened: &Path) -> Option<PathBuf> {
     Some(opened.to_path_buf())
 }
 
+fn with_board(mut imported: Value, board: &Path, schematic: &Path, project: &Path) -> Result<Value, CommandError> {
+    let own = altium_project_documents(schematic).board.filter(|named| named.is_file())
+        .or_else(|| with_any_case(schematic, "pcbdoc"))
+        .is_some_and(|named| named.canonicalize().is_ok_and(|path| board.canonicalize().is_ok_and(|opened| path == opened)));
+    if !own || imported["board"].is_null() {
+        let placed = super::project_import_board::import_into_project(board, project, None, false)?;
+        imported["board"] = placed["board"].clone();
+        imported["log"] = json!(strings(&imported["log"]).chain(strings(&placed["log"])).collect::<Vec<_>>());
+    }
+    Ok(imported)
+}
+
 fn altium_pair(board: &Path, schematic: &Path, project: &Path, sch_id: Option<&str>, confined: bool) -> Result<Value, CommandError> {
     let shown = file_name(schematic);
     let mut left_out = format!("The schematic {shown} was left out: an Altium schematic names other files that can lie anywhere. Level all imports it");
     if !confined {
         match import_project(SchematicFormat::Altium, schematic, project, false, sch_id, UnmappedLayers::Keep) {
-            Ok(mut imported) => {
-                let own = altium_project_documents(schematic).board.filter(|named| named.is_file())
-                    .or_else(|| with_any_case(schematic, "pcbdoc"))
-                    .is_some_and(|named| named.canonicalize().is_ok_and(|path| board.canonicalize().is_ok_and(|opened| path == opened)));
-                if !own || imported["board"].is_null() {
-                    let placed = super::project_import_board::import_into_project(board, project, None, false)?;
-                    imported["board"] = placed["board"].clone();
-                    imported["log"] = json!(strings(&imported["log"]).chain(strings(&placed["log"])).collect::<Vec<_>>());
-                }
-                return Ok(imported);
-            }
+            Ok(imported) => return with_board(imported, board, schematic, project),
             Err(error) => left_out = format!("The schematic {shown} was left out: {error}"),
         }
     }
@@ -249,9 +251,11 @@ fn into_stage(source: Source, input: &Path, project: &Path, sch_id: Option<&str>
         },
         Source::Project(format) => {
             let sheet = Some(input).filter(|input| !confined && extension(input) == "schdoc");
-            match sheet.and_then(|sheet| ALTIUM_BOARDS.iter().find_map(|board| with_any_case(sheet, board))) {
-                Some(board) => altium_pair(&board, input, project, sch_id, confined),
-                None => import_project(format, input, project, false, sch_id, UnmappedLayers::Keep),
+            let board = sheet.and_then(|sheet| ALTIUM_BOARDS.iter().find_map(|board| with_any_case(sheet, board)));
+            let imported = import_project(format, input, project, false, sch_id, UnmappedLayers::Keep)?;
+            match board {
+                Some(board) => with_board(imported, &board, input, project),
+                None => Ok(imported),
             }
         }
     }

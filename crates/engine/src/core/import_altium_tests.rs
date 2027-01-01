@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::import_any::import_any;
+use super::import_any::{import_any, plain_note};
 
 const HEADER: &str = "|HEADER=Protel for Windows - Schematic Capture Ascii File Version 5.0\r\n";
 const TWO: [&str; 15] = [
@@ -21,6 +21,7 @@ const TWO: [&str; 15] = [
     "RECORD=29|OWNERPARTID=-1|LOCATION.X=200|LOCATION.Y=500",
     "RECORD=29|OWNERPARTID=-1|LOCATION.X=300|LOCATION.Y=500",
 ];
+const BOARD: &str = "|RECORD=Board|KIND=Protel_Advanced_PCB\r\n|RECORD=Component|ID=0|LAYER=TOP|X=100mil|Y=100mil|PATTERN=R0805|ROTATION=0|SOURCEDESIGNATOR=R1|SOURCEFOOTPRINTLIBRARY=Parts.PcbLib\r\n|RECORD=Pad|COMPONENT=0|LAYER=TOP|NAME=2|X=100mil|Y=100mil|XSIZE=50mil|YSIZE=50mil|SHAPE=RECTANGLE|HOLESIZE=0mil\r\n";
 
 fn sheet(records: &[&str]) -> String {
     records.iter().fold(HEADER.to_owned(), |text, record| text + "|" + record + "\r\n")
@@ -72,6 +73,33 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             let (out, _) = run(&projects("name-taken", &["A.SchDoc", "q.SchDoc"]), "Q");
             assert!(out.join("A.kicad_sch").is_file());
             assert_eq!(fs::read_dir(&out).unwrap().flatten().filter(|file| file.path().extension().is_some_and(|e| e == "kicad_sch")).count(), 2);
+        }),
+        ("a_schematic_brings_the_board_beside_it", || {
+            let folder = design("board-beside");
+            fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+            let (out, notes) = run(&folder.join("Two.SchDoc"), "P");
+            assert!(read(&out.join("P.kicad_pcb")).contains("(footprint \"Parts:R0805\""));
+            assert!(!notes.iter().any(|note| note.starts_with("No board was found")), "{notes:?}");
+        }),
+        ("a_schematic_that_a_project_lists_imports_that_project", || {
+            let folder = design("listed");
+            fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+            fs::write(folder.join("Main.PrjPcb"), "[Design]\r\nVersion=1.0\r\n[Document1]\r\nDocumentPath=Two.SchDoc\r\n[Document2]\r\nDocumentPath=Two.PcbDoc\r\n").expect("the project is written");
+            let (out, notes) = run(&folder.join("Two.SchDoc"), "P");
+            assert!(read(&out.join("P.kicad_pcb")).contains(":R0805\""));
+            assert!(notes.iter().any(|note| note == "Two.SchDoc belongs to Main.PrjPcb, so the whole project was imported"), "{notes:?}");
+        }),
+        ("a_project_of_the_same_name_that_does_not_list_the_schematic_is_not_imported_for_it", || {
+            let folder = projects("unlisted", &["Other.SchDoc"]).with_file_name("");
+            fs::write(folder.join("Other.SchDoc"), sheet(&["RECORD=31|SHEETSTYLE=5", "RECORD=4|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=700|TEXT=OTHER"])).expect("the sheet is written");
+            fs::write(folder.join("Two.SchDoc"), sheet(&TWO)).expect("the sheet is written");
+            let (out, _) = run(&folder.join("Two.SchDoc"), "P");
+            let text = read(&out.join("P.kicad_sch"));
+            assert!(text.contains("\"Reference\" \"R1\"") && !text.contains("OTHER"));
+        }),
+        ("a_layer_without_a_kicad_layer_is_not_called_lost", || {
+            assert_eq!(plain_note("Error: Unknown mapping of the Altium layer kind 'TentingTop'."), "Altium layer kind 'TentingTop' has no KiCad layer. Its drawings are on a user layer that has the Altium layer's name.");
+            assert_eq!(plain_note("Error: Unknown mapping of the Altium layer 'X'."), "Error: Unknown mapping of the Altium layer 'X'.");
         }),
     ];
     crate::test_ref::run_cases(cases);

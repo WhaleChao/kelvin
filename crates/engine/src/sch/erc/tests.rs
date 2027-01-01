@@ -183,7 +183,7 @@ fn erc_show_all_errors_marks_every_power_input_pin_of_an_undriven_power_net() {
 #[test]
 fn erc_and_drc_take_libraries_from_a_chained_global_table() {
     use super::library::{FootprintLink, Libraries, SymbolLookup};
-    use crate::library::footprint::load_foreign;
+    use crate::library::footprint::{load_foreign, load_foreign_set};
     use crate::pcb::drc::library_parity::{FootprintLibraries, Lookup};
     use crate::sch::common::LibId;
 
@@ -213,6 +213,8 @@ fn erc_and_drc_take_libraries_from_a_chained_global_table() {
     assert!(matches!(erc.test_footprint_link(&link("Q")), FootprintLink::NoFootprint), "ERC misses a footprint the Eagle library lacks");
     let Lookup::Foreign(row) = FootprintLibraries::with_settings(&project, Some(&settings)).lookup("E") else { panic!("DRC opens the Eagle library") };
     assert_eq!(load_foreign(&row, "P").unwrap().pads.len(), 1);
+    let set = load_foreign_set(&row, &["P".to_string(), "Q".to_string()].into());
+    assert_eq!(set.iter().map(|(name, footprint)| (name.as_str(), footprint.fpid.format(), footprint.pads.len())).collect::<Vec<_>>(), [("P", "E:P".to_string(), 1)]);
 
     let found = Libraries::with_settings(&project, true, Some(&settings)).find_symbol("S", "X");
     assert!(matches!(found, SymbolLookup::Found(_)), "ERC finds a symbol of the chained table");

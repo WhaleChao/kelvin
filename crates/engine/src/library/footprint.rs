@@ -232,6 +232,17 @@ pub fn load_foreign(row: &LibraryRow, name: &str) -> Result<Footprint, LibraryEr
     plugin_footprint(row_plugin(row)?, &row.nickname, &row.path, name)
 }
 
+pub(crate) fn load_foreign_set(row: &LibraryRow, names: &BTreeSet<String>) -> BTreeMap<String, Footprint> {
+    let Some(load) = row_plugin(row).ok().and_then(|plugin| plugin.footprints_load) else {
+        return names.iter().filter_map(|name| Some((name.clone(), load_foreign(row, name).ok()?))).collect();
+    };
+    let mut footprints = load(&row.path, names).unwrap_or_default();
+    for (name, footprint) in &mut footprints {
+        footprint.fpid = LibId { library: row.nickname.clone(), item: name.clone() };
+    }
+    footprints
+}
+
 fn search_terms(nickname: &str, info: &FootprintInfo) -> Vec<SearchTerm> {
     let mut terms = vec![
         SearchTerm::new(nickname, 4, false),

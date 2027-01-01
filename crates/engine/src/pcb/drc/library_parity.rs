@@ -8,7 +8,7 @@ use crate::font::strings::unescape_string;
 use crate::project::env_vars::Environment;
 use crate::project::user_settings_dir;
 
-use crate::library::footprint::{load_foreign, read_footprint, row_plugin};
+use crate::library::footprint::{load_foreign, load_foreign_set, read_footprint, row_plugin};
 use crate::library::tables::{add_common_settings, configured_rows};
 use crate::library::{LibraryKind, LibraryRow};
 
@@ -82,7 +82,15 @@ pub fn run(run: &mut DrcRun) -> bool {
         if lib_name.is_empty() {
             continue;
         }
-        let lookup = lookups.entry(lib_name.clone()).or_insert_with(|| libraries.lookup(lib_name));
+        let lookup = lookups.entry(lib_name.clone()).or_insert_with(|| {
+            let lookup = libraries.lookup(lib_name);
+            if let Lookup::Foreign(row) = &lookup {
+                let names = board.footprints.iter().filter(|other| other.fpid.library == *lib_name).map(|other| other.fpid.item.clone()).collect();
+                let mut loaded = load_foreign_set(row, &names);
+                cache.extend(names.into_iter().map(|name| ((lib_name.clone(), name.clone()), loaded.remove(&name))));
+            }
+            lookup
+        });
         let (code, message) = match lookup {
             Lookup::NoRow => (
                 DrcCode::LibFootprintIssues,

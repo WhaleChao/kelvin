@@ -1,8 +1,21 @@
 # Progress
 
-## 31 December, Kelvin 0.3.5
+## 1 January, Kelvin 0.3.5
 
-Release candidate based on 85aaf5edbd and #330. Saving on focus now keeps the pending deletion until its deadline. The regression uses two chats on disk. Windows regression, workspace tests, package checks, updates and publication are pending. #327 remains deferred.
+#330 originally failed on Windows when switching windows ended Undo at 4.9 seconds. The focus retry now saves without ending Undo. The Windows and Linux regression restored both chats at 4.9 seconds, removed just one at five seconds and preserved the other draft. A separate four-journal Linux replay kept only the restored chat after expiry, navigation, quit and reopen.
+
+Both full runs passed 3,132 tests and skipped 143. The second accounted for all 3,275 tests in 25 programs after the fixes. The theme scan counted file cleanup in the new test. Moving it into places/tests.rs cleared the scan. The release suite caught selection marks changing order after rotation and an empty selection layer retained after a click. Marks now return to the pool in reverse order. The test replays the same selection change on the reference sheet and still compares every layer and item handle. The three-project schematic regression passed. The printer test requires Microsoft Print to PDF. It passed on Windows in run 53056442857 and confirmed both PDFs had three pages.
+
+On the signed Mac build I inspected initial.png, switching.png, restored.png, expired.png, macos-new-paste.png, whats-new.png, sheet-select.png, mac-intro.png, mac-wizard.png and mac-board.png in ~/kelvin-build/release-0.3.5/shots. A scripted focus change kept Undo available and a restore at 4.95 seconds brought the right row back. After expiry the other three rows remained. The pasted screenshot appeared in the draft, and the PIC programmer schematic showed the selected rectangle and its handles.
+
+Apple notarized the app and disk image. The Mac MCP bundle opened the board, found parts and ran a query. On Ubuntu 22.04 the package check first mistook SPICE and accessibility strings for the root home folder. I checked all 110 binaries and libraries for the four matches and user paths. The check passed with an isolated home, and linux-board.png and linux-wizard.png showed the board and import screen. Both Linux downloads matched their build hashes.
+
+The native Mac workspace check passed for all targets and all 11 source checks passed. Windows run 53055903374 unpacked identical files from both archives but lacked the rectifier demo for package-check. Run 53064315556 supplies the demo and saves the programs before packaging. Linux passed the workspace and 11 source checks too. The connection dropped during the corpus sweep. I recovered the original process output on Instabox.
+
+The release suite passed 119 tests directly and five on focused reruns. The 303-board DRC sweep passed. For the wizard test I regenerated 31 fixtures with KiCad 10.0.8 in Debian. The Mac’s 10.0.7 had produced different ScrollWheel arcs. A grid retry had put a via ring 62 µm onto a solder pad. With full clearance, all 40 dense seeds passed and routed 622 of 622 connections. CM5 used to get five tracks and a via on GND during a scoped run. Rejecting the out-of-scope plane repair passed the same replay without changing existing copper.
+
+The routing fixes supersede the packages built from a812bb4dcc. Remaining work includes rebuilding all three, testing the final tree, signing the feed, desktop tests, upgrades and publication. #327 stays deferred.
+
 
 ## 31 December, agent questions and project merges
 

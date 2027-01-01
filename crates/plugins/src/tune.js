@@ -13,16 +13,52 @@
     const fail = (why) => bad(TARGET, why, HINT);
 
     const touches = (pad, layer) => pad.drill > 0 || layer === (pad.side === "back" ? "B.Cu" : "F.Cu");
+    const joinOverlaps = (nodes, link) => {
+      const mark = (start, group) => {
+        const queue = [start];
+        for (const i of queue) {
+          if (nodes[i].group === group) continue;
+          nodes[i].group = group;
+          for (const [j] of nodes[i].to) queue.push(j);
+        }
+      };
+      let groups = 0;
+      for (const [i, node] of nodes.entries()) if (node.group === undefined) mark(i, groups++);
+      if (groups < 2) return;
+      const contacts = [];
+      for (const [i, p] of nodes.entries()) {
+        for (const [j, a] of nodes.entries()) {
+          if (a.layer !== p.layer || a.group === p.group) continue;
+          for (const [k, length, track] of a.to) {
+            if (!track || track.xm != null || j >= k) continue;
+            const b = nodes[k], dx = b.x - a.x, dy = b.y - a.y;
+            const fraction = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+            const gap = Math.hypot(a.x + fraction * dx - p.x, a.y + fraction * dy - p.y);
+            if (gap <= p.radius + track.width / 2) contacts.push({ i, j, k, length, track, fraction, gap });
+          }
+        }
+      }
+      for (const { i, j, k, length, track, fraction, gap } of contacts.sort((a, b) => a.gap - b.gap)) {
+        if (nodes[i].group === nodes[j].group) continue;
+        mark(j, nodes[i].group);
+        link(i, j, gap + length * fraction, track);
+        link(i, k, gap + length * (1 - fraction), track);
+        if (--groups === 1) return;
+      }
+    };
     const shortest = (ends, tracks, vias) => {
       const nodes = [];
       const corners = new Map();
-      const at = (x, y, layer) => {
+      const at = (x, y, layer, diameter) => {
         const key = `${Math.round(x * 1e3)},${Math.round(y * 1e3)}`;
         const held = corners.get(key) ?? corners.set(key, []).get(key);
         const same = held.find((one) => nodes[one].layer === layer);
-        if (same !== undefined) return same;
+        if (same !== undefined) {
+          nodes[same].radius = Math.max(nodes[same].radius, diameter / 2);
+          return same;
+        }
         held.push(nodes.length);
-        return nodes.push({ x, y, layer, to: [] }) - 1;
+        return nodes.push({ x, y, layer, radius: diameter / 2, to: [] }) - 1;
       };
       const link = (a, b, length, track) => {
         nodes[a].to.push([b, length, track]);
@@ -41,10 +77,10 @@
           const share = (px * dx + py * dy) / (span * span);
           return touches(pad, track.layer) && share > 1e-6 && share < 1 - 1e-6 && Math.abs(px * dy - py * dx) / span <= Math.max(pad.w, pad.h) / 2 ? [share] : [];
         })).sort((a, b) => a - b);
-        let from = at(track.x1, track.y1, track.layer);
+        let from = at(track.x1, track.y1, track.layer, track.width);
         let done = 0;
         for (const share of [...joins, 1]) {
-          const next = share === 1 ? at(track.x2, track.y2, track.layer) : at(track.x1 + share * dx, track.y1 + share * dy, track.layer);
+          const next = share === 1 ? at(track.x2, track.y2, track.layer, track.width) : at(track.x1 + share * dx, track.y1 + share * dy, track.layer, track.width);
           if (next !== from) link(from, next, track.length * (share - done), track);
           [from, done] = [next, share];
         }
@@ -64,8 +100,8 @@
       }
       for (const via of vias) {
         const layers = via.layers.split(" ");
-        const center = at(via.x, via.y, layers[0]);
-        for (const layer of layers.slice(1)) link(center, at(via.x, via.y, layer), 0);
+        const center = at(via.x, via.y, layers[0], via.size);
+        for (const layer of layers.slice(1)) link(center, at(via.x, via.y, layer, via.size), 0);
         for (const i of loose) {
           const node = nodes[i];
           const track = node.to[0][2];
@@ -73,6 +109,7 @@
           if (distance > 0 && distance <= (via.size + track.width) / 2 && layers.includes(node.layer)) link(center, i, distance);
         }
       }
+      joinOverlaps(nodes, link);
       const inner = nodes.length;
       const [start, goal] = ends.map((pad) => {
         const own = nodes.push({ to: [] }) - 1;
@@ -157,42 +194,100 @@
       return Math.abs(a.length - b.length);
     };
 
+    const shortcuts = (path, holes, mismatch) => {
+      const joins = (x, y, t) => (x === t.x1 && y === t.y1) || (x === t.x2 && y === t.y2);
+      const options = [[], []];
+      for (let i = 0; i + 1 < path.length; i++) {
+        const first = path[i];
+        if (first.xm != null) continue;
+        const second = path[i + 1];
+        const vias = [];
+        const reverse = joins(first.x1, first.y1, second);
+        const from = reverse ? [first.x2, first.y2] : [first.x1, first.y1];
+        let [x, y] = reverse ? [first.x1, first.y1] : [first.x2, first.y2];
+        let length = first.length;
+        for (let j = i + 1; j < path.length; j++) {
+          const t = path[j];
+          if (t.width !== first.width || t.xm != null || !joins(x, y, t)) break;
+          if (t.layer !== path[j - 1].layer) {
+            const hole = holes.find(v => v.x === x && v.y === y);
+            if (!hole) break;
+            vias.push(hole.id);
+          }
+          [x, y] = x === t.x1 && y === t.y1 ? [t.x2, t.y2] : [t.x1, t.y1];
+          length += t.length;
+          if (t.layer !== first.layer) continue;
+          const dx = Math.abs(x - from[0]), dy = Math.abs(y - from[1]);
+          const saving = length - Math.max(dx, dy) - (Math.SQRT2 - 1) * Math.min(dx, dy);
+          if (saving <= 0.01 || saving >= 2 * mismatch) continue;
+          const list = options[vias.length ? 1 : 0];
+          const miss = Math.abs(mismatch - saving);
+          if (list.length === 3 && list[2].miss <= miss) continue;
+          const similar = list.findIndex(c => Math.abs(c.i - i) + Math.abs(c.j - j) <= 2);
+          if (similar >= 0 && list[similar].miss <= miss) continue;
+          if (similar >= 0) list.splice(similar, 1);
+          list.push({ i, j, vias: [...vias], from, to: [x, y], miss });
+          list.sort((a, b) => a.miss - b.miss);
+          if (list.length > 3) list.pop();
+        }
+      }
+      return options.flat().sort((a, b) => a.miss - b.miss);
+    };
+
     const retryPair = (names, ends, now, vias, within_mm) => {
       let why;
-      const tracks = names.flatMap(tracksOf);
-      const holes = vias.filter(v => names.includes(v.net));
+      const [long, short] = [...names].sort((a, b) => now.get(b).length - now.get(a).length);
+      const tracks = tracksOf(long);
+      const holes = vias.filter(v => v.net === long);
       const copper = [...tracks, ...holes];
       const reject = (reason) => { why = reason; return false; };
       const trial = k.attempt(() => {
-        if (copper.some(t => t.locked)) return reject("the pair contains locked copper");
+        if (copper.some(t => t.locked)) return reject(long + " contains locked copper");
         const refill = k.find({ kind: "zone", fields: ["id"], limit: 1 }).length > 0;
         if (refill) k.apply("zone.fill", {});
-        const initial = copperState({ tracesOnly: true });
-        if (!initial.complete || names.some(net => initial.nets[net])) return reject("check the pair for opens and complete DRC first");
+        const initial = copperState();
+        const open = names.find(net => initial.nets[net]);
+        if (open) return reject(open + " has " + initial.nets[open] + " open connections");
+        if (initial.blocked) return reject(initial.blocked);
         const support = refill && ground(tracks);
+        const mate = tracksOf(short);
+        const reference = refill && ground(mate);
+        const check = () => {
+          const next = tracksOf(long);
+          const nextVias = viasOf(long);
+          const path = shortest(ends.get(long), next, nextVias);
+          if (!path) return reject("no path between the selected pads on " + long);
+          const paths = new Map([[long, path], [short, now.get(short)]]);
+          if (round(skew(paths)) >= round(skew(now))) return reject("the new route did not reduce skew");
+          if (nextVias.length > holes.length) return reject("the new route added vias on " + long);
+          const min = Math.min(...tracks.map(t => t.width));
+          if (next.some(t => t.width < min)) return reject("the new route narrowed a trace on " + long);
+          if (refill) {
+            k.apply("zone.fill", {});
+            const after = ground(next);
+            if (after.fraction > support.fraction + 1e-9 || after.missing > support.missing + 1e-6 || ground(mate).missing > reference.missing + 1e-6) {
+              return reject("the new route lost adjacent ground coverage");
+            }
+          }
+          const problem = initial.regression(copperState());
+          return problem ? reject(problem) : paths;
+        };
+        const route = now.get(long).tracks;
+        for (const { i, j, vias, from, to } of shortcuts(route, holes, skew(now))) {
+          const trial = k.attempt(() => {
+            k.apply("item.delete", { ids: route.slice(i, j + 1).map(t => t.id).concat(vias) });
+            k.apply("board.route", { from: from.map(nm), to: to.map(nm), layer: route[i].layer, net: long, width: nm(route[i].width) });
+            return check();
+          });
+          if (trial.ok) return trial.value;
+        }
         k.apply("item.delete", { ids: copper.map(t => t.id) });
         const layers = [...new Set(tracks.map(t => t.layer))];
-        const route = k.apply("board.autoroute", { nets: names, pairs: true, shove: false, layers, skew: nm(within_mm), max_seconds: 10 }).output[0];
-        if (!route.connections || route.routed !== route.connections) return reject("the new route left a gap");
-        const nextVias = viasOf().filter(v => names.includes(v.net));
-        const next = new Map(names.map(net => [net, tracksOf(net)]));
-        const paths = new Map(names.map(net => [net, shortest(ends.get(net), next.get(net), nextVias.filter(v => v.net === net))]));
-        if (names.some(net => !paths.get(net)) || round(skew(paths)) >= round(skew(now))) return reject("the new route did not reduce skew");
-        const longest = Math.max(...names.map(net => paths.get(net).length));
-        if (longest > Math.max(...names.map(net => now.get(net).length)) || nextVias.length > holes.length) return reject("the new route extended the longest path or added vias");
-        for (const net of names) {
-          const min = Math.min(...tracks.filter(t => t.net === net).map(t => t.width));
-          if (next.get(net).some(t => t.width < min)) return reject("the new route narrowed a trace");
-        }
-        if (refill) {
-          k.apply("zone.fill", {});
-          const after = ground([...next.values()].flat());
-          if (after.fraction > support.fraction + 1e-9 || after.missing > support.missing + 1e-6) {
-            return reject("the new route lost adjacent ground coverage");
-          }
-        }
-        if (!initial.accepts(copperState({ tracesOnly: true }))) return reject("the new route failed the connectivity or DRC comparison");
-        return paths;
+        const stub = Math.max(0, mate.reduce((total, t) => total + t.length, 0) - now.get(short).length);
+        const result = k.apply("board.autoroute", { nets: [long], keep_nets: [short], pairs: true, shove: false, layers, skew: nm(within_mm + stub), max_seconds: 3 }).output[0];
+        if (result.stopped) return reject(long + " retry stopped (" + result.stopped + "), original copper retained");
+        if (!result.connections || result.routed !== result.connections) return reject(long + " routed " + result.routed + " of " + result.connections + " connections");
+        return check();
       });
       if (trial.ok) return trial;
       return { ok: false, why: trial.error ? String(trial.error.cause ?? trial.error.message) : why };
@@ -215,21 +310,40 @@
       }
       const busy = new Set();
       const vias = viasOf();
-      const ends = new Map(names.map((net) => {
+      const choices = new Map(names.map((net) => {
         const on = [...k.find({ kind: "pad", net, fields: ["ref", "pad", "net", "x", "y", "w", "h", "drill", "side"], limit: EVERY })].filter((pad) => pad.net === net);
         const listed = on.map((pad) => `${pad.ref}.${pad.number}`);
         if (between) {
           const picked = between.map((end) => [].concat(end).map((one) => on[listed.indexOf(one)] ?? on.find((pad) => pad.ref === one)).find(Boolean));
           if (picked.includes(undefined)) throw fail(`${net} has the pads ${listed.join(", ")}, and between names others`);
-          return [net, picked];
+          return [net, [{ picked }]];
         }
         if (on.length < 2 || on.length > 12) throw fail(`${net} has the pads ${listed.join(", ")}; between: ["REF", "REF"] says which two ends to measure`);
-        if (on.length === 2) return [net, on];
+        if (on.length === 2) return [net, [{ picked: on, length: 0 }]];
         busy.add(net);
         const tracks = tracksOf(net);
         const routes = on.flatMap((one, at) => on.slice(at + 1).map((other) => ({ picked: [one, other], length: shortest([one, other], tracks, vias.filter((via) => via.net === net))?.length ?? -1 })));
-        return [net, routes.sort((a, b) => b.length - a.length)[0].picked];
+        return [net, routes.sort((a, b) => b.length - a.length)];
       }));
+      const ends = new Map(names.map(net => [net, choices.get(net)[0].picked]));
+      for (const net of names) {
+        const mate = partnerOf(net, names);
+        if (!mate || !(busy.has(net) || busy.has(mate))) continue;
+        let best = -1;
+        for (const a of choices.get(net)) {
+          for (const b of choices.get(mate)) {
+            if (a.length < 0 || b.length < 0 || a.length + b.length <= best) continue;
+            const [from, to] = a.picked;
+            const [first, last] = b.picked;
+            const forward = from.ref === first.ref && to.ref === last.ref;
+            if (!forward && !(from.ref === last.ref && to.ref === first.ref)) continue;
+            best = a.length + b.length;
+            ends.set(net, a.picked);
+            ends.set(mate, forward ? b.picked : [last, first]);
+          }
+        }
+        if (best < 0) throw fail("no matching connected endpoints for " + net + " and " + mate + "; use between to specify both ends");
+      }
       const measure = (net, tracks = tracksOf(net)) => shortest(
         ends.get(net),
         tracks,

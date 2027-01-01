@@ -212,6 +212,7 @@ pub(super) struct Reports {
 
 #[derive(Debug, Clone)]
 pub(super) struct Held {
+    pub(super) limit: (Option<std::time::Instant>, bool),
     pending: Option<std::sync::Arc<super::Autorouted>>,
     reports: Reports,
 }
@@ -219,6 +220,7 @@ pub(super) struct Held {
 impl Engine {
     pub(super) fn held_routes(&self) -> Held {
         Held {
+            limit: self.run_job.route_limit(),
             pending: self.pending_autoroute.clone(),
             reports: self.autoroute_reports.clone(),
         }

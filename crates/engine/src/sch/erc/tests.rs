@@ -182,8 +182,10 @@ fn erc_show_all_errors_marks_every_power_input_pin_of_an_undriven_power_net() {
 
 #[test]
 fn erc_and_drc_take_libraries_from_a_chained_global_table() {
-    use super::library::{Libraries, SymbolLookup};
+    use super::library::{FootprintLink, Libraries, SymbolLookup};
+    use crate::library::footprint::load_foreign;
     use crate::pcb::drc::library_parity::{FootprintLibraries, Lookup};
+    use crate::sch::common::LibId;
 
     let folder = crate::test_ref::scratch("chained-global-table");
     let (settings, stock, project) = (folder.join("settings"), folder.join("stock"), folder.join("project"));
@@ -196,6 +198,21 @@ fn erc_and_drc_take_libraries_from_a_chained_global_table() {
         std::fs::write(settings.join(file), table(kind, "KiCad", "Table", &stock.join(file).to_string_lossy().replace('\\', "/"))).unwrap();
     }
     std::fs::write(stock.join("S.kicad_sym"), "(kicad_symbol_lib (version 20251024) (generator \"kicad_symbol_editor\") (symbol \"X\"))\n").unwrap();
+
+    std::fs::write(project.join("E.lbr"), r##"<?xml version="1.0" encoding="utf-8"?>
+<eagle version="9.6.2"><drawing><layers><layer number="1" name="Top" color="4" fill="1"/><layer number="94" name="Symbols" color="4" fill="1"/></layers><library><packages><package name="P"><smd name="1" x="0" y="0" dx="1" dy="1" layer="1"/></package></packages><symbols><symbol name="S"><pin name="A" x="0" y="0" length="short"/></symbol></symbols><devicesets><deviceset name="X"><gates><gate name="G$1" symbol="S" x="0" y="0"/></gates><devices><device name="" package="P"><connects><connect gate="G$1" pin="A" pad="1"/></connects><technologies><technology name=""/></technologies></device></devices></deviceset></devicesets></library></drawing></eagle>
+"##).unwrap();
+    let local = project.join("E.lbr").to_string_lossy().replace('\\', "/");
+    std::fs::write(project.join("sym-lib-table"), table("sym_lib_table", "E", "EAGLE", &local)).unwrap();
+    std::fs::write(project.join("fp-lib-table"), table("fp_lib_table", "E", "Eagle", &local)).unwrap();
+
+    let mut erc = Libraries::with_settings(&project, true, Some(&settings));
+    let link = |item: &str| LibId { lib_nickname: "E".into(), item_name: item.into() };
+    assert!(matches!(erc.find_symbol("E", "X"), SymbolLookup::Found(_)), "ERC finds a symbol of an Eagle library");
+    assert!(matches!(erc.test_footprint_link(&link("P")), FootprintLink::Found), "ERC finds a footprint of an Eagle library");
+    assert!(matches!(erc.test_footprint_link(&link("Q")), FootprintLink::NoFootprint), "ERC misses a footprint the Eagle library lacks");
+    let Lookup::Foreign(row) = FootprintLibraries::with_settings(&project, Some(&settings)).lookup("E") else { panic!("DRC opens the Eagle library") };
+    assert_eq!(load_foreign(&row, "P").unwrap().pads.len(), 1);
 
     let found = Libraries::with_settings(&project, true, Some(&settings)).find_symbol("S", "X");
     assert!(matches!(found, SymbolLookup::Found(_)), "ERC finds a symbol of the chained table");

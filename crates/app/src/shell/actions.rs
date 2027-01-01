@@ -81,7 +81,7 @@ impl State {
                 self.ui.query = TextEdit::new(if a == Action::Find { "@" } else { "" });
                 self.ui.palette_index = 0;
                 crate::dialogs::remember(self);
-                self.palette.form = None;
+                palette::change_form(self, |s| s.palette.form = None);
             }
             Action::TogglePanels => dock::toggle_focus(self, dock::via_of(self)),
             Action::ToggleLayers | Action::ToggleHierarchy => dock::files::in_design(self, true, |s| dock::toggle(s, dock::Side::Left, dock::via_of(s))),

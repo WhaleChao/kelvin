@@ -148,8 +148,10 @@ impl State {
             stand_in: None,
         };
         self.viewer3d.models_panel = Some(Box::new(panel));
-        self.palette.form = None;
-        self.ui.palette_open = false;
+        crate::shell::palette::change_form(self, |s| {
+            s.palette.form = None;
+            s.ui.palette_open = false;
+        });
     }
 
     pub fn open_document_models(&mut self) {

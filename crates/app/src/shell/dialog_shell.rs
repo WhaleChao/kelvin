@@ -163,6 +163,50 @@ pub fn dialog_with(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: 
     }).children(layer)
 }
 
+pub const DOCK_WIDTH: f32 = 400.0;
+
+pub fn docked(s: &State, window: [f32; 2], spec: Spec, body: Body, footer: Footer) -> El {
+    let c = &s.theme.c;
+    let width = DOCK_WIDTH.min(window[0]);
+    let canvas = rune::memo::layout(&format!("canvas{}", s.ui.view.canvas()));
+    let top = canvas.map_or(BAR_H, |rect| rect[1]);
+    let height = canvas.map_or(window[1] - top, |rect| rect[3]).clamp(0.0, (window[1] - top).max(0.0));
+    let close = spec.close;
+    let mut layer = Vec::new();
+    let mut actions = None;
+    let fill = |content: El| col().key("dialog-body").w_full().grow(1.0).min_h(0.0).child(content);
+    let body = match body {
+        Body::Scroll(content) => col().key("dialog-body").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content),
+        Body::Fill(content) => fill(content),
+        Body::FillWithHeaderActions { content, actions: buttons } => {
+            actions = Some(buttons);
+            fill(content)
+        }
+        Body::Pinned(content, below) => col().key("dialog-body").w_full().grow(1.0).min_h(0.0)
+            .child(col().w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(FADE).child(content))
+            .child(below),
+    };
+    let panel = col()
+        .key(spec.key)
+        .pin(None, Some(top), Some(0.0), None)
+        .size(width, height)
+        .hit()
+        .fill(c.raised)
+        .border_sides([0.0, 0.0, 0.0, 0.5], c.rule)
+        .role("region")
+        .label(spec.title.clone())
+        .transition(motion::at_once())
+        .child(
+            col().key(spec.content)
+                .w_full()
+                .h_full()
+                .child(header(c, spec.title, spec.subject, close, actions))
+                .child(body)
+                .child(foot(s, footer, width, &mut layer)),
+        );
+    el().key("palette-dock").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(panel).children(layer)
+}
+
 fn header(c: &Colors, title: String, subject: Option<String>, close: Option<fn(&mut State)>, actions: Option<El>) -> El {
     let name = text(title.clone()).font(ty::BODY_STRONG).color(c.ink).truncate().help_when_truncated(title);
     let named = subject.map(|subject| text(subject.clone()).key("dialog-subject").font(ty::LABEL).color(c.ink_muted).truncate().help_when_truncated(subject));

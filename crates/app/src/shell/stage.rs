@@ -461,7 +461,7 @@ impl State {
     }
 
     fn dialog_rect(&self) -> Option<[f64; 4]> {
-        self.palette.form.as_ref().filter(|f| self.ui.palette_open && f.dialog.is_some())?;
+        self.palette.form.as_ref().filter(|f| self.ui.palette_open && f.dialog.is_some() && !super::palette::docked_form(self))?;
         let ([w, h], [window_w, window_h]) = (rune::memo::layout_size("palette")?, rune::memo::layout_size("shell")?);
         let (x, y) = (f64::from(window_w - w) / 2.0, f64::from(window_h * super::palette::DIALOG_TOP));
         Some([x, y, x + f64::from(w), y + f64::from(h)])

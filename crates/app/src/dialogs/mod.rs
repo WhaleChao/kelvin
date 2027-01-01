@@ -153,6 +153,7 @@ pub struct Dialog {
     pub buttons: &'static [Button],
     pub default: Option<usize>,
     pub modeless: bool,
+    pub beside: bool,
     pub selection: bool,
     pub load: fn(&State, &mut Form),
     pub closed: fn(&mut State, &Values),
@@ -175,6 +176,7 @@ impl Dialog {
         buttons: &[],
         default: None,
         modeless: false,
+        beside: false,
         selection: false,
         load: |_, _| {},
         closed: |_, _| {},
@@ -271,6 +273,20 @@ pub fn title_key(form: &Form) -> String {
 }
 
 pub fn open(s: &mut State, dialog: &'static Dialog) {
+    let next_ids: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
+    if crate::shell::palette::docked_form(s)
+        && let Some(open) = s.palette.form.as_ref()
+    {
+        if open.dialog.is_some_and(|open| std::ptr::eq(open, dialog)) && open.ids == next_ids {
+            return;
+        }
+        if crate::shell::palette::dirty(open) {
+            let subject = open.subject.split(" \u{b7} ").next().filter(|part| !part.is_empty()).unwrap_or(open.title);
+            s.say(Kind::Refusal { near: None }, format!("Save or cancel the changes to {subject} first"), dialog.title);
+            if let Some(form) = &mut s.palette.form { form.focus_requested = true; }
+            return;
+        }
+    }
     let Some(form) = Form::of_dialog(s, dialog) else { return };
     if dialog.selection && form.ids.is_empty() {
         s.say(Kind::Refusal { near: None }, dialog.title, "Select the items first.");
@@ -294,8 +310,12 @@ pub(crate) fn show(s: &mut State, dialog: &'static Dialog, mut form: Form) {
         form.restore(saved);
     }
     (dialog.load)(s, &mut form);
-    s.ui.palette_open = true;
-    s.palette.form = Some(form);
+    form.loaded = crate::shell::palette::form_rebase::inputs(&form);
+    form.stamp = s.engine.as_ref().map(kelvin_engine::core::Engine::stamp);
+    crate::shell::palette::change_form(s, |s| {
+        s.ui.palette_open = true;
+        s.palette.form = Some(form);
+    });
     form::check(s);
     sch::assign_netclass::sync_highlight(s);
 }

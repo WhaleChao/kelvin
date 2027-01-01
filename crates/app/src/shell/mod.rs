@@ -1404,7 +1404,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         tx.animated();
     }
     frame::sync_window(s, tx, now); whats_new::finish(s, tx);
-    finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding || panned
+    palette::form_rebase::poll(s, tx) || finished || opened || connected || copied || checked || versioned || asked || built || called || ticked || detailed || tooled || flashed || gerbers || toasts_expired || inspected || sliding || panned
 }
 
 fn chrome_stop(region: El, rank: i32) -> El {

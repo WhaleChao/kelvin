@@ -740,7 +740,7 @@ fn slot_with_cursor(index: usize, cursor: Cursor) -> El {
                 return;
             }
             let window = e.window();
-            let at = if s.tools.active.is_none() && s.tools.select.at_rest() && matches!(s.ui.view, View::Board | View::Schematic) {
+            let at = if !s.bots.shown && s.tools.active.is_none() && s.tools.select.at_rest() && matches!(s.ui.view, View::Board | View::Schematic) {
                 let [x, y, ..] = super::frame::Frame::of(s, s.ui.window_size).focus_rect(s);
                 [window.x - x, window.y - y]
             } else {

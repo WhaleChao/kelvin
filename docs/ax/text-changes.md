@@ -101,3 +101,7 @@ One line per pin of `xtask/checks/agent-text-hash.txt`: the new hash, then the r
 2026-12-31 b8bdca1058f5202d41387642611c17455bb2be62eb58023207444c24f49e6b58 tells agents to keep pair routing on and use the assigned width for both legs during retries.
 
 2026-12-31 7e7a61075531e98f7c3f070ee275ea4135dfc668bf30f6b6eb50209257913c23 shows agents how to retry both legs of a differential pair when one takes a detour. Ordinary tuning still adds folds.
+
+2027-01-01 4c06d61a6306b2c9f297ec3fc767e68b09f4ad65a816e8d4331e6d65dc50cbaa directs agents to board.autoroute for pathfinding and kelvin.xray for voltage drop before they write their own solvers.
+
+2027-01-01 722408bff83fb6aef1d5a7a47274666fb706089275ca26b7659ae5f281916ff2 keeps pathfinding and voltage drop discoverable alongside routing and repair instructions.

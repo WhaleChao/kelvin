@@ -196,6 +196,27 @@ fn filled_task_conflicts() {
     let changed = |end, corner| [(path.clone(), text.replace("(end 10 0)", end).replace("(xy 2 0)", corner))].into();
     let proposed = changed("(end 12 0)", "(xy 4 0)");
     let base = changed("(end 11 0)", "(xy 2 0)");
+    let moved = changed("(end 11 0)", "(xy 4 0)");
+    let Prepared::Ready(draft) = task_merge::prepare(&mut engine, &base, &moved, &Default::default(), None).unwrap() else { panic!() };
+    assert_eq!(task_merge::snapshot(&engine).unwrap(), live);
+    engine.commit_parked(draft, "separate edits", crate::core::Author::Human).unwrap();
+    let saved = &task_merge::snapshot(&engine).unwrap()[path];
+    assert!(saved.contains("(end 10 0)") && saved.contains("(xy 4 0)") && !saved.contains("(xy 3 1)"), "{saved}");
+    let mut engine = Engine::open(&dir.path().join("b.kicad_pcb")).unwrap();
+    let without = |end| {
+        let mut board = text.replace("(end 10 0)", end);
+        let span = crate::sexpr::parse(&board).unwrap().child("zone").unwrap().span.clone();
+        board.replace_range(span, "");
+        [(path.clone(), board)].into()
+    };
+    let Prepared::Ready(removed) = task_merge::prepare(&mut engine, &base, &without("(end 11 0)"), &Default::default(), None).unwrap() else { panic!() };
+    engine.commit_parked(removed, "remove the zone", crate::core::Author::Human).unwrap();
+    let bare = task_merge::snapshot(&engine).unwrap();
+    assert!(bare[path].contains("(end 10 0)") && !bare[path].contains("(zone "));
+    let Prepared::Ready(added) = task_merge::prepare(&mut engine, &without("(end 11 0)"), &moved, &Default::default(), None).unwrap() else { panic!() };
+    engine.commit_parked(added, "add the zone", crate::core::Author::Human).unwrap();
+    assert_eq!(&task_merge::snapshot(&engine).unwrap()[path], saved);
+    let mut engine = Engine::open(&dir.path().join("b.kicad_pcb")).unwrap();
     let blocked = task_merge::prepare(&mut engine, &base, &proposed, &Default::default(), None).err().expect("a known zone blocker precedes the line conflict");
     assert!(blocked.contains("b.kicad_pcb") && blocked.contains("zone"), "{blocked}");
     let base = changed("(end 11 0)", "(xy 1 0)");

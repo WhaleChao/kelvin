@@ -99,6 +99,7 @@ pub fn prepare(engine: &mut Engine, base: &Snapshot, proposed: &Snapshot, choice
     };
     let mut merged = Snapshot::new();
     let mut zone_choices = Vec::new();
+    let mut refill = Vec::new();
     for (path, text) in base {
         if text == &proposed[path] {
             continue;
@@ -107,7 +108,7 @@ pub fn prepare(engine: &mut Engine, base: &Snapshot, proposed: &Snapshot, choice
         if path.extension().is_some_and(|ext| ext == "kicad_pcb") && ours[path] != *text && ours[path] != proposed[path]
             && [text, &ours[path], &proposed[path]].iter().any(|board| board.contains("(filled_polygon") || board.contains("(fill_segments"))
         {
-            restore_fills(&ours[path], &mut joined.text).map_err(|why| format!("{}: {why} Ask the bot to redo the zone edit on the current board.", path.display()))?;
+            restore_fills(&ours[path], &proposed[path], &mut joined.text, joined.clashes.is_empty(), &mut refill).map_err(|why| format!("{}: {why} Ask the bot to redo the zone edit on the current board.", path.display()))?;
             zone_choices.extend(joined.open_clashes().filter(|clash| clash.kind == "zone").map(|clash| (path.clone(), clash.clone())));
         }
         conflicts.extend(joined.clashes.into_iter().filter(|c| c.taken.is_none()).map(|c| (path.clone(), c)));
@@ -169,6 +170,12 @@ pub fn prepare(engine: &mut Engine, base: &Snapshot, proposed: &Snapshot, choice
             return Err("Task merge cannot create sheets".into());
         }
         let changed = configured || actual != ours;
+        if !refill.is_empty() {
+            let applied = engine.extend_draft(&mut draft, &[Call { command: "zone.fill_selected".into(), args: json!({ "zones": refill }) }]).map_err(|e| e.to_string())?;
+            if applied.output.iter().filter_map(|row| row["filled"].as_array()).flatten().count() != refill.len() {
+                return Err("Could not refill every changed copper zone.".into());
+            }
+        }
         if changed && draft.damages_zones() {
             let refill = engine.refill_damaged(&mut draft, &crate::progress_reporter::ProgressReporter::default()).map_err(|e| e.to_string())?;
             if !refill.left_stale.is_empty() {
@@ -229,19 +236,29 @@ fn items<'a>(root: &sexpr::List<'a>, text: &'a str) -> Result<BTreeMap<&'a str, 
     Ok(items)
 }
 
-fn restore_fills(ours: &str, merged: &mut String) -> Result<(), String> {
-    const BLOCKED: &str = "The bot changed a copper zone while you edited this filled board.";
+fn restore_fills(ours: &str, proposed: &str, merged: &mut String, disjoint: bool, refill: &mut Vec<String>) -> Result<(), String> {
     let zones = |text: &str| {
         let root = sexpr::parse(text).map_err(|e| e.to_string())?;
-        Ok::<_, String>(root.children().filter(|item| item.name() == "zone").map(|item| item.span.clone()).collect::<Vec<_>>())
+        let mut zones = BTreeMap::new();
+        for zone in root.children().filter(|item| item.name() == "zone") {
+            let id = zone.child("uuid").and_then(|u| u.atom(0)).ok_or("A copper zone has no UUID.")?;
+            if zones.insert(id.raw.to_owned(), zone.span.clone()).is_some() {
+                return Err(format!("Duplicate copper zone {}", id.raw));
+            }
+        }
+        Ok::<_, String>(zones)
     };
-    let live = zones(ours)?;
-    let joined = zones(merged)?;
-    if live.len() != joined.len() {
-        return Err(BLOCKED.into());
-    }
-    for (source, target) in live.into_iter().zip(joined).rev() {
-        let zone = &ours[source];
+    let mut live = zones(ours)?;
+    let theirs = zones(proposed)?;
+    let mut joined: Vec<_> = zones(merged)?.into_iter().collect();
+    joined.sort_unstable_by_key(|(_, span)| span.start);
+    let blocked = |id: &str| format!("The bot changed copper zone {id} while you edited this filled board.");
+    for (id, target) in joined.into_iter().rev() {
+        let source = live.remove(&id);
+        let zone = match source.as_ref() {
+            Some(span) => &ours[span.clone()],
+            None => &proposed[theirs.get(&id).ok_or_else(|| blocked(&id))?.clone()],
+        };
         let root = sexpr::parse(zone).map_err(|e| e.to_string())?;
         let mut stripped = String::new();
         let mut start = 0;
@@ -250,10 +267,19 @@ fn restore_fills(ours: &str, merged: &mut String) -> Result<(), String> {
             start = fill.span.end;
         }
         stripped.push_str(&zone[start..]);
-        if stripped != merged[target.clone()] {
-            return Err(BLOCKED.into());
+        if source.is_some() && stripped == merged[target.clone()] {
+            merged.replace_range(target, zone);
+        } else if !disjoint {
+            return Err(blocked(&id));
+        } else if start != 0 || theirs.get(&id).is_some_and(|span| {
+            let other = &proposed[span.clone()];
+            other.contains("(filled_polygon") || other.contains("(fill_segments")
+        }) {
+            refill.push(id);
         }
-        merged.replace_range(target, zone);
+    }
+    if !disjoint && let Some(id) = live.keys().next() {
+        return Err(blocked(id));
     }
     Ok(())
 }

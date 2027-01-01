@@ -1,5 +1,17 @@
 # Progress
 
+## Saved projects, fabrication, ERC and pair repair, 1 January
+
+PR #315 on 035-agent-tools. Reproduced two incorrect project creation reports through MCP. The new project guard refuses a legacy .brd before writing. The CLI uses the returned list of created files and keeps keyed retries idempotent. ERC now reserves PWR_FLAG for a verified supply with no power output pin. Readback and package checks use the drill header and then the filename suffix. NPTH-demo-PTH.drl previously failed validation and all three plated holes came back unplated without the header.
+
+Pair tuning now matches the same two components on both nets, keeps the shorter leg and tries local shortcuts before replacing the longer trace. A rejected route restores the prior timer. Copper and label trials request uncapped rule results and still refuse incomplete comparisons. On /SS_C1_R2 the negative leg now reaches U23 like the positive leg. Its measured length is 48.919 mm instead of 39.679 mm to U21.
+
+The original regression cases failed before the changes in results/red5.log, red6.log and red7.log under output/pcbench/pd-hub-leg-repair in the main checkout. On Linux, d940151030 passed all 117 AX, 77 CLI and 210 plugin tests, the six source checks and the MCP text pin. The 21 changed source files matched the tested copy. The independent agent server probe measured 11,582 tool bytes and 1,210 instruction bytes.
+
+On the same Meridian board, previewing 20 pairs kept five repairs instead of zero. Median command time fell from 10.11 s to 3.06 s. Two local searches timed out and rolled back. All 20 commands returned a result. After saving, full copper mismatch fell from 227.28 to 221.83 mm and via count from 191 to 183. Shorter legs stayed unchanged. KiCad 10.0.8 reported zero errors, opens or schematic mismatches.
+
+Remaining work includes the 17 pairs still above 0.5 mm, ground coverage, spacing and the original fab findings. No improved pair reached 0.1 mm. On three older cases the fixed short leg retained two improvements where replacing both legs previously retained three. The latest test is a replay, without a fresh design or new token and cost measurements.
+
 ## 31 December, agent questions and project merges
 
 #326 adds Antigravity and Grok Build to the agent bar and Chief after permission in Accounts. Both installed CLIs answered ACP initialization. Antigravity accepted a model selection. Grok requested sign-in. Local stand-ins completed eight turns across both programs, the editor and Chief. No paid or authenticated model turn ran.

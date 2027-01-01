@@ -136,6 +136,33 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             assert!(read(&out.join("Top.kicad_sch")).contains("\"Sheetfile\" \"q.kicad_sch\""));
             assert!(read(&out.join("q.kicad_sch")).contains("\"R1\""));
         }),
+        ("both_instances_of_a_repeated_sheet_survive_the_save", || {
+            let project = projects("repeated", &["Two.SchDoc", "Top.SchDoc"]);
+            let folder = project.parent().unwrap();
+            let root = sheet(&[
+                "RECORD=31|SHEETSTYLE=5",
+                "RECORD=15|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=400|XSIZE=100|YSIZE=80|UNIQUEID=SHEET001",
+                "RECORD=32|OWNERINDEX=1|LOCATION.X=100|LOCATION.Y=400|TEXT=Left",
+                "RECORD=33|OWNERINDEX=1|LOCATION.X=100|LOCATION.Y=390|TEXT=Two.SchDoc",
+                "RECORD=15|OWNERPARTID=-1|LOCATION.X=400|LOCATION.Y=400|XSIZE=100|YSIZE=80|UNIQUEID=SHEET002",
+                "RECORD=32|OWNERINDEX=4|LOCATION.X=400|LOCATION.Y=400|TEXT=Right",
+                "RECORD=33|OWNERINDEX=4|LOCATION.X=400|LOCATION.Y=390|TEXT=Two.SchDoc",
+            ]);
+            fs::write(folder.join("Top.SchDoc"), root).expect("the parent sheet is written");
+            for input in [project.clone(), folder.join("Top.SchDoc")] {
+                if input != project {
+                    fs::remove_file(&project).unwrap();
+                }
+                let (out, _) = run(&input, "P");
+                let parent = read(&out.join("P.kicad_sch"));
+                let uuid = parent.split_once("(uuid \"").unwrap().1.split('"').next().unwrap();
+                let child = read(&out.join("Two.kicad_sch"));
+                let paths = child.split("(path ").filter(|path| path.starts_with(&format!("\"/{uuid}/"))).collect::<Vec<_>>();
+                for name in ["R1_Left", "R1_Right"] {
+                    assert_eq!(paths.iter().filter(|path| path.contains(&format!("(reference \"{name}\")"))).count(), 1, "{child}");
+                }
+            }
+        }),
         ("a_schematic_brings_the_board_beside_it", || {
             let folder = design("board-beside");
             fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");

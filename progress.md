@@ -4,7 +4,19 @@
 
 The approved scope covers #338, #339, #341, #342 and #346 through #355. Leave drafts #340, #344 and #345 alone. #343 merged at 092d0cd13a after 8 Mac keymap tests passed. The review branch replayed approval withdrawal and the Markdown card at 880 and 1100 pixels. The release branch takes the queue, editor and deterministic fixture changes separately.
 
-The 0.3.6 Mac CLI reproduced all three Altium reports. The first patched run kept both files on a relative path, separated the two child references, and named each failed input. Check the test count and the KiCad comparisons before merging #351. #315 needs the updated agent text hash, routing checks and a merge of main. The Chief, pane and hover changes still need review and runtime checks. Build and publish only after integration and package checks.
+The 0.3.6 Mac CLI reproduced all three Altium reports. The Mac replay imported both documents and exported two distinct references from both project and sheet input. Windows passed the new Altium case and 11 source checks. With the pin remap disabled, the case lost both junctions. Restoring it passed. #315 now has the current agent text hash. Linux passed 210 plugin tests before the additional channel blocker fix. The Chief, pane and hover changes still need review and runtime checks. Build and publish only after integration and package checks.
+
+## Saved projects, fabrication, ERC and pair repair, 1 January
+
+PR #315 on 035-agent-tools. Reproduced two incorrect project creation reports through MCP. The new project guard refuses a legacy .brd before writing. The CLI uses the returned list of created files and keeps keyed retries idempotent. ERC now reserves PWR_FLAG for a verified supply with no power output pin. Readback and package checks use the drill header and then the filename suffix. NPTH-demo-PTH.drl previously failed validation and all three plated holes came back unplated without the header.
+
+Pair tuning now matches the same two components on both nets, keeps the shorter leg and tries local shortcuts before replacing the longer trace. A rejected route restores the prior timer. Copper and label trials request uncapped rule results and still refuse incomplete comparisons. On /SS_C1_R2 the negative leg now reaches U23 like the positive leg. Its measured length is 48.919 mm instead of 39.679 mm to U21.
+
+The original regression cases failed before the changes in results/red5.log, red6.log and red7.log under output/pcbench/pd-hub-leg-repair in the main checkout. On Linux, d940151030 passed all 117 AX, 77 CLI and 210 plugin tests, the six source checks and the MCP text pin. The 21 changed source files matched the tested copy. The independent agent server probe measured 11,582 tool bytes and 1,210 instruction bytes.
+
+On the same Meridian board, previewing 20 pairs kept five repairs instead of zero. Median command time fell from 10.11 s to 3.06 s. Two local searches timed out and rolled back. All 20 commands returned a result. After saving, full copper mismatch fell from 227.28 to 221.83 mm and via count from 191 to 183. Shorter legs stayed unchanged. KiCad 10.0.8 reported zero errors, opens or schematic mismatches.
+
+Remaining work includes the 17 pairs still above 0.5 mm, ground coverage, spacing and the original fab findings. No improved pair reached 0.1 mm. On three older cases the fixed short leg retained two improvements where replacing both legs previously retained three. The latest test is a replay, without a fresh design or new token and cost measurements.
 
 ## 1 January, Kelvin 0.3.6
 
@@ -90,6 +102,42 @@ Windows run 53078206082 repackaged the programs from 53070695724 with ECC83 avai
 On Linux, all 11 source checks, six focused library tests, 14 app tests and 50 file, font and fixture tests passed. Three opt-in CLI tests were skipped. The workspace check and Clippy passed for all targets.
 
 Judged the light and dark captures of agent-bar-provider-menu, conflicts and preview at 960×640 and 1440×900. The picker and conflict list earned A. The narrow preview earned B for the shortened project name. The provider picker showed Antigravity and routed Grok Build to Accounts. F9 and a click on Allow enabled just Grok Build (scan.png and approved.png). In partial.png, picked.png and scroll.png a click preserved the prior choice, an override took effect and the wheel reached the last of 20 conflicts. The preview showed 19 live choices and one bot choice. Edit choices restored the selections (edit.png). Put into the project moved C2 and showed Undo (commit.png). The question scene kept both answers visible (question.png). #327 stays open for a separate decision.
+
+## Two-leg repair, 31 December
+
+The new `board.tune({nets:["D+","D-"], reroute:true})` tries replacing both unlocked legs of a detour. It keeps the same measurement endpoints and rejects regressions in DRC, opens, width, vias, longest path or sampled ground coverage across the pair. Ordinary tuning still adds folds.
+
+On the prior hub, ordinary tuning changed none of the 21 selected sections. The new option improved three. The endpoint script now handles overlapping round ends and joins in the middle of a trace. That correction lowered the initial count above 0.5 mm from 21 to 19. On the same 35 sections, median mismatch fell from 0.642 to 0.595 mm after repair, the count above 0.5 mm fell from 19 to 18 and physical SuperSpeed vias fell from 147 to 142. The worst stayed at 6.979 mm. KiCad found no errors, unconnected items or schematic discrepancies. Ground coverage improved on all three pairs, though one leg lost 1.1 percentage points.
+
+The fresh Astra High run kept none of 40 two-leg attempts. The first 20 stopped at the connectivity or DRC check. After silkscreen cleanup, 19 replacements left gaps and one extended the longest route or added vias. Across series capacitors, Kelvin had 22 of 26 SuperSpeed paths over 0.5 mm versus 17 on the prior board and zero on fresh KiCad. Kelvin used 38.89M tokens in 45m 01s ($20.16 estimated), KiCad 29.24M in 36m 11s ($17.81). Both passed KiCad error-level DRC and parity. Both failed the independent fabrication geometry checks. The single Kelvin Gerber open grouped two unassigned J1.MP mounting pads. Next, match the endpoints across both legs and try preserving the shorter leg while repairing the detour.
+
+The ground regression failed with its guard disabled and passed after restoration. Seven repository checks passed. Linux debug passed all 117 AX, 77 CLI and 210 plugin tests. Evidence lives in output/pcbench/pd-hub-dual-retry in the main checkout. Both benchmark machines and the temporary Linux build were removed.
+
+## Pair-aware retries, 31 December
+
+The previous hub run dropped pair mode and narrowed SuperSpeed signals during targeted retries. Named-net retries now default to pair mode. For named nets, the router protects a mate that was complete before the request. Freezing newly laid mates on internal retries raised the full-board replay from 9 to 12 opens, so the router can still move its own new copper. A width below an assigned pair class needs explicit soft mode on the affected net. One gap gets a bounded search beside the finished trace. Swapping the routing order of a single missing leg exhausted the budget on the first attempt, so multi-gap repairs use the ordinary search and check skew afterward.
+
+On the previous hub, both builds restored 5/10 three-pad connections and 1/5 two-pad connections at class width. Both preserved the finished mates. The new build reported three completed pairs over their skew limits and rejected 0.105 mm against a 0.330311 mm class. The regression failed with the guard disabled and passed with it restored. The whole-board replay matches the baseline on all 829/838 connections, nine opens and 19/30 pairs above their router skew limit. Linux passed 83 selected engine tests including both release cases, 117 AX, 77 CLI and 210 plugin tests. The agent-text, comments, file-size, dup-fn, dead-pub, test-bar and swallow checks passed. Evidence lives in output/pcbench/pd-hub-pair-retry in the main checkout.
+
+Astra 6.3 High ran on the same prompt with separate 8-core Linux hosts. Kelvin took 40m 04s, 35.19M tokens and an estimated $18.68. KiCad took 36m 57s, 27.18M tokens and $16.83. Both had zero Gerber opens or shorts. Kelvin held the class width across all measured SuperSpeed tracks. Its worst endpoint mismatch fell from 12.130 to 6.979 mm, but 21/35 sections still exceeded 0.5 mm versus 0/35 for KiCad. Adjacent ground coverage fell from 85.4% to 55.1%. All 16 direct agent autoroute calls enabled pairs explicitly. None triggered the width refusal. The fresh design does not isolate the effect of retries. Both submissions failed independent fabrication geometry checks. Next, compare rerouting both unlocked legs against a one-leg repair on identical copper.
+
+## Differential pair routing, 31 December
+
+The first experiment applied stronger ground and coupling preferences during the initial route and left 11 connections open on the USB hub, up from nine. The revised search applies those preferences during refinement. The router protects assigned pair dimensions and checks pair quality when comparing otherwise equal candidates. With the old tie-break restored, the checkpoint regression chose a shorter mismatched route. With the new one, all 41 selected Linux routing tests passed.
+
+The tuner now handles entries shared by both traces. On the fixed hub, the revised build connected 829 of 838, equal to the baseline. The whole-net report improved from 20 to 19 missed skew limits across 30 groups. /SSA1T went from 0.573 mm to 0.022 mm. The worst endpoint mismatch stayed at 11.659 mm. The two fresh Astra High runs use cff047fb7c for Kelvin, before merging #316. Results and scripts live under output/pcbench/pd-hub-rerun in the main checkout. The merged branch passed 51 routing tests including the two release cases, 117 AX tests, 77 CLI tests, 210 plugin tests and all seven source checks. A four-pair debug run on the hub timed out without a tuning report. A small board with 1.150 mm skew and a 0.150 mm limit showed the corrected failure reason without an empty rule name.
+
+The new Kelvin run took 36m07s and an estimated $19.22. The KiCad run took 40m14s and $19.11. The common checker found zero opens and shorts on both. Both failed its geometry limits. Kelvin improved nominal width coverage from 59% to 86% and adjacent ground from 51% to 85%. Endpoint mismatches over 0.5 mm rose from 18 to 24 among 34 measured sections. KiCad had 3 of 38. The first Kelvin route timed out with 38 opens. The agent switched pairs off and requested widths down to 0.100 mm on retries. The benchmark uses the independent endpoint script throughout.
+
+On SS_LINKR_P, the trace met the via at its rim. Checking only the center of the trace end missed this contact. The stronger fixture failed with the old predicate. After including the trace radius, all 210 plugin tests passed. The agent's original dry run on the submitted board measured 35 of 35 sections, up from 34. The recovered pair measured 22.587 and 21.143 mm. This fix changes diagnosis only. The next routing improvement is to keep both polarities at their class dimensions during targeted retries and show the tradeoff before narrowing.
+
+## Agent routing, 31 December
+
+On the USB hub, `kelvin.converge` cut the open connections from three to one. A retry on `/PCDET` closed the last one. The saved board still missed the requested differential geometry. In a separate replay, 20 of 30 pairs measured by the router exceeded their length limits. The agent reply now reports the largest excess and flags runs that left routed pairs unchecked. A narrow board reproduced the missed 8 mm mismatch on `USB_P1` and `USB_N1`. The same board now shows the pair and its limit. The check concerns copper length. Impedance and operation under load remain unverified.
+
+The tuner had rejected six connected SuperSpeed sections because the track ends overlapped without sharing an exact point. It now measures all 35 sections on the saved board. The centered and offset fixtures both measured 20 mm through one via. A gap at the trace or via still reported one open. Repair now preserves numbered pairs, reroutes other signal nets on moved parts and uses the failures from the accepted restart.
+
+On Linux, 116 agent, 77 CLI and 210 plugin tests passed. The plugin suite passed again after the contact fix. The agent-text, comments, file-size, dup-fn, dead-pub, test-bar and swallow checks passed. Next, check width, gap and the return path when selecting routes. An equal number of opens can hide a worse pair.
 
 ## 31 December, desktop file opens
 

@@ -1,5 +1,17 @@
 # Progress
 
+## 1 January, changes after 0.3.5
+
+These fixes are on main, outside the published packages. [Draft recovery](docs/progress/chat-draft-recovery.md) covers #331 and #332. A failed send cannot overwrite a newer message. Recovering it from the saved file is manual when the composer already has a draft.
+
+I reproduced the wrong crew refusal (#333), a stale canvas index after a project switch (#335) and an unnecessary refusal to merge a silkscreen edit with a zone change (#336). The same tests passed with the fixes. The merge test covers changing, adding and removing a zone and still checks that competing changes cannot overwrite work.
+
+For #334 I held the real project lock on macOS. Disabling the guard launched the replacement early. With the guard, a different agent could proceed and the replacement waited for release. A one-minute limit reports the locked project. I did not reproduce the full OpenCode teardown on CachyOS.
+
+For #337 I queued a message in the crew scene mid-turn. I inspected before-queue.png and after-queue.png in the release shots folder. The second capture showed the queued message and a system line explaining the next turn without clipping. The scene used scripted input.
+
+Seven focused tests passed together on macOS, including the five fault reproductions, crew event replay and switching windows during Undo. The workspace check passed for all targets, as did all 11 source checks.
+
 ## 1 January, Kelvin 0.3.5
 
 #330 originally failed on Windows when switching windows ended Undo at 4.9 seconds. The focus retry now saves without ending Undo. The Windows and Linux regression restored both chats at 4.9 seconds, removed just one at five seconds and preserved the other draft. A separate four-journal Linux replay kept only the restored chat after expiry, navigation, quit and reopen.
@@ -20,9 +32,9 @@ The rebuilt Mac app and DMG passed notarization. The Linux packages include the 
 
 Windows run 53078206082 repackaged the programs from 53070695724 with ECC83 available for first-run screenshots. The EXE and ZIP unpacked identically. I inspected win-board.png, win-intro.png, win-wizard.png and mac-after.png. The package checks, five archive hashes, signed checksums, bundle manifests and README measurements passed. The packaged server listed four default tools and 734 in full mode, with a default page size of 32. All five site tests and the site build passed. The Mac 0.3.4 updater refused altered checksums, kept the old version on upgrade, passed Gatekeeper and reopened the unchanged project.
 
-[Desktop run 53079378328](https://github.com/hridaya423/kelvin/actions/runs/53079378328) passed all 12 checks on the draft downloads. I inspected all 129 PNGs in the shots artifacts. On each system, opens-empty-settings showed first run, bots-end showed the OpenCode test reply in one window, update-ready and update-after showed the update and restart with an agent attached. The new-switch, new-undo, new-expired and new-paste captures showed the pending deletion after focus returned, four restored chats, three remaining chats and a draft attachment. Each saved board gained one polygon. The BOM edit reached U2 on Linux and U1 on Mac and Windows. The release gate matched all 12 rows to the package hashes with no exceptions. The next checks are CI on main and an upgrade from the public feed.
+[Desktop run 53079378328](https://github.com/hridaya423/kelvin/actions/runs/53079378328) passed all 12 checks on the draft downloads. I inspected all 129 PNGs in the shots artifacts. On each system, opens-empty-settings showed first run, bots-end showed the OpenCode test reply in one window, update-ready and update-after showed the update and restart with an agent attached. The new-switch, new-undo, new-expired and new-paste captures showed the pending deletion after focus returned, four restored chats, three remaining chats and a draft attachment. Each saved board gained one polygon. The BOM edit reached U2 on Linux and U1 on Mac and Windows. The release gate matched all 12 rows to the package hashes with no exceptions. The [main checks](https://github.com/hridaya423/kelvin/actions/runs/53079799339) and [site build](https://github.com/hridaya423/kelvin/actions/runs/53079799327) passed.
 
-Remaining work includes the desktop checks on the draft, publishing and checking the live release. #327 stays deferred.
+[Kelvin 0.3.5](https://github.com/hridaya423/kelvin/releases/tag/v0.3.5) went live at 03:08 UTC on 1 January. All ten assets matched. On macOS the public feed upgraded 0.3.4, kept the old app and passed codesign and Gatekeeper. The second check offered no update. I inspected mac-live-after.png. The project opened and its files were unchanged. #327 stays deferred.
 
 
 ## 31 December, agent questions and project merges

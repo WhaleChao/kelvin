@@ -51,6 +51,7 @@ pub struct Planned {
     pub latest_entry: usize,
     pub previous: Option<Plan>,
     pub agreed: bool,
+    pub approval_message: Option<u64>,
     pub(super) built_under_full: bool,
     pub at: u64,
     since: u64,
@@ -207,14 +208,18 @@ impl Crew {
         }
         let latest_entry = lead.entries.len();
         let first_entry = self.plan.as_ref().map_or(latest_entry, |old| old.first_entry);
+        let approval_message = self.plan.as_ref().filter(|_| agreed).and_then(|old| old.approval_message);
         let previous = self.plan.take().map(|old| old.plan);
-        self.plan = Some(Planned { plan, first_entry, latest_entry, previous, agreed, built_under_full: false, at, since });
+        self.plan = Some(Planned { plan, first_entry, latest_entry, previous, agreed, approval_message, built_under_full: false, at, since });
         self.tell(at, told);
         Ok(())
     }
 
     pub(super) fn agreed(&mut self) -> Result<(), Fault> {
-        self.plan.as_mut().ok_or(Fault::Empty)?.agreed = true;
+        let number = self.messages().len() as u64 + 1;
+        let plan = self.plan.as_mut().ok_or(Fault::Empty)?;
+        plan.agreed = true;
+        plan.approval_message = Some(number);
         Ok(())
     }
 

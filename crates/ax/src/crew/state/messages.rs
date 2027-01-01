@@ -16,10 +16,14 @@ impl Crew {
 
     pub(super) fn revise(&mut self, number: u64, text: Option<String>) -> Result<(), Fault> {
         if !self.queued(number) { return Err(Fault::NoLongerQueued); }
+        if text.as_ref().is_some_and(|words| words.trim().is_empty()) { return Err(Fault::Empty); }
+        if text.as_ref().is_some_and(|words| words.chars().count() > MAX_BRIEF) { return Err(Fault::TooLong(MAX_BRIEF)); }
+        if let Some(plan) = self.plan.as_mut().filter(|plan| plan.approval_message == Some(number)) {
+            plan.agreed = false;
+            plan.approval_message = None;
+        }
         let message = &mut self.messages[number as usize - 1];
         if let Some(words) = text {
-            if words.trim().is_empty() { return Err(Fault::Empty); }
-            if words.chars().count() > MAX_BRIEF { return Err(Fault::TooLong(MAX_BRIEF)); }
             message.text = words;
         } else {
             message.text.clear();

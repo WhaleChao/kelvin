@@ -211,6 +211,19 @@ fn any_order_of_crew_events_keeps_the_rules_of_the_model_and_replays_to_the_same
             log.push(event);
             let launch = Event::Launched { name: "lead".into(), launch: Launch { attempt: 1, pid: 1, born: 1, run: String::new(), retry: false } };
             let Event::Said(original) = &log[1] else { unreachable!() };
+            let mut queued = crew.clone();
+            queued.apply(0, launch.clone()).unwrap();
+            let part = super::Part { name: "layout".into(), does: "place C2".into(), bot: "bot".into(), ..Default::default() };
+            queued.apply(0, Event::Planned(super::Plan { goal: "place".into(), parts: vec![part], ..Default::default() })).unwrap();
+            queued.apply(0, Event::Agreed).unwrap();
+            queued.apply(0, Event::Said(Message { number: 2, text: "Build it.".into(), images: Vec::new(), ..original.clone() })).unwrap();
+            let mut delivered = queued.clone();
+            delivered.apply(1, Event::Shown { name: "lead".into(), upto: 2, results: 0, over: false }).unwrap();
+            assert!(matches!(delivered.apply(2, Event::Revise { number: 2, text: None }), Err(super::Fault::NoLongerQueued)));
+            assert!(delivered.plan().unwrap().can_deliver());
+            queued.apply(1, Event::Revise { number: 2, text: None }).unwrap();
+            assert!(!queued.plan().unwrap().can_deliver());
+            assert_eq!(queued.unread("lead", 1).count(), 0);
             let events = [
                 launch,
                 Event::Said(Message { number: 2, text: "stale".into(), ..original.clone() }),

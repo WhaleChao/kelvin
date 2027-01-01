@@ -321,8 +321,8 @@ fn prop_row(s: &State, p: &Property, c: &Colors) -> El {
         }
     } else { None };
     let line = if let Some((label, footprint)) = editor {
-        let open = icon_button(c, format!("inspector-open-{}", p.name), &icons::FORWARD, space::ROW_H, false)
-            .role("button").label(label).help(label)
+        let open = super::chrome::button(&s.theme.kit, format!("inspector-open-{}", p.name), "Edit", super::chrome::Weight::Secondary)
+            .h(space::ROW_H).label(label).help(label)
             .on_press(move |s: &mut State| match &footprint {
                 Some(id) => s.open_library_footprint(id.clone(), true),
                 None => s.item_action(ItemAction::EditSymbol),

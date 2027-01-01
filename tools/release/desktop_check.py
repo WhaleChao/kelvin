@@ -301,6 +301,7 @@ def check_editor_actions(app, project):
         ("symbol", "context-symbol", [escape, {"t": 0.85, "key": "inspector-open-Library Link"}], "sym-stage"),
         ("footprint", "context-symbol", [escape, {"t": 0.85, "key": "inspector-open-Footprint"}], "fp-stage"),
         ("actions", "context-symbol", [{"t": 0.77, "type": "key", "name": "k", "cmd": True, "code": "k"}], "part-actions-query"),
+        ("resize", "desk-design", [{"t": 0.55, "type": "drag", "key": "bots-divider", "dx": -100, "dy": 0}, {"t": 1.25, "key": "bots-side-Schematic"}], "bots-divider"),
         ("question", "desk-question-plain", [], "bots-write-answer"),
         ("answered", "desk-question-plain", [{"t": 0.4, "key": "bots-write-answer"}, {"t": 0.95, "type": "type", "text": "Move L3"}, {"t": 1.65, "key": "bots-send"}], "bots-input"),
         ("history", "agent-bar-history", [], "history-chat-open"),
@@ -312,11 +313,16 @@ def check_editor_actions(app, project):
         tree.unlink(missing_ok=True)
         command = [app, "--scene", scene, "--size", "1280x850", "--scale", "1", "--at", "3", "--script", script,
                    "--snap", f"{shots}/check-{name}.png", "--tree", tree]
-        if not scene.startswith("desk-"):
+        if scene == "desk-design" or not scene.startswith("desk-"):
             command.append(project)
         subprocess.run(command, env={**env, "KELVIN_OFFLINE": "1"}, timeout=90, check=True)
         keys = {entry.get("key") for entry in json.loads(tree.read_text(encoding="utf-8"))["elements"]}
         assert expected in keys, (name, expected)
+        if name == "resize":
+            elements = json.loads(tree.read_text(encoding="utf-8"))["elements"]
+            chat = next(e["rect"] for e in elements if e.get("key") == "bots-main")
+            canvas = next(e["rect"] for e in elements if e.get("key") == "canvas")
+            assert 350 < chat[2] < 380 and abs(chat[0] + chat[2] - canvas[0]) < 1, (chat, canvas)
         if name == "answered":
             assert "bots-question" not in keys and "Move L3" in tree.read_text(encoding="utf-8")
         if name == "withdrawn":

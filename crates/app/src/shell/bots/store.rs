@@ -27,6 +27,7 @@ type Stamp = (String, bool, String, Option<PathBuf>, u64, Vec<String>);
 #[serde(default)]
 pub(super) struct Layout {
     order: Vec<String>,
+    pub(super) chat_width: Option<f32>,
     pub(super) draft_images: BTreeMap<String, Vec<String>>,
     pub(super) drafts: BTreeMap<String, String>,
     #[serde(flatten)]

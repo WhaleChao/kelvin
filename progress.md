@@ -1,5 +1,11 @@
 # Progress
 
+## 1 January 2027, 0.3.7 integration
+
+The approved scope covers #338, #339, #341, #342 and #346 through #355. Leave drafts #340, #344 and #345 alone. #343 merged at 092d0cd13a after 8 Mac keymap tests passed. The review branch replayed approval withdrawal and the Markdown card at 880 and 1100 pixels. The release branch takes the queue, editor and deterministic fixture changes separately.
+
+The 0.3.6 Mac CLI reproduced all three Altium reports. The first patched run kept both files on a relative path, separated the two child references, and named each failed input. Check the test count and the KiCad comparisons before merging #351. #315 needs the updated agent text hash, routing checks and a merge of main. The Chief, pane and hover changes still need review and runtime checks. Build and publish only after integration and package checks.
+
 ## 1 January, Kelvin 0.3.6
 
 The packages use 71ced60f47, based on 5ee56c2b6e. Later commits record checks, documentation and website links. The Windows 10 crashes, the smogsens and lys comparisons, and #74 remain open. The Docs tab decision in #327 is deferred.

@@ -298,6 +298,18 @@ Each lane edits only its own section, so that merges stay clean.
 - Test: the `kelvin-api` test of the commit and history of `InteractiveMoveItems` and the `kelvin-app` test that drives the move tool over the socket.
 - Decided: 2026-11-24, the orchestrator.
 
+### Altium project: a sheet that already has the project's name
+
+- Lane: interchange
+- Reason class: loses or corrupts work
+- KiCad source: `eeschema/files-io.cpp`, `SCH_EDIT_FRAME::importFile`
+- KiCad does: for every format it sets the file name of the first top-level sheet and of the root screen to `<project>.kicad_sch`. When another sheet of an Altium project already has that name, two sheets have one file name and the second save replaces the first.
+- Kelvin does: `import_schematic` (`crates/engine/src/core/project_import_sch.rs`) renames nothing when another screen's file is already `<project>.kicad_sch`, compared without case. Otherwise it renames as KiCad does.
+- Why: with the exact port one sheet of the design is lost without a message.
+- Test: `an_altium_design_keeps_its_nets_links_and_parameters_through_import`, case `a_second_sheet_that_has_the_project_s_name_is_not_overwritten` (`crates/engine/src/core/import_altium_tests.rs`).
+- Outputs: a project without such a sheet gets KiCad's file names. In the other case both sheets keep their own names, so no `<project>.kicad_sch` is written.
+- Decided: pending, pull request review.
+
 ## Lane plugins
 
 ### Python line readers, FILE_OUTPUTFORMATTER, SafeReadFile, GAL_SET and PLOT_PARAMS: calls that end the process or open an assert dialog

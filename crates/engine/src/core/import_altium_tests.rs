@@ -32,6 +32,18 @@ fn design(name: &str) -> PathBuf {
     folder
 }
 
+fn projects(name: &str, sheets: &[&str]) -> PathBuf {
+    let folder = crate::test_ref::scratch(&format!("altium-import-{name}"));
+    let mut text = "[Design]\r\nVersion=1.0\r\n".to_owned();
+    for (index, file) in sheets.iter().enumerate() {
+        text += &format!("[Document{}]\r\nDocumentPath={file}\r\n", index + 1);
+        fs::write(folder.join(file), sheet(&TWO)).expect("the sheet is written");
+    }
+    let project = folder.join("Two.PrjPcb");
+    fs::write(&project, text).expect("the project is written");
+    project
+}
+
 fn run(input: &Path, project: &str) -> (PathBuf, Vec<String>) {
     let out = crate::test_ref::scratch("altium-import-out");
     let result = import_any(input, &out.join(project), None, false, false).expect("the import works");
@@ -45,10 +57,22 @@ fn read(path: &Path) -> String {
 
 #[test]
 fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
-    let cases: &[(&str, fn())] = &[("a_power_port_and_a_pin_on_junctions_of_collinear_wires_stay_connected", || {
-        let (out, _) = run(&design("junctions").join("Two.SchDoc"), "P");
-        let text = read(&out.join("P.kicad_sch"));
-        assert_eq!((text.matches("\t(junction").count(), text.matches("\t(wire").count()), (2, 3));
-    })];
+    let cases: &[(&str, fn())] = &[
+        ("a_power_port_and_a_pin_on_junctions_of_collinear_wires_stay_connected", || {
+            let (out, _) = run(&design("junctions").join("Two.SchDoc"), "P");
+            let text = read(&out.join("P.kicad_sch"));
+            assert_eq!((text.matches("\t(junction").count(), text.matches("\t(wire").count()), (2, 3));
+        }),
+        ("the_schematic_of_a_project_takes_the_project_s_name", || {
+            let (out, _) = run(&projects("root-name", &["Two.SchDoc"]), "Q");
+            assert!(out.join("Q.kicad_sch").is_file() && !out.join("Two.kicad_sch").exists());
+            assert!(read(&out.join("Q.kicad_pro")).contains("\"filename\": \"Q.kicad_sch\""));
+        }),
+        ("a_second_sheet_that_has_the_project_s_name_is_not_overwritten", || {
+            let (out, _) = run(&projects("name-taken", &["A.SchDoc", "q.SchDoc"]), "Q");
+            assert!(out.join("A.kicad_sch").is_file());
+            assert_eq!(fs::read_dir(&out).unwrap().flatten().filter(|file| file.path().extension().is_some_and(|e| e == "kicad_sch")).count(), 2);
+        }),
+    ];
     crate::test_ref::run_cases(cases);
 }

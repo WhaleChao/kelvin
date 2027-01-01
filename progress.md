@@ -2,7 +2,11 @@
 
 ## 1 January, Kelvin 0.3.6
 
-The seven local commits build on 5ee56c2b6e. The Windows 10 crashes, the two older DRC comparisons and #74 remain open. Package builds, release tests and desktop upgrade checks are pending.
+The packages use 71ced60f47, based on 5ee56c2b6e. Later commits record checks, documentation and website links. The Windows 10 crashes, the smogsens and lys comparisons, and #74 remain open. The Docs tab decision in #327 is deferred.
+
+The locked workspace check and all 11 source checks passed. Of 3,277 tests in 25 programs, 3,134 passed and 143 were ignored. The separate agent-text check caught a stale hash. The CLI added 158 bytes of routing and voltage drop guidance. I recorded the hash and checked the release CLI without raising either limit. The release CLI also found and ran both board tools and reopened a rejected save as a recovery draft without changing the original board. The Microsoft Print to PDF test failed on Linux and passed on [Windows](https://github.com/hridaya423/kelvin/actions/runs/53149788028).
+
+Evidence is under ~/kelvin-build/release-0.3.6. I inspected shots/mac-whats-new.png and shots/macos-new-files.png after dropping a BOM, placement file and Gerber ZIP into Chief. The draft contained both data rows and the Gerber layer summary. The win and mac board, intro and wizard captures showed the demo layout, opening film and import controls. The Linux workspace in shared memory disappeared before the archive copy. The replacement build uses the Ubuntu home directory. Release checks and desktop upgrades are in progress.
 
 ## 1 January, seven follow-up reports on fixes/036-findings
 

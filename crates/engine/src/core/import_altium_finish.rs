@@ -68,23 +68,30 @@ fn add_parameters(project: &Path, source: &Path) -> Result<(), CommandError> {
 }
 
 fn number_power_symbols(schematic: Schematic, project: &Path) -> Result<Schematic, CommandError> {
-    let Some(current) = schematic.hierarchy.first().cloned() else { return Ok(schematic) };
     let dir = project.parent().unwrap_or(Path::new(""));
+    let sheets = schematic.hierarchy.clone();
     let mut design = Design::new(dir.to_path_buf(), Some(schematic), None, LibraryManager::for_directory(Some(dir)));
     let mut commit = Commit::new(&mut design, None);
-    let options = AnnotateOptions {
-        scope: AnnotateScope::All,
-        order: AnnotateOrder::XPosition,
-        method: AnnotateAlgo::IncrementalByRef,
-        start_number: 0,
-        recursive: true,
-        reset: false,
-        regroup: false,
-        filter: SymbolFilter::Power,
-    };
-    if let Err(error) = annotate_symbols(&mut commit, &current, &[], &[], options) {
-        commit.revert();
-        return Err(error);
+    for sheet in &sheets {
+        let items = &commit.design().schematic().screens[sheet.screen].screen.items;
+        let symbols: Vec<_> = items.iter().filter_map(|item| match item {
+            SchItem::Symbol(symbol) => Some(symbol.uuid),
+            _ => None,
+        }).collect();
+        let options = AnnotateOptions {
+            scope: AnnotateScope::Selection,
+            order: AnnotateOrder::XPosition,
+            method: AnnotateAlgo::IncrementalByRef,
+            start_number: 0,
+            recursive: false,
+            reset: false,
+            regroup: false,
+            filter: SymbolFilter::Power,
+        };
+        if let Err(error) = annotate_symbols(&mut commit, sheet, &symbols, &[], options) {
+            commit.revert();
+            return Err(error);
+        }
     }
     commit.finish();
     Ok(design.schematic.take().expect("the design holds the schematic that it was made with"))

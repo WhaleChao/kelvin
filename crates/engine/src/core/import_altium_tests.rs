@@ -207,7 +207,8 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             assert!(result["notes"].to_string().contains("The footprint fields were not matched with the board: P.kicad_pcb cannot be read back: "), "{}", result["notes"]);
         }),
         ("a_project_brings_its_parameters_and_numbered_power_symbols", || {
-            let project = projects("parameters", &["Two.SchDoc"]);
+            let project = projects("parameters", &["Two.SchDoc", "Sec.SchDoc"]);
+            fs::write(project.with_file_name("Sec.SchDoc"), sheet(&TWO).replace("TEXT=R1|", "TEXT=SEC|")).expect("the sheet is written");
             let parameters = "[Parameter1]\r\nName=PROJ_Title\r\nValue=Clock\r\n[Parameter2]\r\nName=DRAFT\r\nValue=\r\n[Parameter3]\r\nName=proj_title\r\nValue=Second\r\n";
             fs::write(&project, read(&project) + parameters).expect("the project is written");
             let (out, _) = run(&project, "Q");
@@ -215,8 +216,8 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             assert_eq!(file.text_variables(), BTreeMap::from([("DRAFT".into(), String::new()), ("PROJ_TITLE".into(), "Clock".into())]));
             let report = erc(&out, "Q");
             assert!(!report.contains("unresolved_variable"), "{report}");
-            let text = read(&out.join("Q.kicad_sch"));
-            for reference in ["#PWR01", "#PWR02", "R1"] {
+            let text = read(&out.join("Q.kicad_sch")) + &read(&out.join("Two.kicad_sch"));
+            for reference in ["#PWR01", "#PWR02", "#PWR03", "#PWR04", "R1", "SEC"] {
                 assert!(text.contains(&format!("\"Reference\" \"{reference}\"")) && text.contains(&format!("(reference \"{reference}\")")), "{reference}: {text}");
             }
             assert!(!text.contains("#PWR?"), "{text}");

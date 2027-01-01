@@ -268,9 +268,9 @@ fn nothing(base: &Path) -> Outcome {
     made(&world)?;
     let crew_dir = crew::crews(&world.work()).join(world.crew()?.id);
     let out = world.root.join("out");
-    for folder in ["Do-the-job", "Do-the-job-2"] {
+    for folder in ["untitled", "untitled-2"] {
         let project = crew::deliver(&crew_dir, &out)?;
-        require(project == out.join(folder).join("Do-the-job.kicad_pro") && project.is_file() && project.with_extension("kicad_sch").is_file(), &format!("delivered {}", project.display()))?;
+        require(project == out.join(folder).join("untitled.kicad_pro") && project.is_file() && project.with_extension("kicad_sch").is_file(), &format!("delivered {}", project.display()))?;
         let board = board_in(&out.join(folder)).and_then(|board| std::fs::read_to_string(board).ok()).unwrap_or_default();
         require(holds_all(&board), &format!("{folder} lacks an edit"))?;
     }

@@ -8,7 +8,7 @@ use crate::library::footprint::footprint_names;
 use crate::library::{LibraryKind, LibraryManager};
 use crate::library::tables::configured_rows;
 use crate::pcb::footprint::LibId as FootprintId;
-use crate::project::library_table::LibraryTableType;
+use crate::project::library_table::{LibraryTable, LibraryTableRow, LibraryTableType};
 use crate::project::project_file::ProjectFile;
 use crate::sch::annotate::{AnnotateAlgo, AnnotateOrder, AnnotateScope, SymbolFilter};
 use crate::sch::common::LibId;
@@ -43,13 +43,18 @@ fn finish_staged(project: &Path, source: &Path, written: &[PathBuf]) -> Result<V
         notes.push(format!("The footprint fields were not matched with the board: {name}.kicad_pcb cannot be read back: {error}"));
         Vec::new()
     });
-    let nicknames = link_footprints(&mut schematic, &board, project, &name);
+    let (nicknames, ambiguous) = link_footprints(&mut schematic, &board, project, &name);
     write_sheets(&schematic)?;
     let unlinked = nicknames.iter().filter(|nickname| nickname.is_empty()).count();
     notes.extend(match unlinked {
         0 => None,
         1 => Some("1 footprint field names no library: no board or footprint library beside the schematic has its footprint".to_owned()),
         count => Some(format!("{count} footprint fields name no library: no board or footprint library beside the schematic has their footprints")),
+    });
+    notes.extend(match ambiguous {
+        0 => None,
+        1 => Some("1 footprint field was not matched: more than one library has a footprint of its name".to_owned()),
+        count => Some(format!("{count} footprint fields were not matched: more than one library has a footprint of their names")),
     });
     notes.extend(outside_the_table(&nicknames, project));
     Ok(notes)
@@ -152,8 +157,12 @@ fn write_sheets(schematic: &Schematic) -> Result<(), CommandError> {
 }
 
 fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result<(), CommandError> {
+    if schematic.screens.iter().all(|loaded| loaded.screen.lib_symbols.is_empty()) {
+        return Ok(());
+    }
     let dir = project.parent().unwrap_or(Path::new(""));
-    let nickname = fix_illegal_library_name_chars(&format!("{name}-altium-import"));
+    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol).map_err(|error| CommandError::Refused(format!("sym-lib-table: {error}")))?;
+    let nickname = free_nickname(&table, &fix_illegal_library_name_chars(&format!("{name}-altium-import")));
     let mut library = SymbolLib::default();
     for loaded in &mut schematic.screens {
         let screen = &mut *loaded.screen;
@@ -184,16 +193,29 @@ fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result
         }
         screen.lib_symbols = embedded;
     }
-    if library.symbols.is_empty() {
-        return Ok(());
-    }
-    let file_name = format!("{nickname}.kicad_sym");
-    write_text(&dir.join(&file_name), &write_symbol_lib(&library))?;
-    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol).map_err(|error| CommandError::Refused(format!("sym-lib-table: {error}")))?;
+    let row = symbol_row(&nickname);
+    write_text(&dir.join(format!("{nickname}.kicad_sym")), &write_symbol_lib(&library))?;
     if table.row(&nickname).is_none() {
-        table.rows.push(kicad_row(&nickname, &file_name, ""));
+        table.rows.push(row);
     }
     write_text(&table_file, &table.write())
+}
+
+fn symbol_row(nickname: &str) -> LibraryTableRow {
+    kicad_row(nickname, &format!("{nickname}.kicad_sym"), "")
+}
+
+fn free_nickname(table: &LibraryTable, base: &str) -> String {
+    let (mut nickname, mut count) = (base.to_owned(), 0);
+    while let Some(row) = table.row(&nickname) {
+        let own = symbol_row(&nickname);
+        if !row.disabled && row.library_type == own.library_type && row.uri == own.uri {
+            break;
+        }
+        count += 1;
+        nickname = format!("{base}_{count}");
+    }
+    nickname
 }
 
 fn written_text(symbol: &LibSymbol) -> String {
@@ -222,10 +244,10 @@ fn library_footprints(project: &Path) -> Vec<FootprintId> {
         .collect()
 }
 
-fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], project: &Path, name: &str) -> Vec<String> {
+fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], project: &Path, name: &str) -> (Vec<String>, usize) {
     let cache = cache_nickname(name);
     let mut libraries = None;
-    let mut nicknames = Vec::new();
+    let (mut nicknames, mut ambiguous) = (Vec::new(), 0);
     for loaded in &mut schematic.screens {
         for item in &mut loaded.screen.items {
             let SchItem::Symbol(symbol) = item else { continue };
@@ -236,10 +258,18 @@ fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], p
             let wanted = id.item_name.to_lowercase();
             let reference = field_text(&symbol.fields, FieldId::Reference);
             let named = |footprint: &FootprintId| !footprint.library.is_empty() && footprint.item.to_lowercase() == wanted;
-            let placed = board.iter().filter(|(_, footprint)| named(footprint)).min_by_key(|(at, _)| at != reference).map(|(_, footprint)| footprint);
-            let found = placed.or_else(|| {
+            let mut several = false;
+            let found = board.iter().find(|(at, footprint)| at == reference && named(footprint)).map(|(_, footprint)| footprint).or_else(|| {
                 let libraries: &Vec<FootprintId> = libraries.get_or_insert_with(|| library_footprints(project));
-                libraries.iter().filter(|footprint| named(footprint)).min_by_key(|footprint| footprint.library != id.lib_nickname)
+                let placed: Vec<_> = board.iter().map(|(_, footprint)| footprint).filter(|footprint| named(footprint)).collect();
+                let stored: Vec<_> = libraries.iter().filter(|footprint| named(footprint)).collect();
+                let own = placed.iter().chain(&stored).find(|footprint| footprint.library == id.lib_nickname);
+                if own.is_none() && !id.lib_nickname.is_empty() && id.lib_nickname != cache {
+                    return None;
+                }
+                let others = if placed.is_empty() { &stored } else { &placed };
+                several = own.is_none() && others.iter().any(|footprint| footprint.library != others[0].library);
+                own.or(others.first().filter(|_| !several)).copied()
             });
             match found {
                 Some(footprint) => id = LibId { lib_nickname: footprint.library.clone(), item_name: footprint.item.clone() },
@@ -247,8 +277,12 @@ fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], p
                 None => {}
             }
             symbol.field_mut(FieldId::Footprint).set_text(&id.format());
-            nicknames.push(id.lib_nickname);
+            if several {
+                ambiguous += 1;
+            } else {
+                nicknames.push(id.lib_nickname);
+            }
         }
     }
-    nicknames
+    (nicknames, ambiguous)
 }

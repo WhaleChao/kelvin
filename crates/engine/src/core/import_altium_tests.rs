@@ -199,6 +199,25 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             assert!(text.contains("\"Footprint\" \"Parts:R0805\"") && !text.contains("P-import-fps"), "{text}");
             assert!(!notes.iter().any(|note| note.starts_with("Re-linked") || note.contains("no library")), "{notes:?}");
         }),
+        ("a_footprint_of_another_part_is_taken_only_when_one_library_has_it", || {
+            let (header, parts) = BOARD.split_once("\r\n").expect("the board has a header");
+            let other = |library: &str, id: &str, reference: &str| parts.replace("Parts.PcbLib", library).replace("|ID=0", &format!("|ID={id}")).replace("COMPONENT=0", &format!("COMPONENT={id}")).replace("DESIGNATOR=R1", &format!("DESIGNATOR={reference}"));
+            for (named, board, field, note) in [
+                ("", other("PartsA.PcbLib", "0", "R8"), "PartsA:R0805", false),
+                ("PartsB", other("PartsA.PcbLib", "0", "R8"), "PartsB:r0805", false),
+                ("PartsB", other("PartsA.PcbLib", "0", "R8") + &other("PartsB.PcbLib", "1", "R9"), "PartsB:R0805", false),
+                ("", other("PartsA.PcbLib", "0", "R8") + &other("PartsB.PcbLib", "1", "R9"), "r0805", true),
+                ("", other("PartsA.PcbLib", "0", "R8") + &other("PartsB.PcbLib", "1", "R1"), "PartsB:R0805", false),
+            ] {
+                let folder = design("other-part");
+                fs::write(folder.join("Two.SchDoc"), sheet(&TWO).replace("|MODELTYPE", &format!("|MODELDATAFILE0={named}|MODELTYPE"))).expect("the sheet is written");
+                fs::write(folder.join("Two.PcbDoc"), format!("{header}\r\n{board}")).expect("the board is written");
+                let (out, notes) = run(&folder.join("Two.SchDoc"), "P");
+                let text = read(&out.join("P.kicad_sch"));
+                assert!(text.contains(&format!("\"Footprint\" \"{field}\"")), "{field}: {text}");
+                assert_eq!(notes.iter().any(|note| note == "1 footprint field was not matched: more than one library has a footprint of its name"), note, "{field}: {notes:?}");
+            }
+        }),
         ("a_lone_schematic_says_that_its_footprints_name_no_library", || {
             for input in [design("lone").join("Two.SchDoc"), projects("lone-project", &["Two.SchDoc"])] {
                 let (out, notes) = run(&input, "P");
@@ -215,6 +234,16 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
             let table = read(&out.join("sym-lib-table"));
             assert_eq!((table.matches("\"Mine\"").count(), table.matches("\"P-altium-import\"").count()), (1, 1), "{table}");
+        }),
+        ("a_library_row_that_is_not_the_import_s_own_is_not_used_for_its_symbols", || {
+            for row in ["(uri \"${KIPRJMOD}/other.kicad_sym\")", "(uri \"${KIPRJMOD}/P-altium-import.kicad_sym\")(disabled)"] {
+                let folder = design("taken-row");
+                let out = crate::test_ref::scratch("altium-import-out");
+                fs::write(out.join("sym-lib-table"), format!("(sym_lib_table\n\t(version 7)\n\t(lib (name \"P-altium-import\")(type \"KiCad\"){row}(options \"\")(descr \"\"))\n)\n")).expect("the table is written");
+                import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
+                let report = erc(&out, "P");
+                assert!(!report.contains("lib_symbol_issues"), "{row}: {report}");
+            }
         }),
         ("a_sheet_symbol_without_a_child_file_imports_and_writes_only_the_project", || {
             for file in [None, Some("Child.SchDoc"), Some("..\\Child.SchDoc")] {

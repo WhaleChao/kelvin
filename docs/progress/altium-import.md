@@ -7,10 +7,10 @@ Branch `altium-import-fixes`. Checked with one real binary Altium project (one s
 - A junction between two collinear wires keeps its pin connected. `LibSymbol::sort_items` returns where each item went, and `append_symbol` uses it for the pins. All importers that call `append_symbol` share this.
 - The root sheet is named `<project>.kicad_sch`, so `pcb drc --schematic-parity` runs (docs/deviations.md has the one exception: another sheet already has that name).
 - Opening a `.SchDoc` imports the project that lists it, or the board beside it. If the project cannot be imported, the named sheet is imported alone, with a note.
-- Symbols link to a native `<project>-altium-import.kicad_sym`. Footprint fields take the ID of the board's footprint, or of a library in the project's table.
+- Symbols link to a native `<project>-altium-import.kicad_sym`. If the project's table already has another row of that name, the library gets a free name. Footprint fields take the ID of the footprint that the part has on the board, then of their own library. A field that names no library takes the only library that has a footprint of its name. If several have one, a note says so.
 - `.PrjPcb` parameters and sheet parameters become text variables. The sheet's value wins.
 - Power symbols are numbered. Other references do not change.
-- ERC and DRC open symbol and footprint library files of other tools.
+- ERC and DRC open symbol and footprint library files of other tools. DRC reads an Altium, Eagle, CADSTAR or legacy KiCad library once for all its footprints.
 
 The steps after KiCad's own import are in `core/import_altium_finish.rs`. They run only from `import_any`, on the staged files. `project.import` stays KiCad's.
 

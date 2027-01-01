@@ -218,6 +218,20 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
                 assert_eq!(notes.iter().any(|note| note == "1 footprint field was not matched: more than one library has a footprint of its name"), note, "{field}: {notes:?}");
             }
         }),
+        ("a_library_of_the_target_folder_counts_against_the_footprint_of_another_part", || {
+            let folder = design("other-part-and-library");
+            fs::write(folder.join("Two.PcbDoc"), BOARD.replace("DESIGNATOR=R1", "DESIGNATOR=R8")).expect("the board is written");
+            let out = crate::test_ref::scratch("altium-import-out");
+            let library = folder.join("Mine.pretty");
+            fs::create_dir(&library).expect("the library is made");
+            fs::write(library.join("R0805.kicad_mod"), "").expect("the footprint is written");
+            let uri = library.to_string_lossy().replace('\\', "/");
+            fs::write(out.join("fp-lib-table"), format!("(fp_lib_table\n\t(version 7)\n\t(lib (name \"Mine\")(type \"KiCad\")(uri \"{uri}\")(options \"\")(descr \"\"))\n)\n")).expect("the table is written");
+            let result = import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
+            let text = read(&out.join("P.kicad_sch"));
+            assert!(text.contains("\"Footprint\" \"r0805\""), "{text}");
+            assert!(result["notes"].to_string().contains("1 footprint field was not matched"), "{}", result["notes"]);
+        }),
         ("a_lone_schematic_says_that_its_footprints_name_no_library", || {
             for input in [design("lone").join("Two.SchDoc"), projects("lone-project", &["Two.SchDoc"])] {
                 let (out, notes) = run(&input, "P");

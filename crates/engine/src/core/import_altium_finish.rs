@@ -267,9 +267,9 @@ fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], p
                 if own.is_none() && !id.lib_nickname.is_empty() && id.lib_nickname != cache {
                     return None;
                 }
-                let others = if placed.is_empty() { &stored } else { &placed };
+                let others: Vec<_> = placed.iter().chain(stored.iter().filter(|footprint| placed.is_empty() || footprint.library != cache)).collect();
                 several = own.is_none() && others.iter().any(|footprint| footprint.library != others[0].library);
-                own.or(others.first().filter(|_| !several)).copied()
+                own.or(others.first().copied().filter(|_| !several)).copied()
             });
             match found {
                 Some(footprint) => id = LibId { lib_nickname: footprint.library.clone(), item_name: footprint.item.clone() },

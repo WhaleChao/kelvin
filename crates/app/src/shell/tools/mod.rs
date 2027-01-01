@@ -1170,7 +1170,7 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let camera = shown.then_some((index, c.center, c.points_per_nm, c.rotation_deg));
     let moved = camera.is_some() && camera != s.tools.camera;
     s.tools.camera = camera;
-    edited | routed | expired | moved | flash_ended | hint::watch(s)
+    edited | routed | expired | moved | flash_ended | hint::watch(s) | hover::preview_net(s)
 }
 
 pub use grid_view::view as grid;

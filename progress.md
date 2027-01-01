@@ -1,5 +1,13 @@
 # Progress
 
+## 1 January 2027, board hover and screen replays
+
+Hovering on a track now highlights its net when the preview settles. Moving away removes it. Picking and cycling overlapping tracks still uses the click order. A selection or pinned net takes priority. Undo and a changed net clear the temporary color before rebuilding the scene.
+
+All 96 Linux replays rendered. On pic_programmer, C1 moved from 110.4900 to 110.9900 mm on Right and to 110.5400 mm on the fine nudge. Undo and Redo recovered the original and the moved positions. Label completion offered VCC, VPP/MCLR and VPP_ON for V, and GND for G. There were 19 exact saved-wire comparisons, seven checks that Tab left ambiguous wiring alone and 13 offer, dismissal and scale checks. Hover and Tab changed the VCC net beyond the picked segment. Moving off the board restored the baseline image exactly.
+
+At 120 scripted moves per second, 241 samples per board, CPU frame time at the 95th percentile was 7.69 ms on pic_programmer, 7.13 ms on StickHub and 9.05 ms on CM5. These are Linux offscreen CPU times. On Windows the drawn crosshairs were within two logical pixels per axis of all 12 pointer positions with grid snapping on, before and after zooming in the ordinary editor, docked chat and Agents. #342 still needs the reported COSMIC session. Images reviewed include hover.png, cycle.png, leave.png, nudge-before.png, nudge-right.png, nudge-fine.png, nudge-undo.png, nudge-redo.png, label.png, label-gnd.png and all 12 plain, chat and agents crosshair captures.
+
 ## 1 January 2027, editor replay and new reports
 
 Main at d099fb4470 includes #357 and #358. Before the fixes on 7676d8176f, Undo left a completed route segment in place and Snap to grid timed out after a click. On Windows the integrated tree passed all ten regular routing and editing cases, the separate seeded worker replay and all eleven source checks. The merged tree matches the tested tree. Contributor preview deployments lacked Vercel access.

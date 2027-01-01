@@ -20,6 +20,8 @@ The rebuilt Mac app and DMG passed notarization. The Linux packages include the 
 
 Windows run 53078206082 repackaged the programs from 53070695724 with ECC83 available for first-run screenshots. The EXE and ZIP unpacked identically. I inspected win-board.png, win-intro.png, win-wizard.png and mac-after.png. The package checks, five archive hashes, signed checksums, bundle manifests and README measurements passed. The packaged server listed four default tools and 734 in full mode, with a default page size of 32. All five site tests and the site build passed. The Mac 0.3.4 updater refused altered checksums, kept the old version on upgrade, passed Gatekeeper and reopened the unchanged project.
 
+[Desktop run 53079378328](https://github.com/hridaya423/kelvin/actions/runs/53079378328) passed all 12 checks on the draft downloads. I inspected all 129 PNGs in the shots artifacts. On each system, opens-empty-settings showed first run, bots-end showed the OpenCode test reply in one window, update-ready and update-after showed the update and restart with an agent attached. The new-switch, new-undo, new-expired and new-paste captures showed the pending deletion after focus returned, four restored chats, three remaining chats and a draft attachment. Each saved board gained one polygon. The BOM edit reached U2 on Linux and U1 on Mac and Windows. The release gate matched all 12 rows to the package hashes with no exceptions. The next checks are CI on main and an upgrade from the public feed.
+
 Remaining work includes the desktop checks on the draft, publishing and checking the live release. #327 stays deferred.
 
 

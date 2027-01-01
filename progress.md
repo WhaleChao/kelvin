@@ -1,5 +1,9 @@
 # Progress
 
+## 1 January 2027, raised markings in Studio (#360)
+
+On Linux a STEP block with 72 markings from 0.1 to 20 micrometres high showed triangular gaps as it receded. Studio now uses the closest extent of the board and visible models to set the depth range for perspective drawing. The camera and picking geometry stay unchanged. All 72 marks were intact in board-60.png, board-120.png and board-240.png after the fix. I inspected paired 3d-front, 3d-bottom, 3d-ortho, 3d-zoomed, 3d-turned and 3d-grid screenshots on pic_programmer. Orthographic and classic grid images were pixel-identical. The Linux workspace check with all targets and all 11 source checks passed. The reporter supplied pictures, so the test used a generated STEP fixture instead of the original Hi-Link model.
+
 ## 1 January 2027, board hover and screen replays
 
 Hovering on a track now highlights its net when the preview settles. Moving away removes it. Picking and cycling overlapping tracks still uses the click order. A selection or pinned net takes priority. Undo and a changed net clear the temporary color before rebuilding the scene.

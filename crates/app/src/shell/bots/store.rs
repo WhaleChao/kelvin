@@ -190,6 +190,10 @@ fn layout_file(home: &Home) -> PathBuf {
     home.config.with_file_name("desk.json")
 }
 
+pub(in crate::shell) fn allowed(home: &Home) -> BTreeSet<String> {
+    read_layout(home).map(|layout| layout.allowed).unwrap_or_default()
+}
+
 fn read_layout(home: &Home) -> Result<Layout, String> {
     match std::fs::read(layout_file(home)) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|error| error.to_string()),

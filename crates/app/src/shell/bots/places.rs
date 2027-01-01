@@ -241,7 +241,7 @@ fn account_row(s: &State, account: &Account) -> El {
             let key = account.key.clone();
             button(&s.theme.kit, format!("bots-allow-{key}"), "Allow", Weight::Secondary)
                 .label(format!("Allow {}", account.name))
-                .on_press(move |s: &mut State| programs::allow(&mut s.bots, &key))
+                .on_press(move |s: &mut State| programs::allow(s, &key))
         }
         Standing::Unchecked if s.bots.found.checking => word("Checking…", c.ink_muted),
         Standing::Unchecked if account.like.is_none() || account.like != s.bots.setup.installed => el(),

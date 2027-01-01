@@ -98,15 +98,25 @@ pub fn prepare(engine: &mut Engine, base: &Snapshot, proposed: &Snapshot, choice
         merge_settings(&base_settings, &our_settings, &new_settings, choices.unwrap_or(&BTreeMap::new()))?
     };
     let mut merged = Snapshot::new();
+    let mut zone_choices = Vec::new();
     for (path, text) in base {
         if text == &proposed[path] {
             continue;
         }
-        let joined = merge_texts(path, text, &ours[path], &proposed[path], choices.and_then(|map| map.get(path)).unwrap_or(&Take::default()))?;
+        let mut joined = merge_texts(path, text, &ours[path], &proposed[path], choices.and_then(|map| map.get(path)).unwrap_or(&Take::default()))?;
+        if path.extension().is_some_and(|ext| ext == "kicad_pcb") && ours[path] != *text && ours[path] != proposed[path]
+            && [text, &ours[path], &proposed[path]].iter().any(|board| board.contains("(filled_polygon") || board.contains("(fill_segments"))
+        {
+            restore_fills(&ours[path], &mut joined.text).map_err(|why| format!("{}: {why} Ask the bot to redo the zone edit on the current board.", path.display()))?;
+            zone_choices.extend(joined.open_clashes().filter(|clash| clash.kind == "zone").map(|clash| (path.clone(), clash.clone())));
+        }
         conflicts.extend(joined.clashes.into_iter().filter(|c| c.taken.is_none()).map(|c| (path.clone(), c)));
         if joined.text != ours[path] {
             merged.insert(path.clone(), joined.text);
         }
+    }
+    if !zone_choices.is_empty() {
+        return Ok(Prepared::Conflicts(zone_choices));
     }
     if !conflicts.is_empty() {
         return Ok(Prepared::Conflicts(conflicts));
@@ -116,10 +126,7 @@ pub fn prepare(engine: &mut Engine, base: &Snapshot, proposed: &Snapshot, choice
         return Ok(Prepared::Unchanged);
     }
     let mut calls = Vec::new();
-    for (path, text) in &mut merged {
-        if path.extension().is_some_and(|ext| ext == "kicad_pcb") && ours[path] != base[path] {
-            restore_fills(&base[path], &ours[path], &proposed[path], text)?;
-        }
+    for (path, text) in &merged {
         let name = path.to_string_lossy().replace('\\', "/");
         let before = sexpr::parse(&ours[path]).map_err(|e| e.to_string())?;
         let root = sexpr::parse(text).map_err(|e| e.to_string())?;
@@ -222,22 +229,16 @@ fn items<'a>(root: &sexpr::List<'a>, text: &'a str) -> Result<BTreeMap<&'a str, 
     Ok(items)
 }
 
-fn restore_fills(base: &str, ours: &str, proposed: &str, merged: &mut String) -> Result<(), String> {
-    if ![base, ours, proposed].iter().any(|text| text.contains("(filled_polygon") || text.contains("(fill_segments")) {
-        return Ok(());
-    }
+fn restore_fills(ours: &str, merged: &mut String) -> Result<(), String> {
+    const BLOCKED: &str = "The bot changed a copper zone while you edited this filled board.";
     let zones = |text: &str| {
         let root = sexpr::parse(text).map_err(|e| e.to_string())?;
         Ok::<_, String>(root.children().filter(|item| item.name() == "zone").map(|item| item.span.clone()).collect::<Vec<_>>())
     };
     let live = zones(ours)?;
     let joined = zones(merged)?;
-    let mut original: Vec<_> = zones(base)?.into_iter().map(|s| &base[s]).collect();
-    let mut edited: Vec<_> = zones(proposed)?.into_iter().map(|s| &proposed[s]).collect();
-    original.sort_unstable();
-    edited.sort_unstable();
-    if live.len() != joined.len() || original != edited {
-        return Err("Cannot combine a zone edit with concurrent edits on a filled board".into());
+    if live.len() != joined.len() {
+        return Err(BLOCKED.into());
     }
     for (source, target) in live.into_iter().zip(joined).rev() {
         let zone = &ours[source];
@@ -250,7 +251,7 @@ fn restore_fills(base: &str, ours: &str, proposed: &str, merged: &mut String) ->
         }
         stripped.push_str(&zone[start..]);
         if stripped != merged[target.clone()] {
-            return Err("Cannot match the merged copper zone to the live board".into());
+            return Err(BLOCKED.into());
         }
         merged.replace_range(target, zone);
     }

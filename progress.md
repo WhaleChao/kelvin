@@ -1,5 +1,9 @@
 # Progress
 
+## 1 January, Kelvin 0.3.6
+
+The seven local commits build on 5ee56c2b6e. The Windows 10 crashes, the two older DRC comparisons and #74 remain open. Package builds, release tests and desktop upgrade checks are pending.
+
 ## 1 January, seven follow-up reports on fixes/036-findings
 
 An incomplete socket reply reproduced an EOF error during search. The CLI now retries interrupted reads once and treats a lost write reply as uncertain. With an explicitly requested recovery draft, a checked save that rejects a short leaves the board untouched. Both tests failed before the change and passed afterward. Search returned nothing for pathfinding and a sheet drop target for voltage drop. Search now ranks board.autoroute and kelvin.xray first. A cable query still selects calc.cable_size. Both native board tools ran locally. The model’s choice in the original session remains unknown. A scheduling replay showed that an offscreen upload ran before visible content during scrolling. The corrected queue deferred it with and without an idle deadline. Five site tests and the production build passed. GPU frame times remain unverified.

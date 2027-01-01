@@ -779,12 +779,15 @@
               const opened = k.apply("board.open_channel", { from_mm, to_mm, lock }).output[0];
               if (!opened.moved.length) return false;
               const torn = padRows(opened.moved.map((part) => part.ref)).map((pad) => pad.net).filter((net) => net && !pouredNets.has(net));
-              const route = () => reroute_nets([...new Set([row.net, ...torn])], Math.min(left(), 15));
-              if (pourNets().length) suspended(route);
-              else route();
-              return opened.moved;
+              const nets = [...new Set([row.net, ...torn])];
+              const route = () => reroute_nets(nets, Math.min(left(), 15));
+              const routed = pourNets().length ? suspended(route).value : route();
+              return { parts: opened.moved, nets, failed: routed.failed };
             });
-            if (moved) report.moved.push(...moved);
+            if (moved) {
+              report.moved.push(...moved.parts);
+              failed = failed.filter((old) => !moved.nets.includes(old.net)).concat(moved.failed);
+            }
           }
           if (now.opens && !report.started_over && Date.now() < deadline) {
             report.started_over = true;

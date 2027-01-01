@@ -206,12 +206,16 @@ pub fn footprints_load(path: &Path, names: &BTreeSet<String>) -> Result<BTreeMap
     let mut wanted = names.clone();
     let mut found = BTreeMap::new();
     for library_file in &mut load_altium_library(path)? {
-        library_file.cache_lib_models()?;
+        if wanted.is_empty() || library_file.cache_lib_models().is_err() {
+            break;
+        }
         for name in std::mem::take(&mut wanted) {
-            if library_file.find_lib_footprint_dir_name(&name)?.is_none() {
-                wanted.insert(name);
-            } else if let Ok(footprint) = load_from(library_file, path, &name, &mut WxLog::default()) {
-                found.insert(name, footprint);
+            match library_file.find_lib_footprint_dir_name(&name) {
+                Ok(None) => {
+                    wanted.insert(name);
+                }
+                Ok(Some(_)) => found.extend(load_from(library_file, path, &name, &mut WxLog::default()).ok().map(|footprint| (name, footprint))),
+                Err(_) => return Ok(found),
             }
         }
     }

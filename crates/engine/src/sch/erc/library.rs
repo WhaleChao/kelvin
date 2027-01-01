@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::sch_find::wildcard_matches;
 use crate::project::env_vars::Environment;
-use crate::library::footprint::{FootprintInfo, FootprintLibrary};
+use crate::library::footprint::foreign_names;
 use crate::library::symbol::SymbolLibrary;
 use crate::library::tables::{add_common_settings, configured_rows};
 use crate::library::{LibraryKind, LibraryRow};
@@ -31,7 +31,7 @@ pub struct Libraries {
 
 enum FootprintItems {
     Folder(PathBuf),
-    Foreign(Vec<FootprintInfo>),
+    Foreign(Vec<String>),
 }
 
 impl Libraries {
@@ -73,7 +73,7 @@ impl Libraries {
             let items = if row.library_type == "KiCad" {
                 Some(row.path.clone()).filter(|dir| dir.is_dir()).map(FootprintItems::Folder)
             } else {
-                FootprintLibrary::load(row).ok().map(|library| FootprintItems::Foreign(library.infos))
+                foreign_names(row).ok().map(FootprintItems::Foreign)
             };
             self.footprint_libs.insert(row.nickname.clone(), items);
         }
@@ -254,7 +254,7 @@ impl Libraries {
         }
         let found = match items {
             FootprintItems::Folder(dir) => dir.join(format!("{}.kicad_mod", id.item_name)).is_file(),
-            FootprintItems::Foreign(infos) => infos.iter().any(|info| info.name == id.item_name),
+            FootprintItems::Foreign(names) => names.contains(&id.item_name),
         };
         if found { FootprintLink::Found } else { FootprintLink::NoFootprint }
     }

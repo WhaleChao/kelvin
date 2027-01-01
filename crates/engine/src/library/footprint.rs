@@ -106,9 +106,8 @@ impl FootprintLibrary {
     fn load_with_plugin(row: &LibraryRow, plugin: &'static LibraryPlugin) -> Result<FootprintLibrary, LibraryError> {
         let path = &row.path;
         let stamp = FileStamp::of(path).ok_or_else(|| LibraryError::Missing(path.clone()))?;
-        let read_error = |error: IoError| LibraryError::Read { path: path.clone(), message: error.into() };
         let mut log = WxLog::default();
-        let names = (plugin.footprint_enumerate)(path, &mut log).map_err(read_error)?;
+        let names = foreign_names(row)?;
         let mut infos = Vec::new();
         let mut errors = Vec::new();
         for name in names {
@@ -211,6 +210,14 @@ fn plugin_footprint(plugin: &LibraryPlugin, nickname: &str, path: &Path, name: &
     let mut footprint = loaded.ok_or_else(|| LibraryError::NoSuchItem { library: nickname.to_string(), name: name.to_string() })?;
     footprint.fpid = LibId { library: nickname.to_string(), item: name.to_string() };
     Ok(footprint)
+}
+
+pub fn foreign_names(row: &LibraryRow) -> Result<Vec<String>, LibraryError> {
+    let path = &row.path;
+    if !path.exists() {
+        return Err(LibraryError::Missing(path.clone()));
+    }
+    (row_plugin(row)?.footprint_enumerate)(path, &mut WxLog::default()).map_err(|error| LibraryError::Read { path: path.clone(), message: error.into() })
 }
 
 pub fn load_foreign(row: &LibraryRow, name: &str) -> Result<Footprint, LibraryError> {

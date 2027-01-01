@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::import::common::string_utils::fix_illegal_library_name_chars;
 use crate::library::footprint::footprint_names;
@@ -10,36 +10,52 @@ use crate::pcb::footprint::LibId as FootprintId;
 use crate::project::library_table::LibraryTableType;
 use crate::sch::common::LibId;
 use crate::sch::erc::library::project_environment;
-use crate::sch::erc::mismatch;
 use crate::sch::field::{Field, FieldId};
-use crate::sch::hierarchy::{Schematic, load_top_level_sheets, project_top_level_sheets};
-use crate::sch::screen::SchItem;
-use crate::sch::{SymbolLib, write_screen, write_symbol_lib};
+use crate::sch::hierarchy::{Schematic, load_top_level_sheets, normalize, project_top_level_sheets};
+use crate::sch::screen::{SchItem, Screen};
+use crate::sch::{LibSymbol, SymbolLib, write_screen, write_symbol_lib};
 
 use super::project_import::{cache_nickname, kicad_row, project_table, write_text};
 use super::{CommandError, refused};
 
-pub(super) fn finish(project: &Path, source: &Path) -> Result<Vec<String>, CommandError> {
-    let name = project.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let Some(mut schematic) = load(project, &name)? else { return Ok(Vec::new()) };
-    link_symbols(&mut schematic, project, &name)?;
-    let unlinked = link_footprints(&mut schematic, project, &name)?;
-    write_sheets(&schematic).map_err(|error| CommandError::Refused(format!("Cannot finish the import of {}: {error}", source.display())))?;
-    Ok(match unlinked {
-        0 => Vec::new(),
-        1 => vec!["1 footprint field names no library: no board or footprint library beside the schematic has its footprint".to_owned()],
-        count => vec![format!("{count} footprint fields name no library: no board or footprint library beside the schematic has their footprints")],
-    })
+pub(super) fn finish(project: &Path, source: &Path, written: &[PathBuf]) -> Result<Vec<String>, CommandError> {
+    finish_staged(project, written).map_err(|error| CommandError::Refused(format!("Cannot finish the import of {}: {error}", source.display())))
 }
 
-fn load(project: &Path, name: &str) -> Result<Option<Schematic>, CommandError> {
+fn finish_staged(project: &Path, written: &[PathBuf]) -> Result<Vec<String>, CommandError> {
+    let name = project.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let Some(mut schematic) = load(project, &name, written)? else { return Ok(Vec::new()) };
+    link_symbols(&mut schematic, project, &name)?;
+    let mut notes = Vec::new();
+    let board = board_footprints(project).unwrap_or_else(|error| {
+        notes.push(format!("The footprint fields were not matched with the board: {name}.kicad_pcb cannot be read back: {error}"));
+        Vec::new()
+    });
+    let unlinked = link_footprints(&mut schematic, &board, project, &name);
+    write_sheets(&schematic)?;
+    notes.extend(match unlinked {
+        0 => None,
+        1 => Some("1 footprint field names no library: no board or footprint library beside the schematic has its footprint".to_owned()),
+        count => Some(format!("{count} footprint fields name no library: no board or footprint library beside the schematic has their footprints")),
+    });
+    Ok(notes)
+}
+
+fn load(project: &Path, name: &str, written: &[PathBuf]) -> Result<Option<Schematic>, CommandError> {
     let dir = project.parent().unwrap_or(Path::new(""));
     let text = fs::read_to_string(project).map_err(refused)?;
     let files: Vec<_> = project_top_level_sheets(&text, dir, name).into_iter().map(|sheet| (dir.join(sheet.file_name), sheet.uuid)).filter(|(file, _)| file.is_file()).collect();
     if files.is_empty() {
         return Ok(None);
     }
-    let schematic = load_top_level_sheets(&files, name).map_err(refused)?;
+    let mut schematic = load_top_level_sheets(&files, name).map_err(refused)?;
+    let written: Vec<PathBuf> = written.iter().map(|file| normalize(file)).collect();
+    for loaded in &mut schematic.screens {
+        if !written.contains(&normalize(&loaded.file)) {
+            loaded.file = PathBuf::new();
+            *loaded.screen = Screen::new();
+        }
+    }
     match schematic.screens.iter().find_map(|loaded| loaded.screen.load_error.as_ref()) {
         Some(failure) => Err(CommandError::Refused(failure.error.clone())),
         None => Ok(Some(schematic)),
@@ -73,7 +89,7 @@ fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result
                 own.lib_id = LibId { lib_nickname: nickname.clone(), item_name: entry.clone() };
                 match library.symbol(&entry) {
                     None => library.symbols.push(own.clone()),
-                    Some(found) if mismatch::matches(found, &own) => {}
+                    Some(found) if written_text(found) == written_text(&own) => {}
                     Some(_) => {
                         count += 1;
                         entry = format!("{base}_{count}");
@@ -100,6 +116,10 @@ fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result
     write_text(&table_file, &table.write())
 }
 
+fn written_text(symbol: &LibSymbol) -> String {
+    write_symbol_lib(&SymbolLib { symbols: vec![symbol.clone()], ..SymbolLib::default() })
+}
+
 fn field_text(fields: &[Field], id: FieldId) -> &str {
     fields.iter().find(|field| field.id == id).map_or("", |field| &field.text.text)
 }
@@ -122,8 +142,7 @@ fn library_footprints(project: &Path) -> Vec<FootprintId> {
         .collect()
 }
 
-fn link_footprints(schematic: &mut Schematic, project: &Path, name: &str) -> Result<usize, CommandError> {
-    let board = board_footprints(project)?;
+fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], project: &Path, name: &str) -> usize {
     let cache = cache_nickname(name);
     let mut libraries = None;
     let mut unlinked = 0;
@@ -151,5 +170,5 @@ fn link_footprints(schematic: &mut Schematic, project: &Path, name: &str) -> Res
             symbol.field_mut(FieldId::Footprint).set_text(&id.format());
         }
     }
-    Ok(unlinked)
+    unlinked
 }

@@ -216,7 +216,8 @@ fn with_board(mut imported: Value, board: &Path, schematic: &Path, project: &Pat
 }
 
 fn finished(mut imported: Value, project: &Path, source: &Path) -> Result<Value, CommandError> {
-    let notes = finish(project, source)?;
+    let written: Vec<PathBuf> = strings(&imported["schematics"]).map(PathBuf::from).collect();
+    let notes = finish(project, source, &written)?;
     imported["log"] = json!(strings(&imported["log"]).filter(|line| !timeless(line).starts_with("Re-linked ")).chain(notes).collect::<Vec<_>>());
     Ok(imported)
 }

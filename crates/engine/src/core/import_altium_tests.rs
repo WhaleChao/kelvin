@@ -160,6 +160,50 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             let table = read(&out.join("sym-lib-table"));
             assert_eq!((table.matches("\"Mine\"").count(), table.matches("\"P-altium-import\"").count()), (1, 1), "{table}");
         }),
+        ("a_sheet_symbol_without_a_child_file_imports_and_writes_only_the_project", || {
+            for file in [None, Some("Child.SchDoc"), Some("..\\Child.SchDoc")] {
+                let folder = crate::test_ref::scratch("altium-import-no-child");
+                let name = file.map(|file| format!("RECORD=33|OWNERINDEX=1|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=390|TEXT={file}"));
+                let mut records = vec!["RECORD=31|SHEETSTYLE=5", "RECORD=15|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=400|XSIZE=100|YSIZE=80", "RECORD=32|OWNERINDEX=1|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=400|TEXT=Sub"];
+                records.extend(name.as_deref());
+                fs::write(folder.join("Top.SchDoc"), sheet(&records)).expect("the sheet is written");
+                let (out, _) = run(&folder.join("Top.SchDoc"), "P");
+                let mut written: Vec<String> = fs::read_dir(&out).expect("the folder").flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+                written.sort();
+                assert_eq!(written, ["P.kicad_pro", "P.kicad_sch"], "{file:?}");
+            }
+        }),
+        ("symbols_of_one_name_whose_pins_differ_in_name_and_type_keep_their_own", || {
+            let folder = crate::test_ref::scratch("altium-import-two-pins");
+            let records = [
+                "RECORD=31|SHEETSTYLE=5",
+                "RECORD=1|LIBREFERENCE=RES|PARTCOUNT=2|DISPLAYMODECOUNT=1|INDEXINSHEET=-1|OWNERPARTID=-1|LOCATION.X=300|LOCATION.Y=480|CURRENTPARTID=1|SOURCELIBRARYNAME=LibA.SchLib",
+                "RECORD=2|OWNERINDEX=1|OWNERPARTID=1|FORMALTYPE=1|ELECTRICAL=0|PINCONGLOMERATE=33|PINLENGTH=20|LOCATION.X=300|LOCATION.Y=480|NAME=INPUT|DESIGNATOR=2",
+                "RECORD=34|OWNERINDEX=1|OWNERPARTID=-1|LOCATION.X=300|LOCATION.Y=450|TEXT=R1|NAME=Designator",
+                "RECORD=1|LIBREFERENCE=RES|PARTCOUNT=2|DISPLAYMODECOUNT=1|INDEXINSHEET=-1|OWNERPARTID=-1|LOCATION.X=600|LOCATION.Y=480|CURRENTPARTID=1|SOURCELIBRARYNAME=LibB.SchLib",
+                "RECORD=2|OWNERINDEX=4|OWNERPARTID=1|FORMALTYPE=1|ELECTRICAL=2|PINCONGLOMERATE=33|PINLENGTH=20|LOCATION.X=600|LOCATION.Y=480|NAME=OUTPUT|DESIGNATOR=2",
+                "RECORD=34|OWNERINDEX=4|OWNERPARTID=-1|LOCATION.X=600|LOCATION.Y=450|TEXT=R4|NAME=Designator",
+            ];
+            fs::write(folder.join("Top.SchDoc"), sheet(&records)).expect("the sheet is written");
+            let (out, _) = run(&folder.join("Top.SchDoc"), "P");
+            let library = read(&out.join("P-altium-import.kicad_sym"));
+            assert!(library.contains("\"INPUT\"") && library.contains("\"OUTPUT\""), "{library}");
+            let report = erc(&out, "P");
+            assert!(!report.contains("lib_symbol_issues") && !report.contains("lib_symbol_mismatch"), "{report}");
+        }),
+        ("a_board_that_cannot_be_read_back_leaves_the_footprint_libraries", || {
+            let folder = design("bad-board");
+            fs::write(folder.join("Two.PcbDoc"), BOARD.replace("|LAYER1NAME=Top Layer|LAYER1NEXT=2|LAYER2NAME=Bottom Layer|LAYER2NEXT=0", "")).expect("the board is written");
+            let out = crate::test_ref::scratch("altium-import-out");
+            let library = folder.join("Mine.pretty");
+            fs::create_dir(&library).expect("the library is made");
+            fs::write(library.join("R0805.kicad_mod"), "").expect("the footprint is written");
+            let uri = library.to_string_lossy().replace('\\', "/");
+            fs::write(out.join("fp-lib-table"), format!("(fp_lib_table\n\t(version 7)\n\t(lib (name \"Mine\")(type \"KiCad\")(uri \"{uri}\")(options \"\")(descr \"\"))\n)\n")).expect("the table is written");
+            let result = import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
+            assert!(read(&out.join("P.kicad_sch")).contains("\"Footprint\" \"Mine:R0805\""));
+            assert!(result["notes"].to_string().contains("The footprint fields were not matched with the board: P.kicad_pcb cannot be read back: "), "{}", result["notes"]);
+        }),
     ];
     crate::test_ref::run_cases(cases);
 }

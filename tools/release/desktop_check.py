@@ -295,6 +295,31 @@ def check_import(cli):
     print("Relative Altium project import preserved both sheet references", flush=True)
 
 
+def check_editor_actions(app, project):
+    escape = {"t": 0.5, "type": "key", "name": "Escape"}
+    for name, scene, steps, expected in [
+        ("symbol", "context-symbol", [escape, {"t": 0.85, "key": "inspector-open-Library Link"}], "sym-stage"),
+        ("footprint", "context-symbol", [escape, {"t": 0.85, "key": "inspector-open-Footprint"}], "fp-stage"),
+        ("actions", "context-symbol", [{"t": 0.77, "type": "key", "name": "k", "cmd": True, "code": "k"}], "part-actions-query"),
+        ("history", "agent-bar-history", [], "history-chat-open"),
+        ("queued", "desk-plan", [{"t": 0.6, "key": "bots-build"}], "queue-delete-2"),
+        ("withdrawn", "desk-plan", [{"t": 0.6, "key": "bots-build"}, {"t": 1.65, "key": "queue-delete-2"}], "bots-build"),
+    ]:
+        script, tree = pathlib.Path(base, "steps.json"), pathlib.Path(base, "tree.json")
+        script.write_text(json.dumps(steps))
+        tree.unlink(missing_ok=True)
+        command = [app, "--scene", scene, "--size", "1280x850", "--scale", "1", "--at", "3", "--script", script,
+                   "--snap", f"{shots}/check-{name}.png", "--tree", tree]
+        if scene != "desk-plan":
+            command.append(project)
+        subprocess.run(command, env={**env, "KELVIN_OFFLINE": "1"}, timeout=90, check=True)
+        keys = {entry.get("key") for entry in json.loads(tree.read_text(encoding="utf-8"))["elements"]}
+        assert expected in keys, (name, expected)
+        if name == "withdrawn":
+            assert "queue-delete-2" not in keys
+        print("Verified", name, expected, flush=True)
+
+
 def new_things():
     program, cli = unpack(new_feed)
     check_import(cli)
@@ -306,6 +331,8 @@ def new_things():
     demo, = glob.glob(f"{share}/**/demos/pic_programmer", recursive=True)
     shutil.copytree(demo, project)
     text = lambda kind: "".join(pathlib.Path(path).read_text(encoding="utf-8") for path in sorted(glob.glob(f"{project}/*.{kind}")))
+    app = program if system == "macos" else f"{share}/bin/kelvin-app" + (".exe" if system == "windows" else "")
+    check_editor_actions(app, f"{project}/pic_programmer.kicad_pro")
     polygons = text("kicad_pcb").count("(gr_poly")
     start(program, f"{project}/pic_programmer.kicad_pro")
     shot("open")

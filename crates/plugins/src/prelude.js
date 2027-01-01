@@ -64,7 +64,7 @@
   const adder = lazy(() => loadAdd()({ bad, query, apply, attempt: (body) => attempt(body), holes: (list) => kelvin.board.holes(list), find: (filter) => find(filter) }));
   const designer = lazy(globalThis.__loadDesign);
   const loadTune = globalThis.__loadTune;
-  const tuner = lazy(() => loadTune()({ bad }));
+  const tuner = lazy(() => loadTune()({ bad, copperState }));
   const loadOutline = globalThis.__loadOutline;
   const edges = lazy(() => loadOutline()({ bad, shown, finite, call, find, apply, hide, setHoles, addedId, withPoints }));
   const loadDeck = globalThis.__loadDeck;
@@ -817,7 +817,7 @@
   const drc = Object.freeze(Object.assign(report("drc"), { local: (options) => call("drc_local", options ?? {}) }));
 
   const copperState = () => {
-    const { rules, not_checked, next_from } = call("drc_local", { identities: true });
+    const { rules, not_checked, next_from, incomplete } = call("drc_local", { identities: true, every: true });
     const nets = opens({ limit: 0 }).nets;
     const issues = new Map();
     for (const { severity, rule, violations } of rules) {
@@ -826,11 +826,19 @@
         issues.set(key, (issues.get(key) ?? 0) + 1);
       }
     }
-    const complete = !not_checked && next_from == null && rules.every(row => !row.capped && row.violations.length === row.count);
-    const accepts = next => complete && next.complete
-      && [...next.issues].every(([key, count]) => count <= (issues.get(key) ?? 0))
-      && Object.entries(next.nets).every(([name, count]) => count <= (nets[name] ?? 0));
-    return { rules, complete, issues, nets, accepts };
+    const limited = rules.filter(row => row.capped || row.violations.length !== row.count);
+    const blocked = not_checked || incomplete
+      || (limited.length ? "DRC report limit reached for " + limited.map(row => row.rule).join(", ") : next_from != null ? "DRC results continue at " + next_from : undefined);
+    const regression = next => {
+      if (blocked || next.blocked) return blocked || next.blocked;
+      for (const [name, count] of Object.entries(next.nets)) {
+        if (count > (nets[name] ?? 0)) return "new open on " + name;
+      }
+      for (const [key, count] of next.issues) {
+        if (count > (issues.get(key) ?? 0)) return "new DRC finding for " + JSON.parse(key)[1];
+      }
+    };
+    return { rules, complete: !blocked, blocked, issues, nets, regression, accepts: next => !regression(next) };
   };
 
   const relievePour = (net, ids, given, layers, bridge, note, auto = false) => {

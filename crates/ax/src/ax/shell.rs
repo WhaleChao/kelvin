@@ -779,13 +779,14 @@ It reads the open schematic and changes nothing. It needs server level `all`, be
 
 ## Routing and repair
 
-Read net names with `kelvin.find({kind: "net"})`. Send this with `save: true, limit: 180`, so checks and the save fit after the search:
+Route every open net in one call. Nets routed in parts wall in the rest. Send this with `save: true, limit: 600`, so checks and the save fit after the search:
 
 ```js
-kelvin.apply("board.autoroute", {nets: ["/SDA", "/SCL"], max_seconds: 60});
+kelvin.board.autoroute({max_seconds: 300, retry: true});
+return kelvin.converge({budget_s: 200});
 ```
 
-Pass the design file as `path` if a folder has several projects. Without `nets` the whole board is routed. Read the automatic route summary before requesting tracks or images. For remaining pad pairs use `return kelvin.board.opens()` or pass `{nets:["GND","/SDA"],limit:0}` for counts. `board_opens` counts the whole board. `net_opens` counts just the requested nets. Compare routed against total and read each failure. A stop or timeout holds the save. Inspect the checked draft before deciding whether to continue or request a separate save. Use the returned `continue` call if the original intent still applies. It carries a `continue_id` for the remaining connections. Do not rebuild the request from a sample of nets. If no continuation is offered, inspect the failures before changing strategy. Preserve locks. Save a stopped route only on explicit request, in a separate call.
+`converge` nudges parts, or takes up unlocked tracks and routes again, keeps only gains and names what blocks each open connection. Lock hand-made tracks first. Pass `nets: ["/SDA", "/SCL"]` to route only those, for a repair. Pass the design file as `path` if a folder has several projects. Read the automatic route summary before requesting tracks or images. For remaining pad pairs use `return kelvin.board.opens()` or pass `{nets:["GND","/SDA"],limit:0}` for counts. `board_opens` counts the whole board. `net_opens` counts just the requested nets. Compare routed against total and read each failure. A stop or timeout holds the save. Inspect the checked draft before deciding whether to continue or request a separate save. Use the returned `continue` call if the original intent still applies. It carries a `continue_id` for the remaining connections. Do not rebuild the request from a sample of nets. If no continuation is offered, inspect the failures before changing strategy. Preserve locks. Save a stopped route only on explicit request, in a separate call.
 
 If the design calls for a local path from each power pad to a plane, preview `kelvin.apply("board.fanout", {nets:["GND"], max_distance_mm:1, preview:true})` before export. Choose the distance from the design requirement. Review the proposed changes and any unresolved pads. Use `preview:false` to apply. A routed net alone does not require extra vias.
 
@@ -951,7 +952,7 @@ const LEVEL_NOTE: &str = "project. For part downloads, Git writes, other program
 
 fn registration(exe: &str) -> String {
     format!(
-        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nOpenCode (~/.config/opencode/opencode.json, skill in ~/.config/opencode/skills/kelvin/SKILL.md):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
+        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n  Then in ~/.codex/config.toml under [mcp_servers.kelvin], so Codex shows the tools whole:\n  tool_timeout_sec = 600\n  tool_input_schema_max_bytes = 65536\n  omit_tools_from = [\"deferred\", \"code_mode\"]\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nOpenCode (~/.config/opencode/opencode.json, skill in ~/.config/opencode/skills/kelvin/SKILL.md):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
         json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } }),
         json!({ "mcp": { "kelvin": { "type": "local", "command": [exe, "mcp"] } } })
     )

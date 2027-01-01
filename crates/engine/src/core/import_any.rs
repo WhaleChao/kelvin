@@ -262,7 +262,12 @@ fn into_stage(source: Source, input: &Path, project: &Path, sch_id: Option<&str>
             let board = sheet.and_then(|sheet| ALTIUM_BOARDS.iter().find_map(|board| with_any_case(sheet, board)));
             let imported = import_project(format, input, project, false, sch_id, UnmappedLayers::Keep)?;
             let imported = match board {
-                Some(board) => with_board(imported, &board, input, project)?,
+                Some(board) => with_board(imported.clone(), &board, input, project).unwrap_or_else(|error| {
+                    let mut kept = imported;
+                    let left_out = format!("The board {} was left out: {error}", file_name(&board));
+                    kept["log"] = json!(strings(&kept["log"]).chain([left_out]).collect::<Vec<_>>());
+                    kept
+                }),
                 None => imported,
             };
             match format {
@@ -331,9 +336,9 @@ pub fn import_any(input: &Path, to: &Path, sch_id: Option<&str>, overwrite: bool
     let matrix = odb::matrix_file(input);
     let input = matrix.as_deref().unwrap_or(input);
     let listing = Some(input).filter(|input| !confined && extension(input) == "schdoc").and_then(altium_design).filter(|found| found != input);
-    let belongs = listing.as_deref().map(|project| format!("{} belongs to {}, so the whole project was imported", file_name(input), file_name(project)));
-    let input = listing.as_deref().unwrap_or(input);
-    let source = source_of(input).ok_or_else(|| CommandError::Refused(format!("No importer reads {}. Kelvin imports Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, SolidWorks PCB, ODB++ and legacy KiCad files, and a folder or zip of Gerbers and drills", input.display())))?;
+    let mut belongs = listing.as_deref().map(|project| format!("{} belongs to {}, so the whole project was imported", file_name(input), file_name(project)));
+    let first = listing.as_deref().unwrap_or(input);
+    let source = source_of(first).ok_or_else(|| CommandError::Refused(format!("No importer reads {}. Kelvin imports Eagle, Altium, CADSTAR, PADS, EasyEDA, gEDA, LTspice, Allegro, Fabmaster, P-Cad, SolidWorks PCB, ODB++ and legacy KiCad files, and a folder or zip of Gerbers and drills", first.display())))?;
     let stem = if ["kicad_pro", "kicad_pcb", "kicad_sch"].contains(&extension(to).as_str()) { to.with_extension("") } else { to.to_path_buf() };
     let project = new_project_file(&stem, false);
     let folder = project.parent().filter(|folder| !folder.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_path_buf();
@@ -344,17 +349,27 @@ pub fn import_any(input: &Path, to: &Path, sch_id: Option<&str>, overwrite: bool
     let stage = folder.join(format!("{STAGE}-{}", std::process::id()));
     fs::create_dir(&stage).map_err(cannot)?;
     let done = (|| {
-        for table in TABLES {
-            if folder.join(table).is_file() {
-                fs::copy(folder.join(table), stage.join(table)).map_err(cannot)?;
+        let staged = |from: &Path| {
+            for table in TABLES {
+                if folder.join(table).is_file() {
+                    fs::copy(folder.join(table), stage.join(table)).map_err(cannot)?;
+                }
             }
-        }
-        let mut imported = into_stage(source, input, &stage.join(&name), sch_id, confined)?;
+            into_stage(source, from, &stage.join(&name), sch_id, confined)
+        };
+        let mut imported = match (staged(first), &listing) {
+            (Err(error), Some(project)) => {
+                fs::remove_dir_all(&stage).and_then(|()| fs::create_dir(&stage)).map_err(cannot)?;
+                belongs = Some(format!("{} belongs to {}, but the project could not be imported: {error}", file_name(input), file_name(project)));
+                staged(input)?
+            }
+            (imported, _) => imported?,
+        };
         let files = publish(&stage, &folder, overwrite)?;
         replace_prefix(&mut imported, &stage.to_string_lossy(), &folder.to_string_lossy());
         let mut notes = counted(strings(&imported["log"]).chain(strings(&imported["reports"])).map(|line| plain_note(timeless(&line))));
         notes.extend(belongs);
-        if imported["board"].is_null() {
+        if imported["board"].is_null() && !notes.iter().any(|note| note.starts_with("The board ")) {
             notes.push("No board was found beside the input; the project has a schematic only".to_owned());
         }
         if imported["schematics"].is_null() && imported["symbol_library"].is_null() && matches!(source, Source::Project(_) | Source::Board) && !folder.join(&name).with_extension("kicad_sch").is_file() && !notes.iter().any(|note| note.starts_with("The schematic ")) {

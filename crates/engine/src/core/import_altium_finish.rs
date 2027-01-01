@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -43,14 +43,31 @@ fn finish_staged(project: &Path, source: &Path, written: &[PathBuf]) -> Result<V
         notes.push(format!("The footprint fields were not matched with the board: {name}.kicad_pcb cannot be read back: {error}"));
         Vec::new()
     });
-    let unlinked = link_footprints(&mut schematic, &board, project, &name);
+    let nicknames = link_footprints(&mut schematic, &board, project, &name);
     write_sheets(&schematic)?;
+    let unlinked = nicknames.iter().filter(|nickname| nickname.is_empty()).count();
     notes.extend(match unlinked {
         0 => None,
         1 => Some("1 footprint field names no library: no board or footprint library beside the schematic has its footprint".to_owned()),
         count => Some(format!("{count} footprint fields name no library: no board or footprint library beside the schematic has their footprints")),
     });
+    notes.extend(outside_the_table(&nicknames, project));
     Ok(notes)
+}
+
+fn outside_the_table(nicknames: &[String], project: &Path) -> Option<String> {
+    let table = project_table(project.parent().unwrap_or(Path::new("")), LibraryTableType::Footprint).ok();
+    let outside: Vec<&str> = nicknames
+        .iter()
+        .filter(|nickname| !nickname.is_empty() && !table.as_ref().is_some_and(|(_, table)| table.row(nickname).is_some()))
+        .map(String::as_str)
+        .collect();
+    let names = outside.iter().copied().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ");
+    match outside.len() {
+        0 => None,
+        1 => Some(format!("1 footprint field names a library that is not in the project's table: {names}")),
+        count => Some(format!("{count} footprint fields name a library that is not in the project's table: {names}")),
+    }
 }
 
 fn add_parameters(project: &Path, source: &Path) -> Result<(), CommandError> {
@@ -172,7 +189,7 @@ fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result
     }
     let file_name = format!("{nickname}.kicad_sym");
     write_text(&dir.join(&file_name), &write_symbol_lib(&library))?;
-    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol)?;
+    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol).map_err(|error| CommandError::Refused(format!("sym-lib-table: {error}")))?;
     if table.row(&nickname).is_none() {
         table.rows.push(kicad_row(&nickname, &file_name, ""));
     }
@@ -205,10 +222,10 @@ fn library_footprints(project: &Path) -> Vec<FootprintId> {
         .collect()
 }
 
-fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], project: &Path, name: &str) -> usize {
+fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], project: &Path, name: &str) -> Vec<String> {
     let cache = cache_nickname(name);
     let mut libraries = None;
-    let mut unlinked = 0;
+    let mut nicknames = Vec::new();
     for loaded in &mut schematic.screens {
         for item in &mut loaded.screen.items {
             let SchItem::Symbol(symbol) = item else { continue };
@@ -229,9 +246,9 @@ fn link_footprints(schematic: &mut Schematic, board: &[(String, FootprintId)], p
                 None if id.lib_nickname == cache => id.lib_nickname.clear(),
                 None => {}
             }
-            unlinked += usize::from(id.lib_nickname.is_empty());
             symbol.field_mut(FieldId::Footprint).set_text(&id.format());
+            nicknames.push(id.lib_nickname);
         }
     }
-    unlinked
+    nicknames
 }

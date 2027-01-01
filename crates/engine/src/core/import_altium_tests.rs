@@ -67,6 +67,36 @@ fn erc(out: &Path, project: &str) -> String {
 #[test]
 fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
     let cases: &[(&str, fn())] = &[
+        ("a_board_that_cannot_be_imported_keeps_the_schematic_beside_it", || {
+            for junk in [&b""[..], b"junk", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"] {
+                let folder = design("junk-board");
+                fs::write(folder.join("Two.PcbDoc"), junk).expect("the board is written");
+                let (out, notes) = run(&folder.join("Two.SchDoc"), "P");
+                assert!(out.join("P.kicad_sch").is_file() && !out.join("P.kicad_pcb").exists());
+                assert!(notes.iter().any(|note| note.starts_with("The board Two.PcbDoc was left out: ")), "{notes:?}");
+                assert!(!notes.iter().any(|note| note.starts_with("No board was found")), "{notes:?}");
+            }
+        }),
+        ("a_project_that_cannot_be_imported_leaves_the_schematic_that_it_lists", || {
+            for other in [None, Some("not an Altium file")] {
+                let project = projects("broken-project", &["Two.SchDoc", "Other.SchDoc"]);
+                let folder = project.with_file_name("");
+                fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+                match other {
+                    Some(text) => fs::write(folder.join("Other.SchDoc"), text).expect("the sheet is written"),
+                    None => fs::remove_file(folder.join("Other.SchDoc")).expect("the sheet is removed"),
+                }
+                let (out, notes) = run(&folder.join("Two.SchDoc"), "P");
+                assert!(out.join("P.kicad_sch").is_file() && out.join("P.kicad_pcb").is_file() && !out.join("Other.kicad_sch").exists());
+                assert!(notes.iter().any(|note| note.starts_with("Two.SchDoc belongs to Two.PrjPcb, but the project could not be imported: ")), "{notes:?}");
+            }
+        }),
+        ("a_footprint_field_whose_library_has_no_row_is_named", || {
+            let folder = design("no-row");
+            fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+            let (_, notes) = run(&folder.join("Two.SchDoc"), "P");
+            assert!(notes.iter().any(|note| note == "1 footprint field names a library that is not in the project's table: Parts"), "{notes:?}");
+        }),
         ("a_sheet_parameter_reaches_the_project_and_the_later_sheet_wins", || {
             let project = projects("sheet-parameters", &["A.SchDoc", "B.SchDoc"]);
             for (file, by) in [("A.SchDoc", "Alice"), ("B.SchDoc", "Bob")] {

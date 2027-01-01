@@ -47,7 +47,7 @@ pub(super) fn cache_nickname(project_name: &str) -> String {
 pub(super) fn project_table(dir: &Path, kind: LibraryTableType) -> Result<(PathBuf, LibraryTable), CommandError> {
     let file = dir.join(if kind == LibraryTableType::Symbol { "sym-lib-table" } else { "fp-lib-table" });
     let table = if file.is_file() {
-        LibraryTable::read(&file, kind).map_err(refused)?
+        LibraryTable::read(&file, kind).map_err(|error| CommandError::Refused(format!("Cannot read {}: {error}", file.file_name().unwrap_or_default().to_string_lossy())))?
     } else {
         LibraryTable { table_type: kind, version: None, rows: Vec::new() }
     };

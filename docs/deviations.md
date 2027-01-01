@@ -308,7 +308,11 @@ Each lane edits only its own section, so that merges stay clean.
 - Why: with the exact port one sheet of the design is lost without a message.
 - Test: `an_altium_design_keeps_its_nets_links_and_parameters_through_import`, cases `a_second_sheet_that_has_the_project_s_name_is_not_overwritten` and `a_child_sheet_that_has_the_project_s_name_does_not_replace_the_root_sheet` (`crates/engine/src/core/import_altium_tests.rs`).
 - Outputs: a project without such a sheet gets KiCad's file names. In the other case both sheets keep their own names, so no `<project>.kicad_sch` is written.
-- Decided: pending, pull request review.
+- Decided on 1 January 2027 after reviewing #351.
+
+### Altium sheets used more than once
+
+KiCad 10.0.8 looks up a child sheet by its source path in `SCH_IO_ALTIUM::ParseAltiumSch`. Once a screen has its KiCad output name, loading the same source again can create another screen that overwrites the first. Kelvin indexes screens by source path so one child file keeps both instance paths. For a project import, the root screen also takes the UUID used by the project and its instance paths. Otherwise a standalone netlist export can lose one reference. The repeated sheet case in `an_altium_design_keeps_its_nets_links_and_parameters_through_import` guards #349. When a named sheet cannot be read, Kelvin identifies that file so the user can recover the missing design data (#350).
 
 ## Lane plugins
 

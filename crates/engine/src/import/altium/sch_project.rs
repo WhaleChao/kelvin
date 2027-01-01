@@ -224,6 +224,7 @@ pub fn load_schematic_project(properties: &BTreeMap<String, String>, project_dir
     let top_sheets: Vec<Sheet> = screens[0].screen.items.iter().filter_map(|item| if let SchItem::Sheet(sheet) = item { Some(sheet.clone()) } else { None }).collect();
     let top_screens: Vec<usize> = top_sheets.iter().map(|sheet| sheet_targets[&sheet.uuid]).collect();
     for (sheet, &screen) in top_sheets.iter().zip(&top_screens) {
+        screens[screen].screen.uuid = sheet.uuid;
         screens[screen].screen.root_page = pages.get(&sheet.uuid).cloned();
         convert_hierarchical_labels(&mut screens[screen].screen);
     }

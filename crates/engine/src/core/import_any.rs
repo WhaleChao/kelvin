@@ -333,6 +333,13 @@ pub fn import_any(input: &Path, to: &Path, sch_id: Option<&str>, overwrite: bool
     if !input.is_file() && !input.is_dir() {
         return Err(CommandError::Refused(format!("{} is not a file or folder", input.display())));
     }
+    let absolute;
+    let input = if input.is_relative() && matches!(extension(input).as_str(), "schdoc" | "pcbdoc" | "prjpcb") {
+        absolute = std::path::absolute(input).map_err(refused)?;
+        absolute.as_path()
+    } else {
+        input
+    };
     let matrix = odb::matrix_file(input);
     let input = matrix.as_deref().unwrap_or(input);
     let listing = Some(input).filter(|input| !confined && extension(input) == "schdoc").and_then(altium_design).filter(|found| found != input);
@@ -369,7 +376,7 @@ pub fn import_any(input: &Path, to: &Path, sch_id: Option<&str>, overwrite: bool
         replace_prefix(&mut imported, &stage.to_string_lossy(), &folder.to_string_lossy());
         let mut notes = counted(strings(&imported["log"]).chain(strings(&imported["reports"])).map(|line| plain_note(timeless(&line))));
         notes.extend(belongs);
-        if imported["board"].is_null() && !notes.iter().any(|note| note.starts_with("The board ")) {
+        if imported["board"].is_null() && !notes.iter().any(|note| note.starts_with("The board ") || note.starts_with("Error loading PCB ")) {
             notes.push("No board was found beside the input; the project has a schematic only".to_owned());
         }
         if imported["schematics"].is_null() && imported["symbol_library"].is_null() && matches!(source, Source::Project(_) | Source::Board) && !folder.join(&name).with_extension("kicad_sch").is_file() && !notes.iter().any(|note| note.starts_with("The schematic ")) {

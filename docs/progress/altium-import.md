@@ -14,17 +14,11 @@ Branch `altium-import-fixes`. Checked with one real binary Altium project (one s
 
 The steps after KiCad's own import are in `core/import_altium_finish.rs`. They run only from `import_any`, on the staged files. `project.import` stays KiCad's.
 
+## Follow-up on 1 January
+
+The 0.3.6 CLI reproduced #348, #349 and the three diagnostics in #350. The patched Mac CLI kept the board and schematic for both paths, exported U1_Left and U1_Right separately, named the missing sheet and malformed table, and reported the unreadable PCB once. The BOM still treats suffixes ending in letters as unannotated.
+
 ## Open
-
-Each item was reproduced on this branch with a debug build on Windows, unless it says otherwise.
-
-Older than this branch, and in 0.3.6:
-
-- A source path that starts with `..` loses the schematic: https://github.com/hridaya423/kelvin/issues/348
-- Parts on a sheet that is used twice all get the reference of one sheet: https://github.com/hridaya423/kelvin/issues/349
-- Three messages hide the real problem (a missing child sheet, an unreadable board, a malformed library table): https://github.com/hridaya423/kelvin/issues/350
-
-Left by this branch:
 
 1. A `.PrjPcb` in Windows-1252 gives wrong characters in the parameters (`Jürgen Müller` becomes `J黵gen M黮ler`), because `decode_ini_bytes` reads each file that is not UTF-8 as GB18030.
 2. Rows of the target folder's `fp-lib-table` with `${KIPRJMOD}` are not searched for footprints, because the import runs in a stage folder. The fields stay without a library, with a note.

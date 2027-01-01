@@ -267,8 +267,37 @@ def check_chat(program):
         assert value in draft, f"Missing from the Chief draft after dropping manufacturing files: {value}"
 
 
+def check_import(cli):
+    work = pathlib.Path(base, "import", "work")
+    work.mkdir(parents=True, exist_ok=True)
+    source = work.parent
+    header = "|HEADER=Protel for Windows - Schematic Capture Ascii File Version 5.0\n|RECORD=31|SHEETSTYLE=5\n"
+    top = header
+    for index, name in enumerate(["Left", "Right"]):
+        x, owner = 100 + 300 * index, 1 + 3 * index
+        top += (
+            f"|RECORD=15|OWNERPARTID=-1|LOCATION.X={x}|LOCATION.Y=400|XSIZE=100|YSIZE=80|UNIQUEID=SHEET00{index}\n"
+            f"|RECORD=32|OWNERINDEX={owner}|LOCATION.X={x}|LOCATION.Y=400|TEXT={name}\n"
+            f"|RECORD=33|OWNERINDEX={owner}|LOCATION.X={x}|LOCATION.Y=390|TEXT=Child.SchDoc\n"
+        )
+    (source / "Top.SchDoc").write_text(top)
+    (source / "Child.SchDoc").write_text(
+        header + "|RECORD=1|LIBREFERENCE=OPA|PARTCOUNT=1|DISPLAYMODECOUNT=1|INDEXINSHEET=-1|OWNERPARTID=-1|LOCATION.X=300|LOCATION.Y=480|CURRENTPARTID=1|UNIQUEID=AAAAAAAA\n"
+        "|RECORD=2|OWNERINDEX=1|OWNERPARTID=1|ELECTRICAL=4|PINCONGLOMERATE=33|PINLENGTH=20|LOCATION.X=300|LOCATION.Y=480|DESIGNATOR=1\n"
+        "|RECORD=34|OWNERINDEX=1|OWNERPARTID=-1|LOCATION.X=300|LOCATION.Y=450|TEXT=U1|NAME=Designator\n"
+    )
+    (source / "A.PrjPcb").write_text("[Design]\nVersion=1.0\n[Document1]\nDocumentPath=Top.SchDoc\n[Document2]\nDocumentPath=Child.SchDoc\n")
+    subprocess.run([cli, "import", "../A.PrjPcb", "--to", "out/P.kicad_pro"], env=env, cwd=work, check=True, timeout=45)
+    subprocess.run([cli, "sch", "export", "netlist", "--output", "out/P.net", "out/P.kicad_sch"], env=env, cwd=work, check=True, timeout=45)
+    netlist = (work / "out/P.net").read_text(encoding="utf-8")
+    for side in ["Left", "Right"]:
+        assert f'(ref "U1_{side}")' in netlist, f"Missing {side} sheet instance"
+    print("Relative Altium project import preserved both sheet references", flush=True)
+
+
 def new_things():
-    program, _ = unpack(new_feed)
+    program, cli = unpack(new_feed)
+    check_import(cli)
     check_chat(program)
     set_up(update={"checked": int(time.time()), "enabled": False, "install": False})
     project = f"{base}/project"

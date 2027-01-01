@@ -144,7 +144,8 @@ fn load(project: &Path, name: &str, written: &[PathBuf]) -> Result<Option<Schema
 
 pub(super) fn among(written: &[PathBuf], file: &Path) -> bool {
     let full = |path: &Path| std::path::absolute(path).map(|path| normalize(&path)).ok();
-    written.iter().any(|written| full(written) == full(file))
+    let Some(file) = full(file) else { return false };
+    written.iter().any(|written| full(written).as_ref() == Some(&file))
 }
 
 fn write_sheets(schematic: &Schematic) -> Result<(), CommandError> {
@@ -161,7 +162,7 @@ fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result
         return Ok(());
     }
     let dir = project.parent().unwrap_or(Path::new(""));
-    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol).map_err(|error| CommandError::Refused(format!("sym-lib-table: {error}")))?;
+    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol)?;
     let nickname = free_nickname(&table, &fix_illegal_library_name_chars(&format!("{name}-altium-import")));
     let mut library = SymbolLib::default();
     for loaded in &mut schematic.screens {

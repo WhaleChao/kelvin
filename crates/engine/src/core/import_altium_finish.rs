@@ -1,0 +1,155 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+
+use crate::import::common::string_utils::fix_illegal_library_name_chars;
+use crate::library::footprint::footprint_names;
+use crate::library::LibraryKind;
+use crate::library::tables::configured_rows;
+use crate::pcb::footprint::LibId as FootprintId;
+use crate::project::library_table::LibraryTableType;
+use crate::sch::common::LibId;
+use crate::sch::erc::library::project_environment;
+use crate::sch::erc::mismatch;
+use crate::sch::field::{Field, FieldId};
+use crate::sch::hierarchy::{Schematic, load_top_level_sheets, project_top_level_sheets};
+use crate::sch::screen::SchItem;
+use crate::sch::{SymbolLib, write_screen, write_symbol_lib};
+
+use super::project_import::{cache_nickname, kicad_row, project_table, write_text};
+use super::{CommandError, refused};
+
+pub(super) fn finish(project: &Path, source: &Path) -> Result<Vec<String>, CommandError> {
+    let name = project.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let Some(mut schematic) = load(project, &name)? else { return Ok(Vec::new()) };
+    link_symbols(&mut schematic, project, &name)?;
+    let unlinked = link_footprints(&mut schematic, project, &name)?;
+    write_sheets(&schematic).map_err(|error| CommandError::Refused(format!("Cannot finish the import of {}: {error}", source.display())))?;
+    Ok(match unlinked {
+        0 => Vec::new(),
+        1 => vec!["1 footprint field names no library: no board or footprint library beside the schematic has its footprint".to_owned()],
+        count => vec![format!("{count} footprint fields name no library: no board or footprint library beside the schematic has their footprints")],
+    })
+}
+
+fn load(project: &Path, name: &str) -> Result<Option<Schematic>, CommandError> {
+    let dir = project.parent().unwrap_or(Path::new(""));
+    let text = fs::read_to_string(project).map_err(refused)?;
+    let files: Vec<_> = project_top_level_sheets(&text, dir, name).into_iter().map(|sheet| (dir.join(sheet.file_name), sheet.uuid)).filter(|(file, _)| file.is_file()).collect();
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let schematic = load_top_level_sheets(&files, name).map_err(refused)?;
+    match schematic.screens.iter().find_map(|loaded| loaded.screen.load_error.as_ref()) {
+        Some(failure) => Err(CommandError::Refused(failure.error.clone())),
+        None => Ok(Some(schematic)),
+    }
+}
+
+fn write_sheets(schematic: &Schematic) -> Result<(), CommandError> {
+    for (index, loaded) in schematic.screens.iter().enumerate() {
+        if !loaded.file.as_os_str().is_empty() {
+            write_text(&loaded.file, &write_screen(&loaded.screen, &schematic.save_context(index)))?;
+        }
+    }
+    Ok(())
+}
+
+fn link_symbols(schematic: &mut Schematic, project: &Path, name: &str) -> Result<(), CommandError> {
+    let dir = project.parent().unwrap_or(Path::new(""));
+    let nickname = fix_illegal_library_name_chars(&format!("{name}-altium-import"));
+    let mut library = SymbolLib::default();
+    for loaded in &mut schematic.screens {
+        let screen = &mut *loaded.screen;
+        let mut embedded = BTreeMap::new();
+        for item in &mut screen.items {
+            let SchItem::Symbol(symbol) = item else { continue };
+            let Some(mut own) = screen.lib_symbols.get(&symbol.sch_symbol_library_name()).cloned() else { continue };
+            let base = symbol.lib_id.item_name.clone();
+            let mut entry = base.clone();
+            let mut count = 0;
+            loop {
+                own.name = entry.clone();
+                own.lib_id = LibId { lib_nickname: nickname.clone(), item_name: entry.clone() };
+                match library.symbol(&entry) {
+                    None => library.symbols.push(own.clone()),
+                    Some(found) if mismatch::matches(found, &own) => {}
+                    Some(_) => {
+                        count += 1;
+                        entry = format!("{base}_{count}");
+                        continue;
+                    }
+                }
+                break;
+            }
+            symbol.lib_id = own.lib_id.clone();
+            symbol.lib_name.clear();
+            embedded.insert(symbol.lib_id.format(), own);
+        }
+        screen.lib_symbols = embedded;
+    }
+    if library.symbols.is_empty() {
+        return Ok(());
+    }
+    let file_name = format!("{nickname}.kicad_sym");
+    write_text(&dir.join(&file_name), &write_symbol_lib(&library))?;
+    let (table_file, mut table) = project_table(dir, LibraryTableType::Symbol)?;
+    if table.row(&nickname).is_none() {
+        table.rows.push(kicad_row(&nickname, &file_name, ""));
+    }
+    write_text(&table_file, &table.write())
+}
+
+fn field_text(fields: &[Field], id: FieldId) -> &str {
+    fields.iter().find(|field| field.id == id).map_or("", |field| &field.text.text)
+}
+
+fn board_footprints(project: &Path) -> Result<Vec<(String, FootprintId)>, CommandError> {
+    let file = project.with_extension("kicad_pcb");
+    if !file.is_file() {
+        return Ok(Vec::new());
+    }
+    let board = crate::pcb::parse_board(&fs::read_to_string(file).map_err(refused)?).map_err(refused)?;
+    Ok(board.footprints.iter().map(|footprint| (footprint.reference().to_owned(), footprint.fpid.clone())).collect())
+}
+
+fn library_footprints(project: &Path) -> Vec<FootprintId> {
+    let dir = project.parent().unwrap_or(Path::new(""));
+    let rows = configured_rows(LibraryKind::Footprint, None, Some(dir), &project_environment(dir));
+    rows.iter()
+        .filter(|row| !row.disabled)
+        .flat_map(|row| footprint_names(row).unwrap_or_default().into_iter().map(|item| FootprintId { library: row.nickname.clone(), item }))
+        .collect()
+}
+
+fn link_footprints(schematic: &mut Schematic, project: &Path, name: &str) -> Result<usize, CommandError> {
+    let board = board_footprints(project)?;
+    let cache = cache_nickname(name);
+    let mut libraries = None;
+    let mut unlinked = 0;
+    for loaded in &mut schematic.screens {
+        for item in &mut loaded.screen.items {
+            let SchItem::Symbol(symbol) = item else { continue };
+            let Ok(mut id) = LibId::parse(field_text(&symbol.fields, FieldId::Footprint)) else { continue };
+            if id.item_name.is_empty() {
+                continue;
+            }
+            let wanted = id.item_name.to_lowercase();
+            let reference = field_text(&symbol.fields, FieldId::Reference);
+            let named = |footprint: &FootprintId| !footprint.library.is_empty() && footprint.item.to_lowercase() == wanted;
+            let placed = board.iter().filter(|(_, footprint)| named(footprint)).min_by_key(|(at, _)| at != reference).map(|(_, footprint)| footprint);
+            let found = placed.or_else(|| {
+                let libraries: &Vec<FootprintId> = libraries.get_or_insert_with(|| library_footprints(project));
+                libraries.iter().filter(|footprint| named(footprint)).min_by_key(|footprint| footprint.library != id.lib_nickname)
+            });
+            match found {
+                Some(footprint) => id = LibId { lib_nickname: footprint.library.clone(), item_name: footprint.item.clone() },
+                None if id.lib_nickname == cache => id.lib_nickname.clear(),
+                None => {}
+            }
+            unlinked += usize::from(id.lib_nickname.is_empty());
+            symbol.field_mut(FieldId::Footprint).set_text(&id.format());
+        }
+    }
+    Ok(unlinked)
+}

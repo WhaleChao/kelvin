@@ -306,6 +306,7 @@ mod save;
 pub use save::{Editor, LaterWrites, TextKind};
 pub mod pcb_transform;
 pub mod project;
+mod import_altium_finish;
 mod import_any;
 #[cfg(test)]
 mod import_altium_tests;

@@ -2,6 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::import_any::{import_any, plain_note};
+use crate::jobs::{RPT_SEVERITY_ERROR, RPT_SEVERITY_WARNING};
+use crate::sch::erc::describe::Units;
 
 const HEADER: &str = "|HEADER=Protel for Windows - Schematic Capture Ascii File Version 5.0\r\n";
 const TWO: [&str; 15] = [
@@ -21,7 +23,7 @@ const TWO: [&str; 15] = [
     "RECORD=29|OWNERPARTID=-1|LOCATION.X=200|LOCATION.Y=500",
     "RECORD=29|OWNERPARTID=-1|LOCATION.X=300|LOCATION.Y=500",
 ];
-const BOARD: &str = "|RECORD=Board|KIND=Protel_Advanced_PCB\r\n|RECORD=Component|ID=0|LAYER=TOP|X=100mil|Y=100mil|PATTERN=R0805|ROTATION=0|SOURCEDESIGNATOR=R1|SOURCEFOOTPRINTLIBRARY=Parts.PcbLib\r\n|RECORD=Pad|COMPONENT=0|LAYER=TOP|NAME=2|X=100mil|Y=100mil|XSIZE=50mil|YSIZE=50mil|SHAPE=RECTANGLE|HOLESIZE=0mil\r\n";
+const BOARD: &str = "|RECORD=Board|KIND=Protel_Advanced_PCB|LAYER1NAME=Top Layer|LAYER1NEXT=2|LAYER2NAME=Bottom Layer|LAYER2NEXT=0\r\n|RECORD=Component|ID=0|LAYER=TOP|X=100mil|Y=100mil|PATTERN=R0805|ROTATION=0|SOURCEDESIGNATOR=R1|SOURCEFOOTPRINTLIBRARY=Parts.PcbLib\r\n|RECORD=Pad|COMPONENT=0|LAYER=TOP|NAME=2|X=100mil|Y=100mil|XSIZE=50mil|YSIZE=50mil|SHAPE=RECTANGLE|HOLESIZE=0mil\r\n";
 
 fn sheet(records: &[&str]) -> String {
     records.iter().fold(HEADER.to_owned(), |text, record| text + "|" + record + "\r\n")
@@ -54,6 +56,10 @@ fn run(input: &Path, project: &str) -> (PathBuf, Vec<String>) {
 
 fn read(path: &Path) -> String {
     fs::read_to_string(path).expect("the file is read")
+}
+
+fn erc(out: &Path, project: &str) -> String {
+    crate::sch::erc::json_report_file(&out.join(format!("{project}.kicad_sch")), RPT_SEVERITY_ERROR | RPT_SEVERITY_WARNING, Units::Mm).expect("ERC runs")
 }
 
 #[test]
@@ -108,6 +114,51 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
         ("a_layer_without_a_kicad_layer_is_not_called_lost", || {
             assert_eq!(plain_note("Error: Unknown mapping of the Altium layer kind 'TentingTop'."), "Altium layer kind 'TentingTop' has no KiCad layer. Its drawings are on a user layer that has the Altium layer's name.");
             assert_eq!(plain_note("Error: Unknown mapping of the Altium layer 'X'."), "Error: Unknown mapping of the Altium layer 'X'.");
+        }),
+        ("every_symbol_is_in_the_library_of_the_import", || {
+            let (out, _) = run(&design("symbols").join("Two.SchDoc"), "P");
+            let text = read(&out.join("P.kicad_sch"));
+            assert_eq!(text.matches("(lib_id \"P-altium-import:").count(), text.matches("(lib_id ").count());
+            let library = crate::sch::parse_symbol_lib(&read(&out.join("P-altium-import.kicad_sym"))).expect("the library parses");
+            let names: Vec<&str> = library.symbols.iter().map(|symbol| symbol.name.as_str()).collect();
+            assert_eq!(names, ["+5_BAR", "GND_POWER_GROUND", "RES 1/4W"]);
+            assert_eq!(read(&out.join("sym-lib-table")).matches("\"P-altium-import\"").count(), 1);
+            let report = erc(&out, "P");
+            assert!(!report.contains("lib_symbol_issues") && !report.contains("lib_symbol_mismatch"), "{report}");
+        }),
+        ("symbols_of_one_name_that_differ_between_sheets_both_stay", || {
+            let project = projects("two-drawings", &["A.SchDoc", "B.SchDoc"]);
+            fs::write(project.with_file_name("B.SchDoc"), sheet(&TWO).replace("PINLENGTH=20", "PINLENGTH=30")).expect("the sheet is written");
+            let (out, _) = run(&project, "P");
+            let library = read(&out.join("P-altium-import.kicad_sym"));
+            assert!(library.contains("(symbol \"RES 1/4W\"") && library.contains("(symbol \"RES 1/4W_1\""), "{library}");
+            let report = erc(&out, "P");
+            assert!(!report.contains("lib_symbol_mismatch"), "{report}");
+        }),
+        ("a_footprint_field_takes_the_id_of_the_board", || {
+            let folder = design("board-id");
+            fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");
+            let (out, notes) = run(&folder.join("Two.SchDoc"), "P");
+            let text = read(&out.join("P.kicad_sch"));
+            assert!(text.contains("\"Footprint\" \"Parts:R0805\"") && !text.contains("P-import-fps"), "{text}");
+            assert!(!notes.iter().any(|note| note.starts_with("Re-linked") || note.contains("no library")), "{notes:?}");
+        }),
+        ("a_lone_schematic_says_that_its_footprints_name_no_library", || {
+            for input in [design("lone").join("Two.SchDoc"), projects("lone-project", &["Two.SchDoc"])] {
+                let (out, notes) = run(&input, "P");
+                let text = read(&out.join("P.kicad_sch"));
+                assert!(text.contains("\"Footprint\" \"r0805\"") && !text.contains("P-import-fps"), "{text}");
+                assert!(notes.iter().any(|note| note == "1 footprint field names no library: no board or footprint library beside the schematic has its footprint"), "{notes:?}");
+                assert!(!notes.iter().any(|note| note.starts_with("Re-linked")), "{notes:?}");
+            }
+        }),
+        ("the_library_tables_of_the_target_folder_stay", || {
+            let folder = design("tables");
+            let out = crate::test_ref::scratch("altium-import-out");
+            fs::write(out.join("sym-lib-table"), "(sym_lib_table\n\t(version 7)\n\t(lib (name \"Mine\")(type \"KiCad\")(uri \"${KIPRJMOD}/Mine.kicad_sym\")(options \"\")(descr \"\"))\n)\n").expect("the table is written");
+            import_any(&folder.join("Two.SchDoc"), &out.join("P"), None, false, false).expect("the import works");
+            let table = read(&out.join("sym-lib-table"));
+            assert_eq!((table.matches("\"Mine\"").count(), table.matches("\"P-altium-import\"").count()), (1, 1), "{table}");
         }),
     ];
     crate::test_ref::run_cases(cases);

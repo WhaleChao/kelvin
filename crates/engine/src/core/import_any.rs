@@ -11,6 +11,7 @@ use crate::import::{easyeda, easyedapro, eagle, geda, ltspice, odb, pads};
 use crate::project::create::{create_new_project, new_project_file};
 use crate::project::env_vars::Environment;
 
+use super::import_altium_finish::finish;
 use super::project_import::{UnmappedLayers, import_project};
 use super::project_import_sch::SchematicFormat;
 use super::{CommandError, refused};
@@ -214,12 +215,18 @@ fn with_board(mut imported: Value, board: &Path, schematic: &Path, project: &Pat
     Ok(imported)
 }
 
+fn finished(mut imported: Value, project: &Path, source: &Path) -> Result<Value, CommandError> {
+    let notes = finish(project, source)?;
+    imported["log"] = json!(strings(&imported["log"]).filter(|line| !timeless(line).starts_with("Re-linked ")).chain(notes).collect::<Vec<_>>());
+    Ok(imported)
+}
+
 fn altium_pair(board: &Path, schematic: &Path, project: &Path, sch_id: Option<&str>, confined: bool) -> Result<Value, CommandError> {
     let shown = file_name(schematic);
     let mut left_out = format!("The schematic {shown} was left out: an Altium schematic names other files that can lie anywhere. Level all imports it");
     if !confined {
         match import_project(SchematicFormat::Altium, schematic, project, false, sch_id, UnmappedLayers::Keep) {
-            Ok(imported) => return with_board(imported, board, schematic, project),
+            Ok(imported) => return finished(with_board(imported, board, schematic, project)?, project, schematic),
             Err(error) => left_out = format!("The schematic {shown} was left out: {error}"),
         }
     }
@@ -253,9 +260,13 @@ fn into_stage(source: Source, input: &Path, project: &Path, sch_id: Option<&str>
             let sheet = Some(input).filter(|input| !confined && extension(input) == "schdoc");
             let board = sheet.and_then(|sheet| ALTIUM_BOARDS.iter().find_map(|board| with_any_case(sheet, board)));
             let imported = import_project(format, input, project, false, sch_id, UnmappedLayers::Keep)?;
-            match board {
-                Some(board) => with_board(imported, &board, input, project),
-                None => Ok(imported),
+            let imported = match board {
+                Some(board) => with_board(imported, &board, input, project)?,
+                None => imported,
+            };
+            match format {
+                SchematicFormat::Altium => finished(imported, project, input),
+                _ => Ok(imported),
             }
         }
     }

@@ -40,7 +40,7 @@ pub(super) fn write(path: &Path, text: &str) -> Result<(), CommandError> {
     fs::write(path, text).map_err(|_| CommandError::Refused(format!("Cannot write file '{}'.", path.display())))
 }
 
-fn cache_nickname(project_name: &str) -> String {
+pub(super) fn cache_nickname(project_name: &str) -> String {
     fix_illegal_library_name_chars(&format!("{project_name}-import-fps"))
 }
 

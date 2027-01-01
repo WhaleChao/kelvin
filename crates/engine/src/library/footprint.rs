@@ -220,6 +220,14 @@ pub fn foreign_names(row: &LibraryRow) -> Result<Vec<String>, LibraryError> {
     (row_plugin(row)?.footprint_enumerate)(path, &mut WxLog::default()).map_err(|error| LibraryError::Read { path: path.clone(), message: error.into() })
 }
 
+pub fn footprint_names(row: &LibraryRow) -> Result<Vec<String>, LibraryError> {
+    if row.library_type != "KiCad" {
+        return foreign_names(row);
+    }
+    let (files, _) = scan(&row.path).map_err(|error| LibraryError::Read { path: row.path.clone(), message: error.to_string() })?;
+    Ok(files.into_iter().map(|(name, _)| name).collect())
+}
+
 pub fn load_foreign(row: &LibraryRow, name: &str) -> Result<Footprint, LibraryError> {
     plugin_footprint(row_plugin(row)?, &row.nickname, &row.path, name)
 }

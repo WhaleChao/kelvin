@@ -246,9 +246,11 @@ pub(super) fn import_schematic(
     }
     let top = schematic.top_levels[0].screen;
     let root = dir.join(format!("{project_name}.kicad_sch"));
-    let root_name = root.to_string_lossy().to_lowercase();
-    if !schematic.screens.iter().enumerate().any(|(index, loaded)| index != top && loaded.file.to_string_lossy().to_lowercase() == root_name) {
+    let has_root_name = |file: &Path| file.to_string_lossy().to_lowercase() == root.to_string_lossy().to_lowercase();
+    if !schematic.screens.iter().enumerate().any(|(index, loaded)| index != top && has_root_name(&loaded.file)) {
         schematic.screens[top].file = root;
+    } else if let (true, Some(stem)) = (has_root_name(&schematic.screens[top].file), input.file_stem()) {
+        schematic.screens[top].file = dir.join(format!("{}.kicad_sch", stem.to_string_lossy()));
     }
     let schematic = clean_up_hierarchy(schematic, dir)?;
 

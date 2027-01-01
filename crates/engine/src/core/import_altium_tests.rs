@@ -122,6 +122,20 @@ fn an_altium_design_keeps_its_nets_links_and_parameters_through_import() {
             assert!(out.join("A.kicad_sch").is_file());
             assert_eq!(fs::read_dir(&out).unwrap().flatten().filter(|file| file.path().extension().is_some_and(|e| e == "kicad_sch")).count(), 2);
         }),
+        ("a_child_sheet_that_has_the_project_s_name_does_not_replace_the_root_sheet", || {
+            let folder = crate::test_ref::scratch("altium-import-child-name");
+            fs::write(folder.join("q.SchDoc"), sheet(&TWO)).expect("the sheet is written");
+            let root = [
+                "RECORD=31|SHEETSTYLE=5",
+                "RECORD=15|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=400|XSIZE=100|YSIZE=80|UNIQUEID=SHEET001",
+                "RECORD=32|OWNERINDEX=1|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=400|TEXT=Power",
+                "RECORD=33|OWNERINDEX=1|OWNERPARTID=-1|LOCATION.X=100|LOCATION.Y=390|TEXT=q.SchDoc",
+            ];
+            fs::write(folder.join("Top.SchDoc"), sheet(&root)).expect("the sheet is written");
+            let (out, _) = run(&folder.join("Top.SchDoc"), "Q");
+            assert!(read(&out.join("Top.kicad_sch")).contains("\"Sheetfile\" \"q.kicad_sch\""));
+            assert!(read(&out.join("q.kicad_sch")).contains("\"R1\""));
+        }),
         ("a_schematic_brings_the_board_beside_it", || {
             let folder = design("board-beside");
             fs::write(folder.join("Two.PcbDoc"), BOARD).expect("the board is written");

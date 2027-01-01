@@ -301,6 +301,8 @@ def check_editor_actions(app, project):
         ("symbol", "context-symbol", [escape, {"t": 0.85, "key": "inspector-open-Library Link"}], "sym-stage"),
         ("footprint", "context-symbol", [escape, {"t": 0.85, "key": "inspector-open-Footprint"}], "fp-stage"),
         ("actions", "context-symbol", [{"t": 0.77, "type": "key", "name": "k", "cmd": True, "code": "k"}], "part-actions-query"),
+        ("question", "desk-question-plain", [], "bots-write-answer"),
+        ("answered", "desk-question-plain", [{"t": 0.4, "key": "bots-write-answer"}, {"t": 0.95, "type": "type", "text": "Move L3"}, {"t": 1.65, "key": "bots-send"}], "bots-input"),
         ("history", "agent-bar-history", [], "history-chat-open"),
         ("queued", "desk-plan", [{"t": 0.6, "key": "bots-build"}], "queue-delete-2"),
         ("withdrawn", "desk-plan", [{"t": 0.6, "key": "bots-build"}, {"t": 1.65, "key": "queue-delete-2"}], "bots-build"),
@@ -310,11 +312,13 @@ def check_editor_actions(app, project):
         tree.unlink(missing_ok=True)
         command = [app, "--scene", scene, "--size", "1280x850", "--scale", "1", "--at", "3", "--script", script,
                    "--snap", f"{shots}/check-{name}.png", "--tree", tree]
-        if scene != "desk-plan":
+        if not scene.startswith("desk-"):
             command.append(project)
         subprocess.run(command, env={**env, "KELVIN_OFFLINE": "1"}, timeout=90, check=True)
         keys = {entry.get("key") for entry in json.loads(tree.read_text(encoding="utf-8"))["elements"]}
         assert expected in keys, (name, expected)
+        if name == "answered":
+            assert "bots-question" not in keys and "Move L3" in tree.read_text(encoding="utf-8")
         if name == "withdrawn":
             assert "queue-delete-2" not in keys
         print("Verified", name, expected, flush=True)

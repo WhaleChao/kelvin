@@ -10,7 +10,8 @@ impl Crew {
     pub fn queued(&self, number: u64) -> bool {
         let Some(message) = self.message(number) else { return false };
         let Party::Bot(name) = &message.to else { return false };
-        message.from == Party::Person && message.answers.is_none()
+        message.from == Party::Person
+            && (message.answers.is_none() || self.plan().is_some_and(|plan| plan.approval_message == Some(number)))
             && self.member(name).is_some_and(|m| m.launch.is_some() && !m.phase.ended() && number > m.seen)
     }
 
@@ -23,6 +24,7 @@ impl Crew {
             plan.approval_message = None;
         }
         let message = &mut self.messages[number as usize - 1];
+        message.answers = None;
         if let Some(words) = text {
             message.text = words;
         } else {

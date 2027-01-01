@@ -1,5 +1,11 @@
 # Progress
 
+## 1 January 2027, roadmap work and release hold
+
+Keep 0.3.7 unpublished. The signed packages remain in the GitHub draft targeting b79c204c6f. All 12 desktop jobs passed and the checks on main at 4db2c9336d succeeded. Downloads and the workspace version follow 0.3.6 while the release is on hold. Five site tests and the site build passed with those links restored.
+
+The January 1 checklist has 21 rows. Independent work covers imports, components, rules, editing, packaging, Chief, simulation, routing and rigid flex. Check each change against the approved requirements and the actual project data before merging. The final bug hunt follows integration. Draft pull requests remain outside the queue.
+
 ## 1 January 2027, 0.3.7 integration
 
 The approved scope covers #338, #339, #341, #342 and #346 through #355. Leave drafts #340, #344 and #345 alone. #343 merged at 092d0cd13a after 8 Mac keymap tests passed. The review branch replayed approval withdrawal and the Markdown card at 880 and 1100 pixels. The release branch takes the queue, editor and deterministic fixture changes separately.

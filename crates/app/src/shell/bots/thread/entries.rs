@@ -169,10 +169,14 @@ fn message(s: &State, member: &Member, index: usize, number: u64, column: f32, s
     let chat = s.bots.chat()?;
     let message = chat.crew.message(number)?;
     let me = &member.seat.name;
-    if chat.crew.messages().iter().any(|other| other.passed == Some(number) && other.to == Party::Person) { return None; }
+    if message.ask && chat.crew.messages().iter().any(|other| other.passed == Some(number) && other.to == Party::Person)
+        && !(matches!(&message.from, Party::Bot(from) if from == me) && chat.crew.answered(number))
+    {
+        return None;
+    }
     if let Some(question) = message.answers {
         let asked = chat.crew.message(question)?;
-        if matches!(asked.from, Party::Bot(_)) && matches!(asked.to, Party::Bot(_)) { return None; }
+        if message.from != Party::Person && matches!(asked.from, Party::Bot(_)) && matches!(asked.to, Party::Bot(_)) { return None; }
     }
     if Some(number) == act::question(s) { return None; }
     let key = format!("bots-message-{number}");

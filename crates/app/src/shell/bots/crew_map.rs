@@ -403,12 +403,12 @@ fn decision(s: &State, chat: &Chat) -> Option<El> {
     })?;
     let member = chat.crew.member(name_of)?;
     let who = name(&chat.crew, s, member);
-    let lead = chat.crew.lead()?.seat.name.clone();
+    let open = name_of.to_owned();
     let words = format!("{who} needs a decision");
     Some(row().key("crew-decision").h(space::CONTROL).px(step::S2).gap(step::S3).items_center()
         .radius(radius::CONTROL).hover(c.hover).press(c.pressed).cursor(Cursor::Pointer).focusable(true)
         .focus_ring(stroke::RING, -stroke::RING, c.focus_ring).role("button").label(words.clone())
-        .on_press(move |s: &mut State| act::open_member(s, &lead))
+        .on_press(move |s: &mut State| act::open_member(s, &open))
         .child(faces::face(s, &member.seat.bot, FACE))
         .child(Cut::Tail.text(words).font(ty::BODY_MEDIUM).color(c.warning).max_lines(1).min_w(0.0)))
 }

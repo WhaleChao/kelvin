@@ -357,7 +357,8 @@ pub(super) fn question(s: &State) -> Option<u64> {
 fn answer_target(s: &State, to: &Party) -> Option<u64> {
     let number = question(s)?;
     let asked = s.bots.chat()?.crew.message(number)?;
-    (&asked.from == to).then_some(number)
+    let forwarded = matches!(to, Party::Bot(name) if asked.on_behalf.as_ref() == Some(name));
+    (&asked.from == to || forwarded).then_some(number)
 }
 
 pub(super) fn answers_question(s: &State, member: &str) -> bool {

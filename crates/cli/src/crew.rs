@@ -174,8 +174,8 @@ fn done(words: &[&str]) -> Result<(), String> {
             crew::full(&work, id, *on == "on")?;
             carry_on(&folder, work, id)
         }
-        ["say", id, text] => say(&folder, work, id, "lead", text),
-        ["say", id, text, "--to", name] => say(&folder, work, id, name, text),
+        ["say", id, text] => say(&folder, work, id, None, text),
+        ["say", id, text, "--to", name] => say(&folder, work, id, Some(name), text),
         ["stop", id] => crew::leave(&work, id),
         ["stop", id, name] => crew::stop(&work, id, name),
         ["resume", id] => {
@@ -186,11 +186,14 @@ fn done(words: &[&str]) -> Result<(), String> {
     }
 }
 
-fn say(folder: &Path, work: PathBuf, id: &str, to: &str, text: &str) -> Result<(), String> {
-    let asked = found(&work, id)?.crew.for_person().map(|question| question.number);
+fn say(folder: &Path, work: PathBuf, id: &str, to: Option<&str>, text: &str) -> Result<(), String> {
+    let listed = found(&work, id)?;
+    let asked = listed.crew.for_person().filter(|question| to.is_none_or(|name| {
+        matches!(&question.from, crew::Party::Bot(from) if from == name) || question.on_behalf.as_deref() == Some(name)
+    }));
     match asked {
-        Some(question) if to == "lead" => crew::answer(&work, id, question, text)?,
-        _ => crew::say(&work, id, to, text)?,
+        Some(question) => crew::answer(&work, id, question.number, text)?,
+        None => crew::say(&work, id, to.unwrap_or("lead"), text)?,
     }
     carry_on(folder, work, id)
 }

@@ -91,14 +91,14 @@ fn more(s: &State, message: &Message, live: bool) -> Option<El> {
         }
     });
     let write = message.choices.is_empty().then(|| {
-        let name = match &message.from {
+        let name = message.on_behalf.clone().or_else(|| match &message.from {
             Party::Bot(name) => Some(name.clone()),
             _ => None,
-        };
+        });
         let write = quiet(s, "bots-write-answer", "Write an answer", live);
         if !live { return write; }
         write.on_press_tx(move |s: &mut State, tx| {
-            if let Some(name) = &name && !act::answers_question(s, name) { act::open_member(s, name); }
+            if let Some(name) = &name && s.bots.member().is_none_or(|member| member.seat.name != *name) { act::open_member(s, name); }
             tx.focus(super::INPUT, false);
         })
     });

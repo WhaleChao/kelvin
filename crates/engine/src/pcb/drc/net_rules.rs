@@ -9,7 +9,7 @@ use crate::pcb::board::Board;
 use crate::pcb::component_class::{combined_component_classes, ComponentClassSettings};
 use crate::pcb::design_settings::BoardDesignSettings;
 use crate::pcb::expr::item::ItemId;
-use crate::pcb::expr::ExprBoard;
+use crate::pcb::expr::{ExprBoard, matches_in_order};
 use crate::pcb::footprint_bbox::{compute_bounding_box, BoardVisibility};
 use crate::pcb::impedance::{track_impedance, NoImpedance, TrackImpedance};
 use crate::pcb::layer::{copper_stack, PcbLayerId};
@@ -332,18 +332,6 @@ fn partner_by_name(board: &Board, net: i32) -> Option<(i32, i32)> {
     Some(if polarity > 0 { (net, coupled) } else { (coupled, net) })
 }
 
-fn representatives(drc: &DrcBoard) -> Vec<i32> {
-    let mut classes: BTreeMap<String, Vec<i32>> = BTreeMap::new();
-    for code in 1..drc.board.net_count() as i32 {
-        let name = drc.net_settings.effective_net_class(drc.board.net_name(code)).name();
-        let candidates = classes.entry(name).or_default();
-        if candidates.len() < 2 {
-            candidates.push(code);
-        }
-    }
-    classes.into_values().flatten().collect()
-}
-
 fn width_answers(engine: &DrcEngine, expr: &ExprBoard, net: i32, layers: &[PcbLayerId], tracks: &BTreeMap<PcbLayerId, Vec<ItemId>>, probes: &HashMap<(i32, PcbLayerId), ItemId>) -> Vec<Answer> {
     let mut groups = HashMap::new();
     for &layer in layers {
@@ -369,11 +357,70 @@ fn width_answers(engine: &DrcEngine, expr: &ExprBoard, net: i32, layers: &[PcbLa
 
 fn item_dependent(engine: &DrcEngine, kind: DrcConstraintType) -> bool {
     engine.rules.iter().any(|rule| {
-        !rule.is_implicit() && rule.find_constraint(kind).is_some() && rule.condition.as_ref().is_some_and(|condition| {
-            let expression = condition.expression().to_ascii_lowercase();
-            expression.split('.').skip(1).any(|part| !matches!(part.split(|c: char| !c.is_ascii_alphanumeric()).next(), Some("netname" | "netclass" | "layer" | "iscoupleddiffpair")))
-        })
+        !rule.is_implicit() && rule.find_constraint(kind).is_some() && rule.condition.as_ref().is_some_and(|condition| !condition.reads_only_item_classes())
     })
+}
+
+#[derive(Clone, Copy)]
+struct Sample {
+    item: ItemId,
+    net: i32,
+    routed: bool,
+}
+
+struct LayerSamples {
+    layer: PcbLayerId,
+    own: HashMap<i32, Vec<Sample>>,
+    peers: Vec<Vec<Sample>>,
+    zones: Vec<Sample>,
+}
+
+fn samples(engine: &DrcEngine, expr: &ExprBoard, layer: PcbLayerId, nets: &HashMap<i32, Copper>, probes: &HashMap<(i32, PcbLayerId), ItemId>, detail: bool) -> LayerSamples {
+    let conditions: Vec<_> = engine.rules.iter()
+        .filter(|rule| !rule.is_implicit() && rule.find_constraint(DrcConstraintType::Clearance).is_some())
+        .filter_map(|rule| rule.condition.as_ref()).collect();
+    let zones: Vec<_> = expr.board.zones.iter().enumerate()
+        .filter(|(_, zone)| !zone.is_rule_area && zone.net > 0 && zone.layers.contains(layer))
+        .map(|(i, zone)| Sample { item: ItemId::Zone(i as u32), net: zone.net, routed: true })
+        .collect();
+    let pairwise = conditions.iter().any(|condition| condition.ucode().is_none_or(|code| code.resolver().reads_peer_identity()));
+    let by_item = conditions.iter().any(|condition| !condition.reads_only_item_classes());
+    let mut kinds = BTreeMap::new();
+    if !conditions.is_empty() && !pairwise {
+        for item in nets.values().filter_map(|n| n.tracks.get(&layer)).flatten().copied()
+            .chain(probes.get(&(1, layer)).copied()).chain(zones.iter().map(|z| z.item))
+        {
+            let drop = matches!(item.view(expr.board), crate::properties::ItemRef::Zone(zone) if zone.teardrop_type != crate::pcb::zone::TeardropType::None);
+            kinds.entry((item.kicad_type(expr.board), item.layer(expr.board), drop)).or_insert(item);
+        }
+    }
+    let mut own = HashMap::new();
+    let mut peers = BTreeMap::<_, Vec<Sample>>::new();
+    let empty = BTreeMap::new();
+    for net in 1..expr.board.net_count() as i32 {
+        let tracks = nets.get(&net).map(|n| &n.tracks).unwrap_or(&empty);
+        let routed = tracks.contains_key(&layer);
+        let mut seen = BTreeSet::new();
+        let mut outcomes = BTreeSet::new();
+        for &item in layer_items(tracks, layer, &probes[&(net, layer)], by_item || !conditions.is_empty()) {
+            let ty = if conditions.is_empty() { 0 } else { item.kicad_type(expr.board) };
+            if !by_item && !seen.insert(ty) { continue; }
+            let mut matches = Vec::new();
+            for condition in &conditions {
+                for &peer in kinds.values() {
+                    matches.push(matches_in_order(condition, expr, item, peer, DrcConstraintType::Clearance as i32, layer));
+                }
+            }
+            if by_item && !pairwise && !outcomes.insert((ty, matches.clone())) { continue; }
+            let sample = Sample { item, net, routed };
+            own.entry(net).or_insert_with(Vec::new).push(sample);
+            let class = expr.effective_net_class(item).shared_name();
+            let key = (class, ty, matches, routed, (detail || pairwise).then_some(net), (pairwise && by_item).then_some(item));
+            let group = peers.entry(key).or_default();
+            if group.len() < 3 { group.push(sample); }
+        }
+    }
+    LayerSamples { layer, own, peers: peers.into_values().collect(), zones }
 }
 
 fn layer_items<'a>(tracks: &'a BTreeMap<PcbLayerId, Vec<ItemId>>, layer: PcbLayerId, probe: &'a ItemId, all: bool) -> &'a [ItemId] {
@@ -404,20 +451,19 @@ fn gap_answers(engine: &DrcEngine, expr: &ExprBoard, net: i32, pair: Option<(i32
     ordered(groups)
 }
 
-fn clearance_answers(engine: &DrcEngine, expr: &ExprBoard, net: i32, others: &[i32], layers: &[PcbLayerId], tracks: &BTreeMap<PcbLayerId, Vec<ItemId>>, nets: &HashMap<i32, Copper>, probes: &HashMap<(i32, PcbLayerId), ItemId>, items: &[ItemId]) -> Vec<Answer> {
+fn clearance_answers(engine: &DrcEngine, expr: &ExprBoard, net: i32, partner: Option<i32>, samples: &[LayerSamples], items: &[ItemId]) -> Vec<Answer> {
     let mut groups: HashMap<Key, Answer> = HashMap::new();
-    let all = item_dependent(engine, DrcConstraintType::Clearance);
-    let empty = BTreeMap::new();
-    for &other in others {
-        let other_tracks = nets.get(&other).map(|net| &net.tracks).unwrap_or(&empty);
-        for &layer in layers {
-            let real = tracks.contains_key(&layer) && other_tracks.contains_key(&layer);
-            for &own in layer_items(tracks, layer, &probes[&(net, layer)], all) {
-                for &foreign in layer_items(other_tracks, layer, &probes[&(other, layer)], all) {
-                    let (constraint, found) = engine.eval_rules_with_origins(expr, DrcConstraintType::Clearance, Some(own), Some(foreign), layer);
-                    if !constraint.is_null() {
-                        merge_answer(&mut groups, answer(engine, expr.design, &constraint, found, DrcCode::Clearance, layer, real, real.then(|| own.uuid(expr.board)), usize::from(real) * 2, vec![other], None));
-                    }
+    for layer_samples in samples {
+        let layer = layer_samples.layer;
+        let partners = partner.and_then(|code| layer_samples.own.get(&code)).into_iter().flatten();
+        let others = layer_samples.peers.iter().filter_map(|group| group.iter().find(|other| other.net != net && Some(other.net) != partner));
+        let zones = layer_samples.zones.iter().filter(|other| other.net != net);
+        for other in others.chain(partners).chain(zones) {
+            for own in &layer_samples.own[&net] {
+                let real = own.routed && other.routed;
+                let (constraint, found) = engine.eval_rules_with_origins(expr, DrcConstraintType::Clearance, Some(own.item), Some(other.item), layer);
+                if !constraint.is_null() {
+                    merge_answer(&mut groups, answer(engine, expr.design, &constraint, found, DrcCode::Clearance, layer, real, real.then(|| own.item.uuid(expr.board)), usize::from(real) * 2, vec![other.net], None));
                 }
             }
         }
@@ -522,25 +568,14 @@ fn impedance(expr: &ExprBoard, net: i32, partner: Option<i32>, tracks: &BTreeMap
 pub fn net_rules(drc: &DrcBoard, rules_text: Option<&str>, rules_file: &str, input: NetRulesInput) -> Result<Vec<NetRules>, RulesError> {
     let source = &drc.board;
     let copper = copper_stack(source.copper_layer_count);
-    let mut needed: BTreeSet<i32> = input.nets.iter().copied().collect();
     let partners: HashMap<i32, Option<(i32, i32)>> = input.nets.iter().map(|&net| (net, partner_by_name(source, net))).collect();
-    for pair in partners.values().flatten() {
-        needed.insert(pair.0);
-        needed.insert(pair.1);
-    }
-    let candidates = if input.every_net || rules_text.is_some_and(|text| !text.trim().is_empty()) {
-        (1..source.net_count() as i32).collect()
-    } else {
-        representatives(drc)
-    };
-    needed.extend(candidates.iter().copied());
     let bbox = compute_bounding_box(source, &BoardVisibility::default(), false, true);
     let x = (i64::from(bbox.right()) + 50_000_000).clamp(i64::from(i32::MIN) + 1_000_000, i64::from(i32::MAX) - 2_000_000) as i32;
     let y = bbox.center().y;
     let first_probe = source.tracks.len();
     let mut probed = source.clone();
     let mut probes = HashMap::new();
-    for &net in &needed {
+    for net in 1..source.net_count() as i32 {
         let class = drc.net_settings.effective_net_class(source.net_name(net));
         let width = class.track_width.get().max(1);
         for &layer in &copper {
@@ -575,6 +610,7 @@ pub fn net_rules(drc: &DrcBoard, rules_text: Option<&str>, rules_file: &str, inp
     if has_length {
         expr.rebuild_from_to_cache();
     }
+    let samples = copper.par_iter().map(|&layer| samples(&engine, &expr, layer, &nets, &probes, input.every_net)).collect::<Vec<_>>();
     let answers: Vec<NetRules> = input
         .nets
         .par_iter()
@@ -584,17 +620,13 @@ pub fn net_rules(drc: &DrcBoard, rules_text: Option<&str>, rules_file: &str, inp
             let pair = partners[&net];
             let partner = pair.map(|(p, n)| if p == net { n } else { p });
             let partner_tracks = &partner.and_then(|partner| nets.get(&partner)).unwrap_or(&empty).tracks;
-            let mut others: Vec<_> = candidates.iter().copied().filter(|&other| other != net).collect();
-            if let Some(other) = partner.filter(|other| !others.contains(other)) {
-                others.push(other);
-            }
             NetRules {
                 net,
                 class: expr.net_settings.effective_net_class(board.net_name(net)).name(),
                 partner,
                 routed: tracks.values().any(|items| !items.is_empty()),
                 width: width_answers(&engine, &expr, net, &copper, tracks, &probes),
-                clearance: clearance_answers(&engine, &expr, net, &others, &copper, tracks, &nets, &probes, &own.items),
+                clearance: clearance_answers(&engine, &expr, net, partner, &samples, &own.items),
                 gap: gap_answers(&engine, &expr, net, pair, &copper, tracks, partner_tracks, &probes),
                 length: if has_length { length_answers(&engine, &expr, &drc.state.length_calculation, net, &probes, &copper, &own.items) } else { Vec::new() },
                 impedance: impedance(&expr, net, partner, tracks, input.every_net),

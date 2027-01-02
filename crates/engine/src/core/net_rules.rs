@@ -37,13 +37,13 @@ pub(super) const NET_RULES: QueryDef = QueryDef {
 pub(super) const SET_NET_RULE: CommandDef = CommandDef {
     name: "board.set_net_rule",
     effects: &[],
-    title: "Set a rule of one net",
-    description: "Sets a width, clearance, pair gap, length or impedance rule of one net. where net writes or removes a custom rule for that net at the winning end of the design rules file; where source edits the net class, board constraint or custom rule that supplies the value now. Lengths are integer nanometres. A winning time-domain length rule is not written here. reset removes the net's own custom rule.",
+    title: "Edit net rule",
+    description: "Enter one limit, a preferred value or an impedance target. Choose source only to change the shared class, board setting or rule. Reset removes the override for this net.",
     args: &[
         ArgDef::new("net", ArgKind::Text, "The exact net name.").required(),
         ArgDef::new("rule", ArgKind::Text, "The rule kind.").values(&["width", "clearance", "gap", "length", "impedance"]).required(),
         ArgDef::new("min", ArgKind::Integer, "The minimum in nanometres."),
-        ArgDef::new("opt", ArgKind::Integer, "The optimum in nanometres."),
+        ArgDef::new("opt", ArgKind::Integer, "Preferred value in nanometres."),
         ArgDef::new("max", ArgKind::Integer, "The maximum in nanometres."),
         ArgDef::new("ohms", ArgKind::Number, "The impedance in ohms, for rule impedance."),
         ArgDef::new("where", ArgKind::Text, "net writes this net's own custom rule; source edits the setting that supplies the value.").values(&["net", "source"]).default("\"net\""),
@@ -191,10 +191,10 @@ fn net_rules_query(engine: &Engine, args: &Args) -> Result<Value, CommandError> 
 fn field_given(args: &Args) -> Result<Option<(usize, i32)>, CommandError> {
     let fields = ["min", "opt", "max"].into_iter().enumerate().filter_map(|(index, name)| args.opt_int(name).map(|value| (index, value))).collect::<Vec<_>>();
     if fields.len() > 1 {
-        return Err(CommandError::bad_argument("min", "give only one of min, opt and max"));
+        return Err(CommandError::bad_argument("min", "Change one value at a time."));
     }
     let Some((index, value)) = fields.into_iter().next() else { return Ok(None) };
-    let value = i32::try_from(value).ok().filter(|&value| value > 0 && value <= 500_000_000).ok_or_else(|| CommandError::bad_argument("rule", "the value is a length above 0 and at most 500000000 nm"))?;
+    let value = i32::try_from(value).ok().filter(|&value| value > 0 && value <= 500_000_000).ok_or_else(|| CommandError::bad_argument("rule", "Enter a positive distance up to 500 mm."))?;
     Ok(Some((index, value)))
 }
 
@@ -273,7 +273,7 @@ fn make_rule(kind: &str, net: &str, partner: Option<&str>, old: [Option<String>;
     format!("(rule {}\n  (condition {})\n  (constraint {}{}))", rule_text::quoted(&net_rule_name(net, kind)), rule_text::quoted(&condition_for(kind, net, partner)), rule_constraint(kind), parts)
 }
 
-fn evaluate_commit(commit: &Commit, code: i32) -> Result<NetRules, CommandError> {
+pub(super) fn evaluate_commit(commit: &Commit, code: i32) -> Result<NetRules, CommandError> {
     let design = commit.design();
     let (path, board) = design.board.as_ref().ok_or_else(|| CommandError::Refused("the design has no board".to_string()))?;
     let project = commit.project_file().ok().cloned();
@@ -344,7 +344,7 @@ fn source_edit(commit: &mut Commit, row: &NetRules, kind: &str, field: usize, va
             if rules.get(index).is_none_or(|r| r.name != name) || rules.iter().filter(|r| r.name == name).count() != 1 {
                 return Err(CommandError::Refused("The winning rule could not be identified uniquely. Edit it in Board Setup.".into()));
             }
-            let edited = rule_text::set_value(&text, index, rule_constraint(kind), ["min", "opt", "max"][field], &mm_text(value)).ok_or_else(|| CommandError::Refused("the custom rule has no such constraint".to_string()))?;
+            let edited = rule_text::set_value(&text, index, rule_constraint(kind), ["min", "opt", "max"][field], &mm_text(value)).ok_or_else(|| CommandError::Refused("The custom rule has no unique value here. Edit it in Board Setup.".to_string()))?;
             check_board_rules_text(commit.design().pcb(), &edited, "board.set_net_rule").map_err(|error| CommandError::argument("text", error.to_string()))?;
             commit.set_drc_rules(Some(edited))?;
             Ok((rules_file_name(commit), None, note))
@@ -407,7 +407,7 @@ fn set_net_rule(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
         return Err(CommandError::bad_argument("reset", "reset takes no min, opt or max"));
     }
     if !reset && given.is_none() {
-        return Err(CommandError::bad_argument("min", "give one of min, opt and max"));
+        return Err(CommandError::bad_argument("min", "Enter a minimum, preferred value or maximum."));
     }
     let before = evaluate_commit(commit, code)?;
     if !reset && kind == "length" && before.length.iter().any(|answer| answer.time) {

@@ -179,41 +179,20 @@ pub fn set_value(text: &str, index: usize, constraint: &str, field: &str, value_
     let inside = &text[span.range.clone()];
     let offset = span.range.start;
     let tokens = tokens(inside);
-    let constraint_at = tokens
-        .windows(3)
-        .position(|part| part[0].open && part[1].text == "constraint" && part[2].text == constraint)?;
-    let mut depth = 0;
-    let mut constraint_end = None;
-    let mut constraint_tokens_end = None;
-    for (n, token) in tokens[constraint_at..].iter().enumerate() {
-        if token.open {
-            depth += 1;
-        } else if token.close {
-            depth -= 1;
-            if depth == 0 {
-                constraint_end = Some(token.end);
-                constraint_tokens_end = Some(constraint_at + n);
-                break;
-            }
-        }
-    }
-    let constraint_end = constraint_end?;
-    let constraint_tokens_end = constraint_tokens_end?;
-    let kind = tokens.get(constraint_at + 2)?;
-    if kind.text != constraint {
-        return None;
-    }
-    let mut out = text.to_string();
-    for at in constraint_at + 3..constraint_tokens_end {
-        if tokens[at].open && tokens.get(at + 1).is_some_and(|token| token.text == field) {
-            let value_at = at + 2;
-            let start = tokens.get(value_at)?.start + offset;
-            let end = value_end(&tokens, value_at)? + offset;
-            out.replace_range(start..end, value_mm_text);
-            return Some(out);
-        }
-    }
-    let insert = constraint_end - 1 + offset;
-    out.insert_str(insert, &format!(" ({field} {value_mm_text})"));
+    let mut constraints = tokens.windows(3).enumerate().filter(|(_, part)| part[0].open && part[1].text == "constraint" && part[2].text == constraint);
+    let (start, _) = constraints.next()?;
+    if constraints.next().is_some() { return None; }
+    let end = value_end(&tokens, start)?;
+    let mut fields = tokens.windows(2).enumerate().skip(start + 3)
+        .take_while(|(_, part)| part[0].start < end)
+        .filter(|(_, part)| part[0].open && part[1].text == field);
+    let (at, _) = fields.next()?;
+    if fields.next().is_some() { return None; }
+    let first = tokens.get(at + 2)?;
+    if first.close { return None; }
+    let last = value_end(&tokens, at + 2)?;
+    if last >= end { return None; }
+    let mut out = text.to_owned();
+    out.replace_range(first.start + offset..last + offset, value_mm_text);
     Some(out)
 }

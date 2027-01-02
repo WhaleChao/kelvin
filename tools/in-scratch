@@ -1,5 +1,4 @@
-#!/bin/sh
-# Cargo's runner on Linux and macOS (.cargo/config.toml). A test binary gets a temporary folder of its own, on disk, that is deleted when it ends. What a killed run left is deleted by the next one. Other programs run as they are: xtask keeps reports in the temporary folder.
+#!/usr/bin/env bash
 case "${1##*/}" in
   *-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
   *) exec "$@" ;;
@@ -8,22 +7,38 @@ root=${KELVIN_SCRATCH:-/var/tmp/kelvin-scratch-$(id -u)}
 mkdir -m 700 "$root" 2>/dev/null
 [ -d "$root" ] && [ ! -L "$root" ] && [ -O "$root" ] || { echo "in-scratch: $root is not a folder of yours; set KELVIN_SCRATCH" >&2; exit 1; }
 
-# Each folder is named after the process that uses it. `cargo xtask network-check` reads the log of refused requests after the tests.
 log=kelvin-network-refused.log
 sweep() {
   for folder in "$root"/*; do
     pid=${folder##*/}
     case "$pid" in *[!0-9]*) continue ;; esac
     kill -0 "$pid" 2>/dev/null && continue
-    [ -f "$folder/$log" ] && cat "$folder/$log" >>"${TMPDIR:-/tmp}/$log"
+    from=$(cat "$folder.from" 2>/dev/null)
+    [ -f "$folder/$log" ] && [ -d "$from" ] && cat "$folder/$log" >>"$from/$log"
     chmod -R u+rwX "$folder" 2>/dev/null
-    rm -rf "$folder"
+    rm -rf "$folder" "$folder.from"
   done
 }
 
 sweep
-trap : INT TERM HUP
-ROOT=$root sh -c 'trap - INT TERM HUP; TMPDIR=$ROOT/$$; unset ROOT; mkdir "$TMPDIR" || exit 1; export TMPDIR; exec "$@"' sh "$@"
-status=$?
+forward() {
+  signaled=1
+  kill -s "$1" "$!" 2>/dev/null
+}
+trap 'forward INT' INT
+trap 'forward TERM' TERM
+trap 'forward HUP' HUP
+exec 3<&0
+(
+  trap - INT QUIT
+  ROOT=$root exec sh -c 'printf %s "${TMPDIR:-/tmp}" >"$ROOT/$$.from"; TMPDIR=$ROOT/$$; unset ROOT; mkdir "$TMPDIR" || exit 1; export TMPDIR; exec "$@"' sh "$@"
+) <&3 3<&- &
+exec 3<&-
+signaled=1
+while [ -n "$signaled" ]; do
+  signaled=
+  wait "$!"
+  status=$?
+done
 sweep
-exit $status
+exit "$status"

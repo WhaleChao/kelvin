@@ -1,5 +1,9 @@
 # Progress
 
+## 2 January 2027, named crew deliveries
+
+For #353, pass `--name 'Lab 2'` to `kelvin crew deliver` to rename a standalone project. The saved copy and the crew's working copy now use the same name. Earlier deliveries stay in place. A Linux replay saved PIC Programmer three times, edited the renamed copy, checked the next proposal and verified both conflicts and a second rename. Windows passed all 11 repository checks and the locked workspace check for all targets. Assemblies and refreshing an already open chat remain unverified.
+
 ## 2 January 2027, project review and crew merges
 
 Open **Component Library** from the command palette. Components, Symbols and Footprints share one search. The drawing views group parts that use the same drawing. Review project compares each linked symbol to its approved part before changing any fields. The editor still needs a way to create, revise and approve a library row without using the CLI.

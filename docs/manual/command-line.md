@@ -249,6 +249,17 @@ Use `--save --keep-draft` to keep unfinished board or schematic edits if checks 
 
 For long jobs and full tool arguments, see the [MCP reference](https://github.com/hridaya423/kelvin/blob/main/docs/ax/mcp.md) and [long jobs](https://github.com/hridaya423/kelvin/blob/main/docs/ax/long-jobs.md).
 
+### Save a finished crew project
+
+Run `kelvin crew list` to find the crew ID. For a design that Chief started in a private folder, you can save another copy even if the proposal controls are unavailable.
+
+```sh
+kelvin crew deliver CREW --to ./projects
+kelvin crew deliver CREW --to ./projects --name "Sensor Rev B"
+```
+
+Replace `CREW` with the ID. Each command creates a fresh folder, leaving earlier copies intact. Further proposals use the latest copy. The second command also renames the crew’s working project. Use the project name alone, without the extension. The command checks that the crew has finished and that its changes are allowed. A separate assembly cannot be renamed this way.
+
 ## Exit codes
 
 | Code | Meaning |

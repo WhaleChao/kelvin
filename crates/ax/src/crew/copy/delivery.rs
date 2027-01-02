@@ -1,3 +1,5 @@
+mod rename;
+
 use super::*;
 use std::sync::{Arc, atomic::{AtomicU8, Ordering}};
 
@@ -9,14 +11,19 @@ const REVOKED: &str = "Full access is off. Save the project manually.";
 pub struct SaveIntent {
     automatic: Option<Arc<AtomicU8>>,
     new_copy: bool,
+    name: Option<String>,
 }
 
 impl SaveIntent {
-    pub const MANUAL: Self = Self { automatic: None, new_copy: false };
-    pub const NEW_COPY: Self = Self { automatic: None, new_copy: true };
+    pub const MANUAL: Self = Self { automatic: None, new_copy: false, name: None };
+    pub const NEW_COPY: Self = Self { automatic: None, new_copy: true, name: None };
+
+    pub fn named_copy(name: &str) -> Self {
+        Self { name: Some(name.to_owned()), ..Self::NEW_COPY }
+    }
 
     pub fn automatic() -> Self {
-        Self { automatic: Some(Arc::default()), new_copy: false }
+        Self { automatic: Some(Arc::default()), new_copy: false, name: None }
     }
 
     pub fn cancel_before_publish(&self) {
@@ -134,14 +141,14 @@ pub fn save_with_intent(crew_dir: &Path, result: u64, to: &Path, intent: SaveInt
         return Ok((saved.path, saved.result));
     }
     if intent.automatic.is_some() && !journal.crew().full_at_finish() { return Err(REVOKED.into()); }
-    let path = deliver_copy(&journal, to, Some(result), intent)?;
+    let path = deliver_copy(&mut journal, to, Some(result), intent)?;
     Ok((path, result))
 }
 
 pub fn deliver(crew_dir: &Path, to: &Path) -> Result<PathBuf, String> {
     let mut journal = Journal::open(crew_dir).map_err(|error| error.to_string())?;
     let _guard = journal.locked().map_err(|error| error.to_string())?;
-    deliver_copy(&journal, to, None, SaveIntent::MANUAL)
+    deliver_copy(&mut journal, to, None, SaveIntent::MANUAL)
 }
 
 fn publish(stage: &Path, folder: &Path, intent: &SaveIntent) -> io::Result<()> {
@@ -158,7 +165,7 @@ fn publish(stage: &Path, folder: &Path, intent: &SaveIntent) -> io::Result<()> {
     result
 }
 
-fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveIntent) -> Result<PathBuf, String> {
+fn deliver_copy(journal: &mut Journal, to: &Path, result: Option<u64>, intent: SaveIntent) -> Result<PathBuf, String> {
     let lead = journal.crew().lead().ok_or("This crew has no lead.")?;
     let (task, file) = copy_of(&tasks(journal)?, lead)?;
     if crate::assembly::is_file(&file) { product::reviewed(&file, &task)?; }
@@ -169,6 +176,8 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
         return Err("This project is already in your own folder.".to_owned());
     }
     let name = file.file_stem().and_then(|name| name.to_str()).ok_or("The project has no name.")?;
+    let rename = intent.name.as_deref().map(|name| rename::Rename::new(&base.entry, name)).transpose()?;
+    let name = intent.name.as_deref().unwrap_or(name);
     let mut record = if let Some(result) = result {
         let (_, docs, settings) = opened(&file)?;
         allowed(lead.seat.access, &base.docs, &docs)?;
@@ -187,6 +196,7 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
     let stage = marker(to, &id);
     fs::create_dir(&stage).map_err(|error| words("make", &stage, error))?;
     let receipt = journal.dir().join("project.json");
+    let mut updates = Vec::new();
     let staged = (|| {
         let entry = if crate::assembly::is_file(&base.entry) { base.entry.clone() } else { base.entry.with_extension("kicad_pro") };
         if let Some(saved) = &mut record {
@@ -202,6 +212,15 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
         if let Some(saved) = &record && opened(&project)?.1 != saved.docs {
             return Err("The design changed while it was being saved.".into());
         }
+        let entry = if let (Some(rename), Some(saved)) = (&rename, &mut record) {
+            updates = rename.stage(&stage, &task, &base, saved)?;
+            for (target, data) in &updates {
+                if data.is_some() && staged(target).symlink_metadata().is_ok() {
+                    return Err(format!("A pending change to {} needs review before renaming.", target.display()));
+                }
+            }
+            Path::new(name).with_extension("kicad_pro")
+        } else { entry };
         for number in 1.. {
             let folder = if number == 1 { to.join(name) } else { to.join(format!("{name}-{number}")) };
             if folder.symlink_metadata().is_ok() { continue; }
@@ -222,7 +241,14 @@ fn deliver_copy(journal: &Journal, to: &Path, result: Option<u64>, intent: SaveI
         fs::remove_dir_all(&stage).map_err(|error| words("clear", &stage, error))?;
     }
     let (path, record) = staged?;
-    made::deliver(journal.dir(), &made::hashes(path.parent().ok_or("The project has no folder.")?)?)?;
+    let hashes = made::hashes(path.parent().ok_or("The project has no folder.")?)?;
+    if let (Some(_), Some(saved)) = (rename, &record) {
+        updates.push((journal.dir().join("made.json"), Some(serde_json::to_string(&hashes).map_err(|e| e.to_string())?)));
+        updates.push((receipt.clone(), Some(serde_json::to_string(saved).map_err(|e| e.to_string())?)));
+        commit(journal, Vec::new(), updates).map_err(|why| format!("Saved {}. Could not finish renaming the working copy. {why}", path.display()))?;
+    } else {
+        made::deliver(journal.dir(), &hashes)?;
+    }
     if let Some(mut saved) = record {
         complete(&receipt, &mut saved).map_err(|error| format!("Saved {}. {error}", path.display()))?;
     }

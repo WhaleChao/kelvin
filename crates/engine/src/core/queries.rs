@@ -616,6 +616,7 @@ pub static QUERIES: &[QueryDef] = &[
     super::pcb_net_query::RATSNEST,
     super::pcb_crosstalk::CROSSTALK,
     super::pcb_signals::CHECK_SIGNALS,
+    super::net_rules::NET_RULES,
     super::signal_type::WIDTHS,
     super::signal_type::MARKS,
     super::pcb_select_unconnected::SELECT_UNCONNECTED,

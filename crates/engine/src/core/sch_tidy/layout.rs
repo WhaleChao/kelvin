@@ -274,7 +274,7 @@ impl<'a> Island<'a> {
         let upright = marks.iter().enumerate().filter(|(_, mark)| mark.symbol == dir_index(natural)).find_map(|(index, mark)| Some((index, self.mark_extra(net, at, mark).filter(clear)?)));
         upright.or_else(|| {
             let index = marks.iter().position(|mark| mark.symbol == dir_index(outward) && mark.path.is_empty())?;
-            Some((index, self.mark_extra(net, at, &marks[index])?))
+            Some((index, self.mark_extra(net, at, &marks[index]).filter(clear)?))
         })
     }
 

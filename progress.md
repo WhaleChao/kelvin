@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, interrupted 2D rendering on Windows
+
+For #376 I canceled the pending buffer map in a private build, using the same StickHub board for the original and corrected versions. The original CLI panicked with BufferAsyncError and exited 101. An MCP edit with a preview closed the design. Undo and Redo both failed and Save wrote nothing.
+
+With the fix the board and schematic commands refused the image with exit 1 and left no incomplete PNG. The layer export reported its own error. In the same MCP session the title edit applied, the preview reported its error, Undo and Redo worked, and Save wrote the new title. I checked the saved file. Normal rendering, Windows 11 WARP and an explicit Vulkan backend all produced PNGs. An unavailable backend and an unknown adapter returned errors. All 11 source checks passed.
+
+This exercises a canceled readback on Windows 11. I have not tested the Windows 10 WARP driver from the report. The default Windows backend is still DirectX 12. No replacement system DLL ships with this change.
+
 ## 2 January 2027, helper archives and thumbnail shutdown
 
 For #375, the session list and crew map hide finished helpers by crew, seat and completion number. The journal remains the source of the transcript. The new archive never deletes journal or provider data. In a Linux replay, the 2,526-byte journal survived archive, reload, retry and a stale confirmation. The active helper became visible again. The Windows chat Undo and project handoff tests passed.

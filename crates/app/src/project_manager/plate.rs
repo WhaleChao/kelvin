@@ -10,7 +10,7 @@ use kelvin_engine::settings::color4d::Color4d;
 use kelvin_engine::settings::layer_ids::*;
 use kelvin_render::pcb::paint::board_outline_loops;
 use kelvin_render::pcb::{BoardScene, DisplayOptions, Inputs, Palette, TrackClearanceMode, ViewOptions, Visibility};
-use kelvin_render::{Camera, render_rgba};
+use kelvin_render::{Camera, try_render_rgba};
 
 pub const SCALE: f32 = 2.0;
 const SUPER: u32 = 2;
@@ -244,8 +244,8 @@ fn drawn_afresh(board_file: &Path, [room_x, room_y]: [f32; 2], margin: f32, clos
     let camera = Camera { center: [(f64::from(lo.x) + f64::from(hi.x)) / 2.0, (f64::from(lo.y) + f64::from(hi.y)) / 2.0], pixels_per_nm, rotation_deg: 0.0 };
     let guard = closed.map(|closed| closed.read().unwrap_or_else(std::sync::PoisonError::into_inner));
     if guard.as_deref() == Some(&true) { return None; }
-    let paint = render_rgba(&BoardScene::build(&board, &inputs, channels(), pixels_per_nm).scene, &camera, size);
-    let shape = render_rgba(&BoardScene::build(&board, &inputs, silhouette(), pixels_per_nm).scene, &camera, size);
+    let paint = try_render_rgba(&BoardScene::build(&board, &inputs, channels(), pixels_per_nm).scene, &camera, size).ok()?;
+    let shape = try_render_rgba(&BoardScene::build(&board, &inputs, silhouette(), pixels_per_nm).scene, &camera, size).ok()?;
     drop(guard);
     let look = materials_of(&board);
     let [w, h] = [(size.0 / SUPER) as usize, (size.1 / SUPER) as usize];

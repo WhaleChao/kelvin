@@ -86,6 +86,7 @@ pub(super) fn deferred(s: &mut State, a: Action) -> bool {
                 | Action::RouteViaSizeNext
                 | Action::RouteViaSizePrev
                 | Action::RouteModeShove
+                | Action::RouteModeHug
                 | Action::RouteModeWalkaround
                 | Action::RouteModeHighlight
                 | Action::RouteModeCycle

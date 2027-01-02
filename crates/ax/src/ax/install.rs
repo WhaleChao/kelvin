@@ -15,6 +15,29 @@ pub(super) struct Shape {
     pub command_list: bool,
 }
 
+pub(super) const LEVEL_NOTE: &str = "project. For part downloads, Git writes, other programs or files outside the project, add \"--level\", \"all\" after \"mcp\" in the server's arguments";
+
+pub(super) fn registration(exe: &str) -> String {
+    let (command, servers, opencode) = if kelvin_engine::flatpak::running() {
+        (
+            kelvin_engine::flatpak::CLI.to_owned(),
+            json!({ "mcpServers": { "kelvin": { "command": "flatpak", "args": ["run", "--command=kelvin", "dev.kelvin.Kelvin", "mcp"] } } }),
+            json!({ "mcp": { "kelvin": { "type": "local", "command": ["flatpak", "run", "--command=kelvin", "dev.kelvin.Kelvin", "mcp"] } } }),
+        )
+    } else {
+        (
+            exe.to_owned(),
+            json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } }),
+            json!({ "mcp": { "kelvin": { "type": "local", "command": [exe, "mcp"] } } }),
+        )
+    };
+    format!(
+        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {command} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {command} mcp\n  Then in ~/.codex/config.toml under [mcp_servers.kelvin], so Codex shows the tools whole:\n  tool_timeout_sec = 600\n  tool_input_schema_max_bytes = 65536\n  omit_tools_from = [\"deferred\", \"code_mode\"]\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nOpenCode (~/.config/opencode/opencode.json, skill in ~/.config/opencode/skills/kelvin/SKILL.md):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
+        servers,
+        opencode
+    )
+}
+
 pub(super) const MCP_SERVERS: Shape = Shape { servers: "mcpServers", stdio_type: false, comments: false, command_list: false };
 
 pub fn install(client: &str, exe: &str, skill: &str, force: bool) -> Result<Vec<String>, AxError> {

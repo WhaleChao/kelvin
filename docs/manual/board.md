@@ -95,12 +95,16 @@ Track widths and via sizes come from each net's net class and the pre-defined si
 | Pick the next or previous track width | `W`, `Shift+W` |
 | Increase or decrease the via size | `'` and `\` |
 | Enter a custom track and via size | `Q` |
-| Cycle the router mode (shove, walkaround, highlight collisions) | `Shift+R` |
+| Cycle the router mode (shove, hug and push, walkaround, highlight collisions) | `Shift+R` |
 | Open the router settings | **Interactive Router Settings...** (`Ctrl+Shift+,`) |
 
 By default a track leaves and enters a pad straight along one of the pad's axes, for one track width past the pad edge, before it bends. For a pad that is turned by an angle that is not a multiple of 45 degrees, the bend after that stub can be shallower than 45 degrees. To turn this off, clear **Leave and enter pads straight** in **Interactive Router Settings...** (`Ctrl+Shift+,`), or run **Straight pad exits** to switch it. The routing readout shows **Straight pad exits** or **Free pad exits**. The setting belongs to the router session: Kelvin writes it to no board, project or settings file, and the command line router and agents start with it on.
 
-You can also switch router modes directly with **Router Shove Mode**, **Router Walkaround Mode**, and **Router Highlight Mode**.
+You can also switch router modes directly with **Router Shove Mode**, **Router Hug and Push Mode**, **Router Walkaround Mode**, and **Router Highlight Mode**.
+
+**Hug and push** tries a short detour around an obstacle before pushing movable copper aside. Move back and the pushed tracks can return to their original positions. During a drag, pause to let Kelvin finish checking a tight spot. It also checks the route before you drop it.
+
+**Preview delay** estimates the travel time through the proposed copper in picoseconds. It uses the stack-up shown beside the impedance estimate and the mean length for a pair. It excludes vias and package delays. If Kelvin cannot identify a reference plane, it omits the estimate.
 
 To route a selected connection directly, press `Shift+X` (**Route Selected**), or press `Shift+E` to route it from the other end. To adjust an existing track, select it and press `D` (**Drag 45 Degree Mode**) or `G` (**Drag Free Angle**). To remove copper from a selected track, press `Backspace` (**Unroute Segment**) or `Shift+Delete` (**Delete Full Track**).
 

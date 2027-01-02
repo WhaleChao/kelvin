@@ -135,6 +135,10 @@ pub fn create(s: &mut State, overwrite: bool) {
         return;
     };
     let Some(file) = chosen_file(s) else { return };
+    if kelvin_engine::flatpak::kept_private(Path::new(s.manager.folder.text.trim())) {
+        s.manager.form_error = Some("Choose the folder with Browse. Flatpak would keep this one in Kelvin's private data.".into());
+        return;
+    }
     let approved = if overwrite {
         match s.manager.prompt.take() {
             Some(Prompt::Overwrite { project, files }) if project == file => files,

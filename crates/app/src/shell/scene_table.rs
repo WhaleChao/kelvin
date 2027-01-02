@@ -546,7 +546,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("route-autoroute-review-stopped", |s| tools::route_scene(s, "autoroute-review-stopped")),
     ("route-autoroute-review-shoved", |s| tools::route_scene(s, "autoroute-review-shoved")),
     ("route-autoroute-open", |s| tools::route_scene(s, "autoroute")),
-    ("route-shove", |s| tools::route_scene(s, "shove")),
+    ("route-shove", |s| tools::route_scene(s, "shove")), ("route-hug", |s| tools::route_scene(s, "hug")),
     ("route-pair", |s| tools::route_scene(s, "pair")),
     ("route-highlight", |s| tools::route_scene(s, "highlight")),
     ("highlight-two-nets", |s| {

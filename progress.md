@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, routing and Linux packaging
+
+The combined Windows build passed all 11 source checks, the locked workspace check for all targets and 94 routing tests. A Wren drag could drop copper 1.6755 mm from the last preview after a shove followed by a slide. The router now keeps the last clean solution together with its preview. On Windows, four Wren track drags, four Jetson track drags and four Wren pair drags each played 61 moves. No drop differed from the displayed solution and Undo restored the original copper. The slowest immediate previews took 52, 15 and 93 ms respectively in the debug build. Four Wren via drags stayed under 20 ms. One drop was blocked. A via solve still took up to 9.55 seconds.
+
+Jetson differential routing previously panicked on an empty path. The corrected replay displayed 418 previews, none over 17 ms. All 36 pauses showed a solution or a blocked state, with the slowest calculation taking 1.86 seconds. This replay did not complete a connection. These timings measure router calls, excluding display latency. The delay estimate excludes packages and vias. Inspected the routing controls, single and paired traces, narrow layout and settings.
+
+The [Flatpak build](docs/manual/flatpak.md) produced a local x86-64 bundle at 7c3bc57af0. The installed app rendered PIC Programmer and loaded ngspice offline. A document portal grant let the command line preview the board by absolute path, but relative paths originally failed when the portal lost its working directory name. Both previews now leave the board checksum unchanged. A saved title block revision reopened with 63 parts. A private file outside the grant remained inaccessible. The desktop chooser and a store installation remain untested. No package was published.
+
 ## 2 January 2027, component libraries (#356)
 
 Kelvin can maintain a CSV component library from the CLI. The agent commands place approved parts and update selected schematic fields at a reviewed revision. The Linux check built every workspace target and passed all 11 source checks. Eight focused engine tests passed. On copies of PIC Programmer, the checked save rejected unconnected pins. With explicit no-connects, the preview left the files unchanged and the save placed a part with its library tables. Two approved manufacturer numbers stayed separate in the BOM. Both stale and draft updates left the two sheets byte-identical. After approval the cost changed on both parts and their chosen numbers survived reopening. SQLite integrity and a row check passed. The KiCad ODBC chooser remains unverified.

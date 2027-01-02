@@ -2175,3 +2175,22 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Why: issue #283 reports having to redraw a community footprint.
 - Outputs: symbol and footprint libraries. Project import stays on the 10.0.8 reader.
 - Test: import the R0402 and C0402 exports from Hongshiits/furandoru-stc32g-e05 and KiCad’s LS2K0300 symbol and footprint samples.
+
+## Lane krm-hug
+
+### Hug and push, a fourth routing mode beside KiCad's three
+
+- Lane: krm-hug
+- Reason class: cannot exist outside KiCad's own program (an ordered feature)
+- KiCad source: `pcbnew/router/pns_line_placer.cpp` (`LINE_PLACER::routeHead`), `pcbnew/router/pns_dragger.cpp` (`DRAGGER::Drag`)
+- KiCad does: walkaround slides around every obstacle and never pushes; shove walks around pads only and pushes every track in the straight line of the route.
+- Kelvin does: the modes of KiCad are unchanged. In the added hug mode, routing (`pns_line_placer/hug.rs`, `pns_diff_pair_placer/hug.rs`), dragging (`pns_dragger/hug.rs`) and ribbons (`ribbon/mod.rs` `solve`) first slide along the edge of obstacles and push only when the slide cannot reach the pointer, and copper pushed by an earlier move springs back when the slide reaches again.
+- Why: the owner ordered the mode; pushing only when sliding does not fit keeps the copper of others where it was.
+- Outputs: no file, number or order differs in the three modes of KiCad.
+- Decided: the owner's approved plan of 2026-12-29 (Hug & Push).
+
+### Reject a differential pair with no path
+
+- KiCad 10.0.8 starts `DIFF_PAIR_PLACER::tryWalkDp` in `pcbnew/router/pns_diff_pair_placer.cpp` with a positive score and tests for a positive score after all four attempts. If none succeeds, the default pair has no points.
+- Kelvin requires a successful candidate before optimization. The Jetson AGX Thor replay reached the last point of an empty chain and panicked. Hug and push also checks that both tracks have a segment before reading their ends.
+- This prevents a crash. Successful candidates keep their original score, order and geometry.

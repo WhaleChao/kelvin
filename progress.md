@@ -4,7 +4,7 @@
 
 All 18 KiCad simulation demos matched independent ngspice runs on Windows and Linux. The 97 common-model measurements passed. The [manufacturer comparison](docs/progress/road-models.md) covered 100 models from eight makers. Four more TI examples now match, bringing the total to 46. Keep the 44 differences, nine locked models and the failed TLV3603 transient visible. A Linux process exit after royer1 did not recur under the debugger.
 
-KiCad 11 RC1 and Kelvin agreed on all 36 schematic reports. Twelve of 20 board reports matched. The other eight have 165 differences after the arc, solder mask and length corrections. Investigate these before claiming board parity.
+The combined Linux run passed the workspace check and 92 focused tests (51 engine, five command and 36 app). Two release-only ngspice tests were skipped. Windows passed the workspace check and ran the manufacturer comparison above.
 
 ## 2 January 2027, keeping an open editor in sync with the saved design
 
@@ -14,7 +14,6 @@ The tab and project menu keep the reload action available. Bot proposals check f
 
 The disk watcher compares size and modification time. A program that preserves both can escape detection. The short replay does not reproduce a multi-hour Wayland session.
 
-||||||| 715cbec2e3
 ## 2 January 2027, KiCad 11 electrical and board comparisons
 
 The first comparison against KiCad 11.0.0-rc1 found 15,639 electrical report differences and 560 board report differences. Each design runs in a private copy. KiCad upgraded 36 root schematics and 20 boards but left 80 child sheets in older formats. The harness compares each Kelvin report with three KiCad runs and keeps the smallest difference count. It rejects failed runs and incomplete reports.

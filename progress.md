@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, comparing receiver loads
+
+Select two routed nets and keep the first waveform for comparison. Changing the load keeps the receiver direction fixed. The faint trace shows the first run. The board.crosstalk query can also return samples in ns and V.
+
+I inspected the Linux sitest7 before, held and after captures at 1536 × 1024. With pointer and keyboard input I kept the 1 MΩ result and entered 50 Ω. On the same generated board the receiver peak changed from 3.96 V to 1.65 V and the quiet input from +469 mV to −162 mV. The maximum sample differences against ngspice at 2 ps were 1.37 mV at the receiver, 1.42 mV on the quiet trace, 7.22 mV at the source and 12.19 mV on the reflected wave. Windows checked all targets and the 11 source checks passed.
+
+The model covers parallel outer-layer runs over a reference plane. It omits the connections between those runs. This compares the solver with its circuit in ngspice. A comparison with measurements of the same physical board remains open.
+
 ## 2 January 2027, receiver timing and checked swaps
 
 In Windows and Linux fixture projects, pair and gate swaps exchanged four pin nets on the schematic and board. Undo, Redo, save and reopen preserved the expected mapping. The original prototype allowed a locked multi-unit symbol to swap. The same operation now fails before modifying the design. Different pair groups and reversed polarity also fail. Firmware advice describes the remap without searching project source files.

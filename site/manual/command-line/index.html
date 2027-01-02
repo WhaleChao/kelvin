@@ -193,6 +193,11 @@ kelvin plugin run via-stitch --board board.kicad_pcb --param net=GND --param spa
 </tbody></table></div>
 <p><code>kelvin api serve FILE [--socket PATH]</code> serves KiCad&#39;s IPC API for one project so KiCad-compatible plugins and Python action plugins can connect. Once listening, it prints <code>KICAD_API_SOCKET=</code>, <code>KICAD_API_TOKEN=</code>, and <code>KELVIN_API_READY=1</code>. Save your changes before stopping it.</p>
 <p>For long jobs and full tool arguments, see the <a href="https://github.com/hridaya423/kelvin/blob/main/docs/ax/mcp.md" rel="noopener">MCP reference</a> and <a href="https://github.com/hridaya423/kelvin/blob/main/docs/ax/long-jobs.md" rel="noopener">long jobs</a>.</p>
+<h3 id="save-a-finished-crew-project">Save a finished crew project</h3>
+<p>Run <code>kelvin crew list</code> to find the crew ID. For a design that Chief started in a private folder, you can save another copy even if the proposal controls are unavailable.</p>
+<div class="term" data-name="Shell" data-copy><div class="term-head"><span>Shell</span></div><pre><code>kelvin crew deliver CREW --to ./projects
+kelvin crew deliver CREW --to ./projects --name &quot;Sensor Rev B&quot;</code></pre></div>
+<p>Replace <code>CREW</code> with the ID. Each command creates a fresh folder, leaving earlier copies intact. Further proposals use the latest copy. The second command also renames the crew’s working project. Use the project name alone, without the extension. The command checks that the crew has finished and that its changes are allowed. A separate assembly cannot be renamed this way.</p>
 <h2 id="exit-codes">Exit codes</h2>
 <div class="table-wrap"><table class="dt dt--wide"><thead><tr><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead><tbody>
 <tr><th scope="row"><code>0</code></th><td>The command finished and found nothing to report</td></tr>

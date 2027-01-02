@@ -3,6 +3,7 @@ use crate::shell::{chrome::scrolled, palette};
 use rune::Latest;
 use crate::shell::net_name::display_net;
 
+mod presets;
 mod table;
 pub(super) use table::{Table, cells, editor, head, load_table, toggle};
 
@@ -12,6 +13,7 @@ pub(super) struct Detail {
     code: i32,
     revision: u64,
     name: String,
+    preset: Option<presets::Preset>,
     worker: Latest<Readout>,
     result: Option<Readout>,
 }
@@ -26,7 +28,7 @@ pub(super) fn open(s: &mut State, code: i32) {
     let (Some(engine), Some(inspector)) = (s.engine.as_ref(), s.net_inspector.as_mut()) else { return };
     let Some(job) = engine.net_rule_job(vec![code], true) else { return back(s) };
     let name = engine.design().pcb().net_name(code).to_owned();
-    let mut detail = Detail { code, revision: engine.revision(), name, worker: Latest::default(), result: None };
+    let mut detail = Detail { code, revision: engine.revision(), name, preset: None, worker: Latest::default(), result: None };
     if let Some(waker) = s.waker.clone() {
         detail.worker.set_waker(waker);
         detail.worker.request((), move |()| job());
@@ -50,6 +52,7 @@ pub(in crate::shell) fn poll(s: &mut State) -> bool {
         }
         return true;
     }
+    let changed = presets::poll(detail) || changed;
     let Some(result) = detail.worker.take() else { return changed };
     detail.result = Some(result);
     true
@@ -130,9 +133,11 @@ fn values(s: &State, data: &Value, kind: &str) -> String {
 pub(super) fn view(s: &State, detail: &Detail) -> El {
     let c = &s.theme.c;
     let kit = crate::theme::kit(c);
+    if let Some(preset) = &detail.preset { return presets::view(s, detail, preset); }
     let head = row().items_center().gap(12.0).px(8.0).py(4.0)
         .child(button(&kit, "net-rules-back", "Back to nets", Weight::Secondary).on_press(back))
-        .child(Cut::Middle.text(format!("Rules for {}", display_net(&detail.name))).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0).grow(1.0));
+        .child(Cut::Middle.text(format!("Rules for {}", display_net(&detail.name))).font(ty::LABEL_STRONG).color(c.ink).min_w(0.0).grow(1.0))
+        .child(button(&kit, "rule-presets", "Presets", Weight::Secondary).on_press(presets::open));
     let mut body = scrolled(col().grow(1.0).min_h(0.0).gap(8.0).px(12.0).py(8.0));
     match &detail.result {
         None => body = body.child(text("Checking the board…").font(ty::LABEL).color(c.ink_muted)),

@@ -660,6 +660,8 @@ pub(super) fn hold_at_edge(s: &mut State, index: usize) -> bool {
 pub(super) fn window_focus(s: &mut State, focused: bool, _: &mut Tx) {
     s.ui.focused = focused;
     if !focused {
+        s.palette.alt_down = None;
+        s.palette.menu.take_if(|menu| menu.anchor == Some(super::palette::menubar::BUTTON));
         s.ui.pan_pointer = None;
         s.canvases.iter_mut().for_each(Canvas::cancel_navigation);
         tools::touched(s, canvas::Touch::PanEnd);

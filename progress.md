@@ -1,5 +1,27 @@
 # Progress
 
+## 2 January 2027, agent argument units
+
+The Linux integration run exposed a command unit mismatch. Component search paginates by row and component placement takes coordinates in nanometres. Both the Windows and Linux argument checks failed on those two entries. After correcting the unit classification and baseline, Linux passed the eleven source checks, the locked workspace check with all targets and 176 selected engine tests. Another 49 were ignored and 1,955 were outside the filter.
+
+## 2 January 2027, routing presets
+
+Select a net in the Rules table, then open Presets to review hand soldering, USB 2.0, USB 3 or high voltage. The proposed routing settings and the existing copper are separate. Applying settings leaves tracks in place. Kelvin checks pad exits, bends and interlayer spacing on request. The last check uses the saved copper and stackup. Enter approved limits for high voltage. A spacing check cannot certify a design.
+
+On Windows each preset found ten of ten planted narrow pad entries, ten of ten bends too close to the pad and ten of ten interlayer violations. The matching controls had zero findings. The same run refused weaker clearance and restored the previous effective rules with one Undo. A separate 41-file Linux run sampled the first routed net on 30 boards, with 1,662 pad exits and 1,163 bends. A 19 nm discrepancy on Wren went away after applying Kelvin’s existing geometry tolerance to pad width. The 66 remaining findings need independent review.
+
+Inspected eight Linux screenshots. PIC Programmer showed seven exits, seven bends and zero findings on /CLOCK-RB6. Applying the preset set the width to 0.30 mm. Undo restored the 0.50 mm width and the separate 0.25, 0.28 and 0.508 mm clearance rules. The high voltage form required distances, the unpaired USB check refused the net and the dark 860 by 590 layout kept both actions visible. The manual build, five site tests and the measured figures check passed.
+
+## 2 January 2027, Alt+Tab and Rust builds
+
+For #363, the Linux window replay opened the main menu whether Alt came up before focus left or after it returned. With the patch the menu stayed closed in both cases. A fresh Alt tap and F10 still opened it. Inspected all seven captures before and after. These are injected focus and modifier events. The desktop switcher itself was outside the replay.
+
+For #362, Rust 1.97.1 reproduced E0658 on the reported expression. All ten workspace members now declare Rust 1.98. Cargo 1.97.1 refused the launcher before compiling it. The launcher and the expression passed on macOS with 1.98.1. The Windows workspace check passed on 1.98.1 with all targets and the lockfile.
+
+## 2 January 2027, named crew deliveries
+
+For #353, pass `--name 'Lab 2'` to `kelvin crew deliver` to rename a standalone project. The saved copy and the crew's working copy now use the same name. Earlier deliveries stay in place. A Linux replay saved PIC Programmer three times, edited the renamed copy, checked the next proposal and verified both conflicts and a second rename. Windows passed all 11 repository checks and the locked workspace check for all targets. Assemblies and refreshing an already open chat remain unverified.
+
 ## 2 January 2027, rules in Net Inspector
 
 Open **Net Inspector** and choose **Rules table**. Select a value to change it, or open a net to see the minimum, preferred value, maximum, source and layers. An assumed layer uses a test track. Run DRC again on the actual layout.

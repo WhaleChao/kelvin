@@ -197,7 +197,7 @@ fn refuse_export_errors(exporter: &SpiceExporter) -> Result<(), IoError> {
 }
 
 fn has_values(results: &SimResults) -> bool {
-    results.current_plot != "const" && results.plot(&results.current_plot).is_some_and(|plot| plot.raw.vectors.iter().any(|vector| vector.data.len() > 0))
+    results.current_plot != "const" && results.plot(&results.current_plot).is_some_and(|plot| plot.raw.vectors.iter().any(|vector| !vector.data.is_empty()))
 }
 
 pub fn failure_of(netlist: &Netlist, message: &str, command: &str) -> Option<Problem> {

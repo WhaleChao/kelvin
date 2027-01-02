@@ -509,7 +509,7 @@ pub struct State {
     Tab pub image_converter_settings: crate::image_converter::Settings,
     Tab pub image_converter_history: Vec<String>,
     Tab pub pcm: Option<Box<crate::pcm_dialog::Pcm>>,
-    Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
+    Tab pub components: Option<Box<crate::components::Browser>>, Tab pub remote_symbols: Option<Box<crate::remote_symbols::RemoteSymbols>>,
     Tab pub remote_panel: Option<Box<crate::remote_panel::RemotePanel>>,
     Tab pub connect_agents: Option<Box<crate::connect_agents::ConnectAgents>>,
     Window pub first_run: Option<Box<crate::first_run::FirstRun>>, Window pub tour: Option<Box<tour::Tour>>, Window pub tour_entry: Option<tour::Entry>, Window pub(crate) tutorial: tutorial::Tutorial,
@@ -831,7 +831,7 @@ impl State {
             image_converter_settings: crate::image_converter::Settings::default(),
             image_converter_history: Vec::new(),
             pcm: None,
-            remote_symbols: None,
+            components: None, remote_symbols: None,
             remote_panel: None,
             connect_agents: None,
             first_run: None, tour: None, tour_entry: None, tutorial: Default::default(),
@@ -1369,7 +1369,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let checked = s.take_check(tx) | s.take_simulation(tx) | s.simulator_guide_refresh() | s.take_footprints(tx) | s.take_autoplace(tx);
     let versioned = s.take_saved() | s.poll_backup() | s.vcs_take() | s.vcs_tick() | s.autosave_tick(now) | find_bar::poll(s) | s.take_zone_fill() | s.poll_after_edit() | s.catch_up_sheet_emphasis() | tools::take_autoroute(s) | s.poll_stand_in_note() | s.poll_lens() | s.poll_xray() | s.poll_crosstalk() | s.poll_versions() | checks::signals::poll(s) | workspace::poll(s, now) | tour::poll(s, now, tx) | tutorial::poll(s);
     crate::update_notice::check_again(&mut s.updates, now, tx);
-    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | print_board::take_printers(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::update_notice::announce(s) | whats_new::poll(s, tx) | crate::connect_agents::poll(s) | first_run | restyled | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s) | order::poll(s);
+    let asked = crate::project_manager::poll(s, now, tx) | s.take_python_check() | palette::form_export::poll(s) | print_board::take_printers(s) | crate::pcm_dialog::poll(s) | crate::update_notice::poll(&mut s.updates) | crate::update_notice::announce(s) | whats_new::poll(s, tx) | crate::connect_agents::poll(s) | first_run | restyled | crate::components::poll(s) | crate::remote_symbols::poll(s) | crate::remote_panel::poll(s) | order::poll(s);
     let built = s.take_3d_build(now) | s.take_3d_failure() | s.take_studio_capture() | s.take_stock_models() | s.take_footprint_3d(now) | s.take_3d_export(tx) | s.take_models_browse(tx) | s.take_3d_scene_aim() | s.take_3d_scene_viewports() | s.step_3d_camera(now, tx);
     let gerbers = s.take_gerbers(tx) | s.track_measure() | crate::navlib::poll(s);
     let spoke = s.agent_events() | agentbar::poll(s) | agentbar::tick(s, before, tx) | bots::replay(s, tx) | palette::report::poll(s) | s.plugins_poll() | s.take_plugin_refresh() | s.take_plugin_run(); let called = spoke | checks::datasheets::poll(s, spoke | finished) | s.take_api() | s.take_console_output();
@@ -1508,5 +1508,5 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 }
 
 pub(crate) fn modal_open(s: &State) -> bool {
-    agentbar::gallery::visible(s) || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
+    agentbar::gallery::visible(s) || s.setup.is_some() || s.manager.prompt.is_some() || s.rule_editor.is_some() || s.pin_table.is_some() || s.symbol_checker.is_some() || s.lib_properties.is_some() || s.pad_table.is_some() || s.fp_fields.is_some() || s.lib_links.is_some() || s.lib_fields.is_some() || s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.board_statistics.is_some() || s.embedded_files.is_some() || s.database_settings.is_some() || s.syntax_help.is_some() || s.image_converter.is_some() || s.pcm.is_some() || s.components.is_some() || s.remote_symbols.is_some() || s.check_job.is_some() || s.render_job.is_some() || s.job_settings.is_some() || s.destination_dialog.is_some() || s.preferences.is_some() || s.library_tables.is_some() || s.configure_paths.is_some() || s.edit_advanced_config.is_some() || s.bom_dialog.is_some() || s.sim_model_dialog.is_some() || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.viewer3d.export_dialog.is_some() || s.viewer3d.models_panel.is_some()
 }

@@ -427,6 +427,7 @@ impl State {
             Action::SaveCopy => self.request_save_board(true),
             Action::QuitEditor => self.quit_editor(),
             Action::SaveAll => self.save_all(),
+            Action::Components if self.engine.is_some() => crate::components::open(self),
             Action::ShowSymbolBrowser if self.engine.is_some() => self.open_symbol_viewer(),
             Action::ShowFootprintBrowser if self.engine.is_some() => self.open_footprint_viewer(),
             Action::FootprintExportView if self.ui.view == View::Footprint => self.footprint_editor.view_png_requested = true,

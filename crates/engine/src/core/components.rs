@@ -40,6 +40,7 @@ pub const COMPONENT_PLACE: CommandDef = CommandDef {
         ArgDef::new("angle", ArgKind::Angle, "The rotation counterclockwise, in degrees.").default("0"),
         ArgDef::new("mirror", ArgKind::Text, "Mirror about the X axis or the Y axis.").values(&["none", "x", "y"]).default("\"none\""),
         ArgDef::new("reference", ArgKind::Text, "The reference designator, such as R1. Left out, annotation numbers the symbol."),
+        ArgDef::new("revision", ArgKind::Text, "Require this library revision when placing the chosen part."),
         ArgDef::new("mpn", ArgKind::Text, "An approved manufacturer part number; left out, the preferred reference."),
         ArgDef::new("autoplace", ArgKind::Bool, "Autoplaces the fields of the new symbol.").default("true"),
         ArgDef::new("id", ArgKind::Id, "The uuid of the new symbol; a new one is made when it is left out."),
@@ -274,10 +275,10 @@ fn listed_by_name() -> Result<BTreeMap<String, ComponentLibrary>, CommandError> 
 }
 
 #[derive(serde::Serialize)]
-struct FieldChange {
-    field: String,
-    old: String,
-    new: String,
+pub struct FieldChange {
+    pub field: String,
+    pub old: String,
+    pub new: String,
 }
 
 fn compare_component(symbol: &Symbol, component: &Component) -> Vec<FieldChange> {
@@ -310,37 +311,67 @@ fn compare_component(symbol: &Symbol, component: &Component) -> Vec<FieldChange>
     changes
 }
 
-fn differences(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
-    let design = engine.design();
-    let by_name = listed_by_name()?;
-    let mut rows = Vec::new();
-    let mut not_linked = Vec::new();
-    for placed in placed_symbols(design, args.opt_ids("ids")) {
-        let component_id = field_text(placed.symbol, "Component");
-        let library_name = field_text(placed.symbol, "Component Library");
-        if component_id.is_empty() && library_name.is_empty() {
-            if !power_or_excluded(placed.symbol) {
-                not_linked.push(json!(placed.reference));
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkState {
+    LibraryNotListed,
+    Missing,
+    Draft,
+    Retired,
+    Current,
+    Differs,
+}
+
+#[derive(serde::Serialize)]
+pub struct LinkedSymbol {
+    pub id: String,
+    pub reference: String,
+    pub library: String,
+    pub component: String,
+    pub state: LinkState,
+    pub changes: Vec<FieldChange>,
+}
+
+impl Engine {
+    pub fn component_review<'a>(&self, libraries: impl Iterator<Item = &'a ComponentLibrary>, ids: Option<&[Kiid]>) -> (Vec<LinkedSymbol>, Vec<String>) {
+        let by_name: BTreeMap<_, _> = libraries.map(|lib| (lib.name.as_str(), lib)).collect();
+        let mut rows = Vec::new();
+        let mut not_linked = Vec::new();
+        for placed in placed_symbols(self.design(), ids) {
+            let mut component = field_text(placed.symbol, "Component");
+            let library = field_text(placed.symbol, "Component Library");
+            if component.is_empty() && library.is_empty() {
+                if !power_or_excluded(placed.symbol) {
+                    not_linked.push(placed.reference);
+                }
+                continue;
             }
-            continue;
+            let mut changes = Vec::new();
+            let state = match by_name.get(library.as_str()) {
+                None => LinkState::LibraryNotListed,
+                Some(lib) => match lib.component(&component) {
+                    None => LinkState::Missing,
+                    Some(part) => {
+                        component.clone_from(&part.id);
+                        changes = compare_component(placed.symbol, part);
+                        match part.status {
+                            Status::Draft => LinkState::Draft,
+                            Status::Retired => LinkState::Retired,
+                            Status::Approved if changes.is_empty() => LinkState::Current,
+                            Status::Approved => LinkState::Differs,
+                        }
+                    }
+                },
+            };
+            rows.push(LinkedSymbol { id: placed.symbol.uuid.to_string(), reference: placed.reference, library, component, state, changes });
         }
-        let Some(library) = by_name.get(&library_name) else {
-            rows.push(json!({"id":placed.symbol.uuid.to_string(),"reference":placed.reference,"component":component_id,"library":library_name,"state":"library_not_listed","changes":[]}));
-            continue;
-        };
-        let Some(component) = library.component(&component_id) else {
-            rows.push(json!({"id":placed.symbol.uuid.to_string(),"reference":placed.reference,"component":component_id,"library":library_name,"state":"missing","changes":[]}));
-            continue;
-        };
-        let changes = compare_component(placed.symbol, component);
-        let state = match component.status {
-            Status::Draft => "draft",
-            Status::Retired => "retired",
-            Status::Approved if changes.is_empty() => "current",
-            Status::Approved => "differs",
-        };
-        rows.push(json!({"id":placed.symbol.uuid.to_string(),"reference":placed.reference,"component":component.id,"library":library.name,"state":state,"changes":changes}));
+        (rows, not_linked)
     }
+}
+
+fn differences(engine: &Engine, args: &Args) -> Result<Value, CommandError> {
+    let by_name = listed_by_name()?;
+    let (rows, not_linked) = engine.component_review(by_name.values(), args.opt_ids("ids"));
     Ok(json!({
         "libraries": by_name.values().map(|library| json!({"name":library.name,"path":library.path,"revision":library.revision()})).collect::<Vec<_>>(),
         "symbols": rows,
@@ -438,6 +469,9 @@ fn component_symbol(commit: &mut Commit, library: &ComponentLibrary, component: 
 
 fn component_place(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
     let library = open_library(args.text("library"))?;
+    if args.opt_text("revision").is_some_and(|revision| revision != library.revision()) {
+        return Err(CommandError::Refused("The library changed. Reopen the component library and review the part again.".into()));
+    }
     let component = library.component(args.text("component")).ok_or_else(|| CommandError::Refused(format!("library {} has no component {:?}", library.name, args.text("component"))))?;
     if component.status != Status::Approved {
         return Err(CommandError::Refused(format!("component {} is {}; only an approved component can be placed", component.id, component.status)));

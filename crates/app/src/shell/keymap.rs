@@ -122,6 +122,7 @@ const ROWS: &[Row] = &[
     Row(Action::EmbeddedFiles, "common.Embed.embededFile", "", "File", Scope::Board, ""),
     Row(Action::EmbeddedFiles, "common.Embed.embededFile", "", "File", Scope::Schematic, ""),
     Row(Action::Revert, "common.Control.revert", "", "File", Scope::Everywhere, ""),
+    Row(Action::Components, "kelvin.Library.components", "Component Library", "View", Scope::Everywhere, ""),
     Row(Action::ShowSymbolBrowser, "common.Control.showSymbolBrowser", "", "View", Scope::Everywhere, ""),
     Row(Action::ShowFootprintBrowser, "common.Control.showFootprintBrowser", "", "View", Scope::Everywhere, ""),
     Row(Action::PreviousFootprint, "pcbnew.Control.previousFootprint", "", "View", Scope::Everywhere, ""),

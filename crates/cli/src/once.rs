@@ -22,7 +22,7 @@ Runs one JavaScript script on one project, for agents without MCP. The script is
   --keep-draft    with --save, keep board and schematic edits for recovery if checks block the save. Inspect them in kelvin mcp with do {recover: 'load'}. The command still exits 3.
   --json          print one JSON object: ok, exit, mode, level, saved, dropped_unsaved_edits, draft_kept (with --keep-draft), discarded_draft (only when --discard-draft dropped one) and the reply or error
   --level LEVEL   read, design, project or all; the stricter of --level and KELVIN_LEVEL wins, and the project's own pin can only lower it (default project)
-  --keep-stopped  with --save: when a route stops before it has finished, save what it laid and leave the other connections open; new errors still hold the save (without it nothing is written, and the edits are dropped)
+  --keep-stopped  with --save, keep checked partial routes after a timeout. Cancellation and new errors still prevent saving.
   --discard-draft drop the unsaved work that an earlier session left (it blocks --save) and read the files from disk, as open {discard: true} does in kelvin mcp; it needs level design or higher and does nothing when there is no draft
 A script runs at most 120 seconds. A save that the checks hold back (new errors, changed rules, unchecked files) is refused, and kelvin do has no accept or expected_rules: use kelvin mcp for that.
 Exit codes: 0 done, 1 failed, 2 bad command line, 3 --save did not save. By default, unsaved design edits are dropped. Direct file outputs such as registered libraries can survive a refused save. Check the files in the reply. Result IDs and jobs expire when the command ends.";
@@ -189,7 +189,9 @@ fn once(request: &Request, code: String) -> Done {
     if let Ok(reply) = &mut reply
         && reply["saved"]["no"] == "route_stopped"
     {
-        if request.keep_stopped {
+        if matches!(stopped, Some("discarded" | "stopped")) {
+            reply["saved"] = json!({"no":"route_cancelled", "why":"Routing was cancelled. No edits were saved."});
+        } else if request.keep_stopped {
             kept_stopped = save_stopped(&mut session, reply);
         } else {
             reply["saved"]["why"] = json!("The route stopped early. To save what it laid, run the same command with --keep-stopped, or give the route a longer max_seconds.");

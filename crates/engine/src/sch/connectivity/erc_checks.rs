@@ -54,7 +54,7 @@ impl ConnectionGraph<'_> {
             if run.enabled(ErcCode::BusEntryConflict) {
                 self.erc_check_bus_to_bus_entry_conflicts(sg, &mut run);
             }
-            if run.enabled(ErcCode::BusToBusConflict) {
+            if run.enabled(ErcCode::BusToBusConflict) && self.design.schematic.kicad11_rules_note().is_none() {
                 self.erc_check_bus_to_bus_conflicts(sg, &mut run);
             }
             if run.enabled(ErcCode::WireDangling) {

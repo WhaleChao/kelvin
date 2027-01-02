@@ -134,15 +134,32 @@ pub fn prepare(filter: Option<&str>) -> ExitCode {
     }
     println!("KiCad {version}");
     let demos = work().join("demos");
-    let mut faults = Vec::new();
     if !demos.is_dir() {
-        copy_tree(&ref_dir().join("kicad11/demos"), &demos).expect("copy the demos");
-        faults = upgrade(&demos);
+        let staging = work().join(format!("upgrade-{}", std::process::id()));
+        if staging.exists() || copy_tree(&ref_dir().join("kicad11/demos"), &staging).is_err() {
+            eprintln!("Could not make a fresh copy of the demos at {}", staging.display());
+            return ExitCode::FAILURE;
+        }
+        let faults = upgrade(&staging);
+        if !faults.is_empty() || designs(&staging).is_empty() {
+            eprintln!("Failed to upgrade the demos in {}\n{}", staging.display(), faults.join("\n"));
+            return ExitCode::FAILURE;
+        }
+        if let Err(error) = fs::rename(&staging, &demos) {
+            eprintln!("{}: {error}", demos.display());
+            return ExitCode::FAILURE;
+        }
     }
-    for design in designs(&demos).iter().filter(|design| filter.is_none_or(|f| design.name.contains(f))) {
+    let selected: Vec<_> = designs(&demos).into_iter().filter(|design| filter.is_none_or(|f| design.name.contains(f))).collect();
+    if selected.is_empty() {
+        eprintln!("No matching demo projects in {}", demos.display());
+        return ExitCode::FAILURE;
+    }
+    let mut faults = Vec::new();
+    for design in &selected {
         for run in 0..RUNS {
             let report = work().join(format!("{}/{}/run{run}.json", design.check.folder(), design.name));
-            if report.is_file() {
+            if report.is_file() && read_report(&report, design, true).is_ok() {
                 continue;
             }
             fs::create_dir_all(report.parent().expect("a report has a folder")).expect("create the report folder");
@@ -150,8 +167,8 @@ pub fn prepare(filter: Option<&str>) -> ExitCode {
             let partial = scratch.join("report.json");
             let outcome = private_copy(&demos, design, &scratch)
                 .and_then(|copy| kicad(design.check.arguments(), &[&partial, &copy]))
-                .and_then(|()| crate::oracle_run::json_output(&partial))
-                .and_then(|()| fs::copy(&partial, &report).map_err(|e| e.to_string()));
+                .and_then(|()| read_report(&partial, design, true))
+                .and_then(|_| fs::copy(&partial, &report).map_err(|e| e.to_string()));
             let _ = fs::remove_dir_all(&scratch);
             if let Err(error) = outcome {
                 faults.push(format!("{} {} run {run}: {error}", design.check.folder(), design.name));
@@ -166,8 +183,17 @@ pub fn prepare(filter: Option<&str>) -> ExitCode {
     if faults.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
-fn read(path: &Path) -> Result<Value, String> {
-    serde_json::from_str(&fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?).map_err(|e| format!("{}: {e}", path.display()))
+fn read_report(path: &Path, design: &Design, oracle: bool) -> Result<Value, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let report: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let valid = match design.check {
+        Check::Drc => ["violations", "unconnected_items", "schematic_parity"].iter().all(|key| report[*key].is_array()),
+        Check::Erc => report["sheets"].as_array().is_some_and(|sheets| !sheets.is_empty() && sheets.iter().all(|sheet| sheet["violations"].is_array())),
+    };
+    if !valid || report["source"].as_str() != design.name.rsplit('/').next() || (oracle && !report["kicad_version"].as_str().is_some_and(|v| v.starts_with("11."))) {
+        return Err(format!("{}: expected a complete {} report for {}", path.display(), design.check.folder(), design.name));
+    }
+    Ok(report)
 }
 
 fn normalize_work_directory(report: &mut Value, scratch: &Path) {
@@ -189,7 +215,7 @@ fn normalize_work_directory(report: &mut Value, scratch: &Path) {
 }
 
 fn differences(demos: &Path, design: &Design, reports: &Path, scratch: &Path) -> Result<Vec<String>, String> {
-    let mut theirs: Vec<Value> = (0..RUNS).map(|run| read(&reports.join(format!("run{run}.json")))).collect::<Result<_, _>>()?;
+    let mut theirs: Vec<Value> = (0..RUNS).map(|run| read_report(&reports.join(format!("run{run}.json")), design, true)).collect::<Result<_, _>>()?;
     let copy = private_copy(demos, design, scratch)?;
     let out = scratch.join("report.json");
     let argv: Vec<String> = std::iter::once("kicad-cli")
@@ -199,7 +225,10 @@ fn differences(demos: &Path, design: &Design, reports: &Path, scratch: &Path) ->
         .collect();
     let outcome = std::panic::catch_unwind(|| kelvin_ax::cli::execute(&argv)).map_err(|_| "Kelvin panicked".to_owned())?;
     kelvin_engine::cache::finish_writes();
-    let mut ours = read(&out).map_err(|e| format!("{e}; exit {}: {}", outcome.code, outcome.stderr.trim_end()))?;
+    if outcome.code != 0 {
+        return Err(format!("Kelvin exited with {}: {}", outcome.code, outcome.stderr.trim_end()));
+    }
+    let mut ours = read_report(&out, design, false)?;
     fs::copy(&out, reports.join("kelvin.json")).map_err(|e| e.to_string())?;
     if design.check == Check::Erc {
         for report in theirs.iter_mut().chain([&mut ours]) {

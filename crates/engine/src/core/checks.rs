@@ -834,7 +834,7 @@ pub fn run_erc<T>(
     use_run: impl FnOnce(&Netlist, &ErcSettings, &[Marker]) -> T,
 ) -> Result<T, CommandError> {
     with_loaded(loaded, |netlist| {
-        let settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
+        let settings = ErcSettings::for_netlist(netlist);
         let markers = erc::run_dialog(netlist, &settings, progress, show_all_errors);
         Ok(use_run(netlist, &settings, &markers))
     })

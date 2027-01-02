@@ -67,7 +67,7 @@ pub fn report_file(file: &Path, severities: i32, units: Units, json: bool, overr
         project.set_text_variables(&variables);
     }
     with_loaded(&loaded, |netlist| {
-        let settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
+        let settings = ErcSettings::for_netlist(netlist);
         let markers = run(netlist, &settings);
         crate::trace::mark("erc: run");
         let (shown, _) = report::provider(netlist, &settings, &markers, severities);
@@ -222,7 +222,7 @@ impl Erc<'_, '_> {
         if self.enabled(DuplicatePinError) {
             self.test_duplicate_pin_nets();
         }
-        if self.enabled(PinToPinError) || self.enabled(PowerpinNotDriven) || self.enabled(PinNotDriven) {
+        if self.enabled(PinToPinError) || self.enabled(PinToPinWarning) || self.enabled(PowerpinNotDriven) || self.enabled(PinNotDriven) {
             self.test_pin_to_pin();
         }
         if self.enabled(GroundPinNotGround) {

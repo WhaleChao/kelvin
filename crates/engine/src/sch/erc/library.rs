@@ -100,6 +100,7 @@ impl Erc<'_, '_> {
     pub(super) fn test_lib_symbol_issues(&mut self, libraries: &mut Libraries) {
         let design = self.netlist.design;
         let check_mismatch = self.enabled(ErcCode::LibSymbolMismatch);
+        let kicad11 = design.schematic.kicad11_rules_note().is_some();
         for (screen, sheet) in self.check_screens() {
             let mut markers = Vec::new();
             for index in self.screen_symbols(screen) {
@@ -127,7 +128,12 @@ impl Erc<'_, '_> {
                                     let flattened = mismatch::flatten(lib, lib_symbol);
                                     let duplicates = !in_schematic.duplicate_pin_numbers_are_jumpers
                                         && mismatch::has_duplicate_pins(in_schematic);
-                                    (!duplicates && !mismatch::matches(&flattened, in_schematic)).then(|| {
+                                    let matches = duplicates || if kicad11 {
+                                        mismatch::matches_11(&flattened, in_schematic, self.netlist.loaded.project.as_ref())
+                                    } else {
+                                        mismatch::matches(&flattened, in_schematic)
+                                    };
+                                    (!matches).then(|| {
                                         let message = format!(
                                             "Symbol '{}' doesn't match copy in library '{}'",
                                             unescape_string(symbol_name),

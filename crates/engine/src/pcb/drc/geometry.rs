@@ -319,11 +319,21 @@ impl ExprBoard<'_> {
         }
         match item.view(board) {
             ItemRef::Track(track) => match self.track_mask_margin(item).filter(|_| is_solder_mask_layer(layer)) {
-                Some(margin) => track.effective_shape_with_mask_margin(margin),
+                Some(margin) => track.effective_shape_with_mask_margin(margin, board),
                 None => track.effective_shape(layer, board),
             },
             ItemRef::Via(via) => Shape::Circle(via.effective_shape(layer, flash_layer(self, item, layer), board)),
-            ItemRef::PcbShape(shape) => Shape::Compound(shape.effective_shape(self.design.max_error)),
+            ItemRef::PcbShape(shape) => {
+                let mut shapes = shape.base.make_effective_shapes(false, false, self.design.max_error);
+                if board.kicad11.is_some() {
+                    for part in &mut shapes {
+                        if let Shape::Arc(arc) = part {
+                            **arc = crate::geom::shape_arc::ShapeArc::from_points(arc.p0(), arc.arc_mid(), arc.p1(), arc.width(), true);
+                        }
+                    }
+                }
+                Shape::Compound(ShapeCompound::from_shapes(shapes))
+            }
             ItemRef::PcbText(text) => self.text_effective_shape(item, text),
             ItemRef::PcbField(field) => self.text_effective_shape(item, &field.text),
             ItemRef::PcbTextBox(textbox) => {

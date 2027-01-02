@@ -204,6 +204,9 @@ fn cached_text<'a>(run: &DrcRun<'a>, item: ItemId) -> Option<&'a Text> {
 fn cached_entry_shape(run: &DrcRun, item: ItemId, layer: PcbLayerId) -> Option<ParentShape> {
     match cached_text(run, item) {
         Some(text) => Some(ParentShape::Shape(run.caches.text_shape(run.board, item, text))),
+        None if (layer == F_MASK || layer == B_MASK) && matches!(item, ItemId::Pad { .. }) => {
+            Some(ParentShape::Shape(Arc::new(super::solder_mask::aperture_shape(run, item, layer))))
+        }
         None => entry_shape(run.board, item, layer),
     }
 }

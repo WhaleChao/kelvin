@@ -290,7 +290,10 @@ pub fn length_calculation_item<'a>(
         }
         BoardItem::Track(track) => {
             let chain = match track.mid {
-                Some(mid) => ShapeLineChain::from_arc(&ShapeArc::new(track.start, mid, track.end, track.width), false, None),
+                Some(mid) => {
+                    let arc = ShapeArc::from_points(track.start, mid, track.end, track.width, board.kicad11.is_some());
+                    ShapeLineChain::from_arc(&arc, false, None)
+                }
                 None => ShapeLineChain::from_points(&[track.start, track.end], false),
             };
             item.set_line(chain);

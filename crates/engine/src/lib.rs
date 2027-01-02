@@ -11,6 +11,7 @@ pub(crate) mod claimed;
 pub mod command_line;
 #[cfg(test)]
 mod csv_tests;
+pub mod component_library;
 pub mod core;
 pub mod csv;
 pub mod datasheet_check;

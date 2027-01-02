@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, keeping an open editor in sync with the saved design
+
+In #377 an editor could overwrite another program's save after the user deferred a reload. The regression on PIC Programmer wrote a new board title from another editor, chose to keep working, edited the title locally and saved. On main, Save succeeded. Now Save refuses the overwrite. Cancel retains both the unsaved title in the editor and the original bytes on disk. Reopening the saved project reads the outside title. An explicit replacement between two Kelvin tabs applies only to the shared files shown at the prompt.
+
+The tab and project menu keep the reload action available. Bot proposals check for an outside write at preparation and acceptance. A dismissed result stays dismissed. A fresh MCP session on StickHub reported clean, locally edited and externally changed states. The last save returned blocked and left the outside file untouched. The older check tool identified both live and saved checks. All 35 Windows workspace, layout and revert tests passed. The Linux repeat with Escape enabled and the old status text removed from the prompt passed 39 tests including four confirmation tests. I inspected the six Linux captures in drift-final. The outside-clean, outside-dirty and outside-close prompts show the relevant choices. Cancel is the default when discarding edits. The outside-menu and outside-title captures show the reload action and the marker. The desk-put-clash card offers Reload saved project and Dismiss proposal.
+
+The disk watcher compares size and modification time. A program that preserves both can escape detection. The short replay does not reproduce a multi-hour Wayland session.
+
 ## 2 January 2027, interrupted 2D rendering on Windows
 
 For #376 I canceled the pending buffer map in a private build, using the same StickHub board for the original and corrected versions. The original CLI panicked with BufferAsyncError and exited 101. An MCP edit with a preview closed the design. Undo and Redo both failed and Save wrote nothing.

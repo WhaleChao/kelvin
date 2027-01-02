@@ -73,6 +73,14 @@ impl Engine {
         self.disk.changed(&self.held_files())
     }
 
+    pub fn allow_shared_file_replacement(&self, files: &[PathBuf]) -> impl FnOnce() + use<> {
+        self.disk.allow_replacement(files)
+    }
+
+    pub fn save_conflicts(&self) -> Vec<PathBuf> {
+        self.disk.changed(&self.files_to_write(Editor::Board))
+    }
+
     pub fn holds_any(&self, files: &[PathBuf]) -> bool {
         let held = self.held_files();
         files.iter().any(|file| held.iter().any(|held| crate::same_file_on_disk(held, file)))
@@ -101,7 +109,8 @@ impl Engine {
         }
     }
 
-    pub fn accept_disk_changes(&self) {
+    #[cfg(test)]
+    pub(crate) fn accept_disk_changes(&self) {
         self.disk.note_known();
     }
 

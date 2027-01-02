@@ -958,3 +958,22 @@ pub fn rule_hint(check: Checked, code: &str) -> &'static str {
         _ => "inspect the items named; render the violation to see it",
     }
 }
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Measurement {
+    pub source: &'static str,
+    session_revision: u64,
+    unsaved_session_edits: bool,
+    files_changed_on_disk: bool,
+}
+
+impl Measurement {
+    pub fn of(engine: &Engine) -> Self {
+        Self {
+            source: "session",
+            session_revision: engine.revision(),
+            unsaved_session_edits: !engine.modified().is_empty() || engine.settings_modified(),
+            files_changed_on_disk: !engine.disk_changes().is_empty(),
+        }
+    }
+}

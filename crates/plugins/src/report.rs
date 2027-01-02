@@ -417,6 +417,9 @@ fn same(script: &Value, engine: &Value) -> bool {
 fn reported(outcome: &Outcome, shown: impl Fn(&Value, &mut Map<String, Value>), replying: Option<&[&Value]>) -> Value {
     let mut out = Map::new();
     out.insert("ok".into(), json!(outcome.result.is_ok()));
+    if let Some(source) = outcome.outputs.session_at_start {
+        out.insert("session_at_start".into(), json!(source));
+    }
     let returned = match &outcome.result {
         Ok(Some(value)) => {
             shown(value, &mut out);

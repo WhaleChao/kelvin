@@ -54,6 +54,16 @@ impl DiskStamps {
         }
     }
 
+    pub(crate) fn allow_replacement(&self, files: &[PathBuf]) -> impl FnOnce() + use<> {
+        let stamps = self.clone();
+        let shown: Vec<_> = self.held().keys()
+            .filter(|path| files.iter().any(|file| crate::same_file_on_disk(path, file)))
+            .map(|file| (file.clone(), DiskStamp::of(file)))
+            .collect();
+        move || stamps.held().extend(shown)
+    }
+
+    #[cfg(test)]
     pub(crate) fn note_known(&self) {
         for (file, known) in self.held().iter_mut() {
             *known = DiskStamp::of(file);

@@ -320,6 +320,9 @@ fn a_stacked_pin_cannot_be_split_between_nets() {
         assert!(reply["problems"][0]["why"].as_str().unwrap().contains(why), "{why}: {reply}");
         assert!(!engine.can_undo(), "a refused spec changes nothing");
     }
+    value(go(&mut engine, WROOM_SPEC, Mode::Apply));
+    let moved = error(go(&mut engine, r#"return kelvin.wiring({"U1.1": "GND", "U1.15": "+3V3"}, {fix: true})"#, Mode::Apply));
+    assert!(moved.contains("one drawn pin"), "a fix moves a whole drawn pin for one of its numbers: {moved}");
 }
 
 fn custom_project(name: &str) -> (PathBuf, Engine) {

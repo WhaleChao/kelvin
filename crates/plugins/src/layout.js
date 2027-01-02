@@ -262,17 +262,17 @@
     ends: [row.at, row.to].map((at) => at.map((nm) => nm / 1e6)),
   });
   const planesLeftOut = (planned) => {
-    const copper = k.layers().layers.filter((layer) => layer.copper).map((layer) => layer.name);
+    const copper = k.layers().layers.filter((layer) => layer.copper && !layer.power).map((layer) => layer.name);
     const points = (k.board.outline().polygons ?? []).flatMap((polygon) => polygon.outline ?? []);
     const span = (all) => Math.max(...all) - Math.min(...all);
     const half = points.length ? span(points.map((p) => p[0] / 1e6)) * span(points.map((p) => p[1] / 1e6)) / 2 : 0;
-    const zones = [...k.find({ kind: "zone", fields: ["net", "layers", "keepout", "teardrop", "x1", "y1", "x2", "y2"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
+    const zones = [...k.find({ kind: "zone", fields: ["net", "layers", "keepout", "teardrop", "area_mm2"], limit: 1000 })].filter((zone) => zone.net && !zone.keepout && !zone.teardrop);
     const tracks = [...k.find({ kind: "track", fields: ["net", "layer"], limit: 1000000 })];
     const left = copper.filter((layer) => {
       if (layer === "F.Cu" || layer === "B.Cu") return false;
       const here = zones.filter((zone) => String(zone.layers).split(" ").includes(layer));
       const later = planned?.layers.includes(layer);
-      const covered = later || here.length && here.reduce((sum, zone) => sum + (zone.x2 - zone.x1) * (zone.y2 - zone.y1), 0) >= half;
+      const covered = later || half > 0 && here.some((zone) => zone.area_mm2 >= half);
       const poured = new Set([...here.map((zone) => zone.net), ...(later ? [planned.net] : [])]);
       return covered && !tracks.some((track) => track.layer === layer && !poured.has(track.net));
     });

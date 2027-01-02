@@ -841,7 +841,7 @@ fn next_page_number(design: &Design) -> String {
 }
 
 fn sheet_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let root = commit.design().schematic.as_ref().and_then(|schematic| schematic.hierarchy.first()).map(|path| DocId::Screen(path.screen));
+    let root = commit.design().schematic.as_ref().and_then(|schematic| schematic.top_levels.first()).map(|path| DocId::Screen(path.screen));
     let doc = match root {
         Some(root) if args.opt_text("document").is_none() => {
             let name = commit.design().name(root);

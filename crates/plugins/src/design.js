@@ -331,13 +331,16 @@
         const held = state();
         const side = [...held.values()].some((row) => row.nets.has("schematic")) ? "schematic" : "board";
         const nets = new Set([...held.values()].map((row) => row.nets.get(side) ?? ""));
-        const wrong = [], missing = [], seen = new Set();
+        const wrong = [], missing = [], seen = new Set(), goals = new Map();
         for (const { ref, pin, net } of rows) {
           const exact = held.get(`${ref}.${pin}`);
           let found = exact ? [exact] : [...held.values()].filter((one) => one.ref === ref && one.drawn === pin);
           if (!found.length) found = [...held.values()].filter((one) => one.ref === ref && one.name === pin).slice(0, 1);
           if (!found.length) missing.push(`${ref}.${pin}`);
           for (const row of found) {
+            const key = `${ref}.${row.drawn}`;
+            if (fix && goals.has(key) && goals.get(key) !== net) throw bad("kelvin.wiring", `${key} is one drawn pin, and the list gives it two nets: ${goals.get(key)} and ${net}`, WIRING);
+            goals.set(key, net);
             seen.add(row);
             const twin = (has) => !nets.has(net) && [...row.nets.values()].some((one) => plain(one) === plain(has) && agrees(one, net));
             const off = [...row.nets].filter(([, has]) => !agrees(has, net, nets) && !twin(has));
@@ -368,7 +371,6 @@
         const pins = (patch[pin.slice(0, at)] ??= { pins: {} }).pins;
         const drawn = first.held.get(pin).drawn;
         const goal = !net ? null : seen.has(net) || (first.side === "schematic" && (net.includes("/") || like.length > 1)) ? net : like[0] ?? net;
-        if (own(pins, drawn) && pins[drawn] !== goal) throw bad("kelvin.wiring", `${pin.slice(0, at)}.${drawn} is one drawn pin, and the list gives it two nets: ${pins[drawn]} and ${goal}`, WIRING);
         pins[drawn] = goal;
       }
       let routes, apart;

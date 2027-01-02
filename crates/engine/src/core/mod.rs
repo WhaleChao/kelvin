@@ -27,6 +27,7 @@ mod partreel;
 mod part_limits;
 mod parts_library;
 pub(crate) mod components;
+pub use components::{FieldChange, LinkState, LinkedSymbol};
 pub mod design;
 pub(crate) mod distances;
 mod draft;

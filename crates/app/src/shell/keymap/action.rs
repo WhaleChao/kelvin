@@ -594,6 +594,7 @@ pub enum Action {
     ZoomTool,
     Revert,
     SaveAll,
+    Components,
     ShowSymbolBrowser,
     ShowFootprintBrowser,
     PreviousFootprint,

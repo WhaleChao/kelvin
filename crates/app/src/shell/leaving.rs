@@ -41,7 +41,7 @@ pub fn connect(handle: &AppHandle<State>) {
 }
 
 fn a_dialog_is_open(s: &State) -> bool {
-    let a_window_of_its_own_in_kicad = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.assign.is_some() || s.footprint_viewer.is_some() || s.symbol_viewer.is_some() || s.image_converter.is_some();
+    let a_window_of_its_own_in_kicad = s.simulator.as_ref().is_some_and(|simulator| simulator.expanded) || s.assign.is_some() || s.footprint_viewer.is_some() || s.components.is_some() || s.symbol_viewer.is_some() || s.image_converter.is_some();
     s.confirm.is_open() || (modal_open(s) && !a_window_of_its_own_in_kicad)
 }
 
@@ -170,6 +170,7 @@ fn close_settings_dialogs(s: &mut State) -> Option<(&'static str, String)> {
     if s.bom_dialog.is_some() { s.close_bom_dialog(); }
     if s.sim_model_dialog.is_some() { s.close_sim_model_dialog(); }
     if s.footprint_viewer.is_some() { s.fpv_close(); }
+    s.components = None;
     if s.symbol_viewer.is_some() { s.sv_close(); }
     if s.viewer3d.export_dialog.is_some() { s.close_export_dialog(); }
     if s.viewer3d.models_panel.is_some() { s.close_footprint_models(); }

@@ -1780,7 +1780,7 @@ pub const SCENES: &[(&str, fn(&mut State))] = &bots::scenes::joined::<{ OWN.len(
     ("footprint-viewer", crate::footprint_viewer::scenes::open),
     ("footprint-viewer-filtered", crate::footprint_viewer::scenes::filtered),
     ("footprint-viewer-3d", crate::footprint_viewer::scenes::three_d),
-    ("symbol-viewer", crate::symbol_viewer::scenes::open),
+    ("component-library", crate::components::open), ("symbol-viewer", crate::symbol_viewer::scenes::open),
     ("symbol-viewer-filtered", crate::symbol_viewer::scenes::filtered),
     ("symbol-viewer-units", crate::symbol_viewer::scenes::units),
     ("footprint-assignment", crate::footprint_assignment::scenes::open),

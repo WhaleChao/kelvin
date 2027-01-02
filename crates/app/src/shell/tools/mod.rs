@@ -768,7 +768,7 @@ pub fn symbol_draw_scene(s: &mut State, kind: SymbolDrawKind, points: &[(i32, i3
     s.tools.active = Some(Active::SymbolDraw(symbol_draw::Draw::rigged(kind, points.iter().map(to).collect(), to(&cursor))));
 }
 
-pub use sheet_draw::start as start_sheet_draw;
+pub use sheet_draw::{start_component, start as start_sheet_draw};
 
 pub fn wire_end(s: &State, id: Kiid) -> Option<V2> {
     use kelvin_engine::sch::screen::SchItem;

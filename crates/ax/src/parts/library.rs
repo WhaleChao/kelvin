@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use kelvin_engine::component_library::edit::{self, DraftSpec, Edit};
@@ -457,7 +458,7 @@ fn library_bom(args: &Args) -> Outcome {
             text.push_str(&cells.iter().map(|cell| csv_cell(cell)).collect::<Vec<_>>().join(","));
             text.push('\n');
         }
-        if let Err(error) = std::fs::write(file, text) {
+        if let Err(error) = std::fs::File::create_new(file).and_then(|mut out| out.write_all(text.as_bytes())) {
             return fail(format!("{file}: {error}"));
         }
     }

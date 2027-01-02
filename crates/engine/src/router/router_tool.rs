@@ -529,14 +529,21 @@ impl RouterTool {
     }
 
     pub fn move_to(&mut self, to: impl Into<RoutePointer>) {
-        let to = to.into();
+        self.move_head(to.into(), false);
+    }
+
+    pub(crate) fn move_head(&mut self, to: RoutePointer, quick: bool) {
         self.with(|iface, router, state| {
             if !router.routing_in_progress() {
                 return;
             }
             state.pointer = to;
             update_end_item(iface, router, state);
-            router.move_to(state.end_snap, state.end_item);
+            if quick {
+                router.move_pointer(state.end_snap, state.end_item);
+            } else {
+                router.move_to(state.end_snap, state.end_item);
+            }
             state.moved_parts = router.part_dragger_mut().map(|dragger| dragger.offsets());
         });
     }

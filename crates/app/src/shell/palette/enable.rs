@@ -101,6 +101,7 @@ pub fn disabled(s: &State, target: &Target) -> Option<&'static str> {
         | Action::RouteViaSizeNext
         | Action::RouteViaSizePrev
         | Action::RouteModeShove
+        | Action::RouteModeHug
         | Action::RouteModeWalkaround
         | Action::RouteModeHighlight
         | Action::RouteModeCycle

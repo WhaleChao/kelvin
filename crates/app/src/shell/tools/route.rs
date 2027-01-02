@@ -55,6 +55,7 @@ use crate::shell::palette::form::Creating;
 pub enum Mode {
     MarkObstacles,
     Shove,
+    HugPush,
     #[default]
     Walkaround,
 }
@@ -64,6 +65,7 @@ impl Mode {
         match self {
             Mode::MarkObstacles => "Highlight collisions",
             Mode::Shove => "Shove",
+            Mode::HugPush => "Hug and push",
             Mode::Walkaround => "Walk around",
         }
     }
@@ -72,6 +74,7 @@ impl Mode {
         match name {
             "mark_obstacles" => Mode::MarkObstacles,
             "shove" => Mode::Shove,
+            "hug" => Mode::HugPush,
             _ => Mode::Walkaround,
         }
     }
@@ -80,6 +83,7 @@ impl Mode {
         match self {
             Mode::MarkObstacles => "mark_obstacles",
             Mode::Shove => "shove",
+            Mode::HugPush => "hug",
             Mode::Walkaround => "walkaround",
         }
     }
@@ -87,7 +91,8 @@ impl Mode {
     fn next(self) -> Mode {
         match self {
             Mode::MarkObstacles => Mode::Shove,
-            Mode::Shove => Mode::Walkaround,
+            Mode::Shove => Mode::HugPush,
+            Mode::HugPush => Mode::Walkaround,
             Mode::Walkaround => Mode::MarkObstacles,
         }
     }
@@ -621,9 +626,10 @@ pub fn action(s: &mut State, a: Action) -> bool {
         Action::RouteWidthPrev => ("route.set_sizes", json!({ "choice": "track_width_prev" })),
         Action::RouteViaSizeNext => ("route.set_sizes", json!({ "choice": "via_size_next" })),
         Action::RouteViaSizePrev => ("route.set_sizes", json!({ "choice": "via_size_prev" })),
-        Action::RouteModeShove | Action::RouteModeWalkaround | Action::RouteModeHighlight | Action::RouteModeCycle => {
+        Action::RouteModeShove | Action::RouteModeHug | Action::RouteModeWalkaround | Action::RouteModeHighlight | Action::RouteModeCycle => {
             let mode = match a {
                 Action::RouteModeShove => Mode::Shove,
+                Action::RouteModeHug => Mode::HugPush,
                 Action::RouteModeWalkaround => Mode::Walkaround,
                 Action::RouteModeHighlight => Mode::MarkObstacles,
                 _ => s.tools.router_mode.next(),

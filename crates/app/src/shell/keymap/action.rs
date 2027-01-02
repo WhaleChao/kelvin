@@ -472,6 +472,7 @@ pub enum Action {
     DragTrackFree,
     BreakTrack,
     RouteModeShove,
+    RouteModeHug,
     RouteModeWalkaround,
     RouteModeHighlight,
     RouteModeCycle,

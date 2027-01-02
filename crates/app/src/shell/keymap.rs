@@ -262,6 +262,7 @@ const ROWS: &[Row] = &[
     Row(Action::DrawCloseOutline, "pcbnew.InteractiveDrawing.closeOutline", "", "Place", Scope::Board, ""),
     Row(Action::DrawDimensionArrows, "pcbnew.InteractiveDrawing.changeDimensionArrows", "", "Place", Scope::Board, ""),
     Row(Action::RouteModeShove, "pcbnew.InteractiveRouter.ShoveMode", "", "Route", Scope::Board, ""),
+    Row(Action::RouteModeHug, "kelvin.Router.hugAndPushMode", "Router Hug and Push Mode", "Route", Scope::Board, ""),
     Row(Action::RouteModeWalkaround, "pcbnew.InteractiveRouter.WalkaroundMode", "", "Route", Scope::Board, ""),
     Row(Action::RouteModeHighlight, "pcbnew.InteractiveRouter.HighlightMode", "", "Route", Scope::Board, ""),
     Row(Action::RouteModeCycle, "pcbnew.InteractiveRouter.CycleRouterMode", "", "Route", Scope::Board, "shift+r"),

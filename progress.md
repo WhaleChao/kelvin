@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, helper archives and thumbnail shutdown
+
+For #375, the session list and crew map hide finished helpers by crew, seat and completion number. The journal remains the source of the transcript. The new archive never deletes journal or provider data. In a Linux replay, the 2,526-byte journal survived archive, reload, retry and a stale confirmation. The active helper became visible again. The Windows chat Undo and project handoff tests passed.
+
+I inspected the 1536 × 1024 Linux desk-crew and desk-stopped captures. The baseline showed six and seven rows. In crew375final, ask and keyboard show the same named confirmation with Cancel focused. Escape in cancelled left all six rows. Removed shows five. Bulk shows four after archiving three helpers and restored shows seven. Welcome and first show three recent board thumbnails and two demo thumbnails.
+
+Two of eight short Linux archive runs crashed after the test returned. GDB caught a welcome thumbnail opening Vulkan during teardown. The window now cancels pending thumbnail renders and waits for active draws. With Vulkan enabled, all 24 archive runs and 24 chat Undo controls exited normally. I did not test a lost GPU or a hung driver during exit.
+
 ## 2 January 2027, regional stackups in review
 
 The four-layer replay changed a 90° bend to 60° after saving and reopening, kept all four generated IDs, preserved unrelated project data and left a hand-edited rule area unchanged. Moving the fold line by 1 mm exposed a missing check in the app and a refusal to regenerate. Both cases now pass. The 90° bend covered 297.03756 mm² in 30 strips. A 180° fold with a 0.1 mm inside radius collided. The same fold at 3 mm cleared it. The replay caught a front-layer trace crossing into an inner-only region and accepted the inner trace.

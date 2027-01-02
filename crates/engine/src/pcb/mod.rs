@@ -87,6 +87,7 @@ pub mod shape_geom;
 pub mod shape_hatch;
 pub mod shared;
 pub mod sort;
+pub mod timing;
 pub mod table;
 pub mod table_geom;
 pub mod target;

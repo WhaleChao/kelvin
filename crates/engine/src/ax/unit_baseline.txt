@@ -46,6 +46,7 @@ Nm board.import_graphics at origin tolerance
 Nm board.inject_marker point
 Nm board.match_lengths target within
 Nm board.measure from to
+Nm board.edit_tuning_pattern max_amplitude min_amplitude spacing target_length target_skew
 Nm board.move_tuning_pattern dx dy
 Nm board.multichannel_areas after
 Nm board.place_footprint at
@@ -106,6 +107,7 @@ Nm bus_entry.add at
 Nm circuit.paste at board_at
 Nm clipboard.copy reference
 Nm clipboard.paste at
+Nm component.place at
 Nm constraints.set max_error min_clearance min_connection min_copper_edge_clearance min_groove_width min_hole_clearance min_hole_to_hole min_microvia_diameter min_microvia_drill min_silk_clearance min_text_height min_text_thickness min_through_hole_diameter min_track_width min_via_annular_width min_via_diameter
 Nm design_block.place at
 Nm design_block.place_as_sheet at size

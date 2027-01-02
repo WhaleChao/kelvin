@@ -2205,4 +2205,4 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Why: Kelvin's copy of the unset width is 0, which leaves copper with no width on the board.
 - Outputs: only the width of tracks that would otherwise have no defined width.
 - Test: `placing_a_tuning_pattern_where_one_was_deleted_rebuilds_it` (`crates/engine/src/core/pcb_generators_tests.rs`), its last assert.
-- Decided: not yet; drafted by the fix, for the orchestrator.
+- Accepted on 2 January 2027 to prevent a zero-width copper trace.

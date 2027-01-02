@@ -110,6 +110,7 @@ pub struct Manager {
     Window pub copy_menu_open: bool,
     Window pub name: TextEdit,
     Window pub folder: TextEdit,
+    Window suggested_folder: String,
     Window pub new_folder: bool,
     Window pub cloning: Box<repository::Form>,
     Window pub form_error: Option<String>,
@@ -154,6 +155,7 @@ impl Default for Manager {
             copy_menu_open: false,
             name: TextEdit::new(""),
             folder: TextEdit::new(""),
+            suggested_folder: String::new(),
             new_folder: true,
             cloning: Box::default(),
             form_error: None,
@@ -411,15 +413,27 @@ fn browse_directory(project: Option<&Path>) -> Option<PathBuf> {
     project.and_then(Path::parent).map(Path::to_path_buf).or_else(default_user_projects_path)
 }
 
+fn last_project() -> Option<PathBuf> {
+    ManagerSettings::load().file_history().iter().map(PathBuf::from).find(|file| file.parent().is_some_and(Path::is_dir))
+}
+
 fn open_directory(ask: Ask, project: Option<&Path>, stock: Option<PathBuf>) -> Option<PathBuf> {
+    let browsed = || browse_directory(project.map(Path::to_path_buf).or_else(last_project).as_deref());
     match ask {
-        Ask::OpenDemo => welcome::demo_folder_in(stock).or_else(|| browse_directory(project)),
-        _ => browse_directory(project),
+        Ask::OpenDemo => welcome::demo_folder_in(stock).or_else(browsed),
+        _ => browsed(),
     }
 }
 
-fn default_folder(s: &State) -> PathBuf {
-    s.manager.project().and_then(Path::parent).map(Path::to_path_buf).or_else(|| default_user_projects_path().filter(|_| !kelvin_engine::flatpak::running())).unwrap_or_default()
+fn suggest_folder(s: &mut State) {
+    if !s.manager.folder.text.is_empty() && s.manager.folder.text != s.manager.suggested_folder {
+        return;
+    }
+    let open = s.manager.project().and_then(Path::parent).map(Path::to_path_buf);
+    let recent = || last_project().and_then(|file| file.parent().map(Path::to_path_buf)).or_else(default_user_projects_path);
+    let folder = open.or_else(|| recent().filter(|_| !kelvin_engine::flatpak::running())).unwrap_or_default();
+    s.manager.suggested_folder = folder.display().to_string();
+    s.manager.folder = TextEdit::new(s.manager.suggested_folder.clone());
 }
 
 pub fn run(s: &mut State, action: Action) {

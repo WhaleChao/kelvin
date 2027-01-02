@@ -2194,3 +2194,15 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - KiCad 10.0.8 starts `DIFF_PAIR_PLACER::tryWalkDp` in `pcbnew/router/pns_diff_pair_placer.cpp` with a positive score and tests for a positive score after all four attempts. If none succeeds, the default pair has no points.
 - Kelvin requires a successful candidate before optimization. The Jetson AGX Thor replay reached the last point of an empty chain and panicked. Hug and push also checks that both tracks have a segment before reading their ends.
 - This prevents a crash. Successful candidates keep their original score, order and geometry.
+
+### A pair tuning pattern with no base line for the partner keeps the track widths
+
+- Lane: routing
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/generators/pcb_tuning_pattern.cpp`, `PCB_TUNING_PATTERN::Update` and `EditFinish`.
+- KiCad does: in a pair mode where `initBaseLines` finds no base line on the coupled net, `resetToBaseline` never runs, so `EditFinish` gives every track outside the pattern a width that was never set (`m_assembledLineWidth` has no initializer).
+- Kelvin does: `edit_finish` (`crates/engine/src/router/pcb_tuning_pattern/mod.rs`) restores the width only when `reset_to_baseline` recorded one, so those tracks keep their own width.
+- Why: Kelvin's copy of the unset width is 0, which leaves copper with no width on the board.
+- Outputs: only the width of tracks that would otherwise have no defined width.
+- Test: `placing_a_tuning_pattern_where_one_was_deleted_rebuilds_it` (`crates/engine/src/core/pcb_generators_tests.rs`), its last assert.
+- Decided: not yet; drafted by the fix, for the orchestrator.

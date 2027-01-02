@@ -34,6 +34,8 @@ pub(super) struct Layout {
     pub(super) access: Access,
     pub(super) imported: bool,
     pub(super) fresh: BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) archived_helpers: BTreeMap<String, BTreeMap<String, u64>>,
     pub(super) looked: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -583,6 +585,7 @@ fn remove_chats(desk: &mut Desk, chats: &Chats) {
         }
         desk.store.chats.remove(&id);
         desk.store.layout.looked.remove(&id);
+        desk.store.layout.archived_helpers.remove(&id);
         desk.picture_drafts.remove(&super::DraftKey::Chat(id));
     }
 }

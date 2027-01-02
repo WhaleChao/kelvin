@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use kelvin_engine::ax::{AxError, Fault, nm_of, toon};
 use kelvin_engine::core::Engine;
+use kelvin_engine::flatpak;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -925,37 +926,34 @@ fn setup(argv: &[String], out: Out) -> i32 {
     match argv {
         [flag] if flag == "--print" => {
             match out.format {
-                Format::Json => say!("{}", json!({"skill": skill(), "workflows": workflows(), "registration": registration(&exe), "types": kelvin_plugins::reference::TYPES})),
+                Format::Json => say!("{}", json!({"skill": skill(), "workflows": workflows(), "registration": super::install::registration(&exe), "types": kelvin_plugins::reference::TYPES})),
                 Format::Toon => {
                     say!("{}\n{}", skill(), workflows());
-                    say!("---\n\n# MCP registration\n\n{}", registration(&exe));
+                    say!("---\n\n# MCP registration\n\n{}", super::install::registration(&exe));
                     say!("# API types\n\n{TYPES_NOTE}");
                 }
             }
             0
         }
-        [flag, client, rest @ ..] if flag == "--install" && (rest.is_empty() || rest == ["--force"]) => match super::install::install(client, &exe, &skill(), !rest.is_empty()) {
-            Ok(done) => {
-                say!("{}", out.text(&json!({ "installed": client, "done": done, "level": LEVEL_NOTE }), &[]));
-                0
-            }
-            Err(error) => {
+        [flag, client, rest @ ..] if flag == "--install" && (rest.is_empty() || rest == ["--force"]) => {
+            if flatpak::running() {
+                let error = AxError::new(Fault::Refused, None, "Flatpak keeps the settings of your agents out of reach", format!("add an MCP server to the agent yourself with the command: {} mcp", flatpak::CLI));
                 complain!("{}", out.error(&error));
-                1
+                return 1;
             }
-        },
+            match super::install::install(client, &exe, &skill(), !rest.is_empty()) {
+                Ok(done) => {
+                    say!("{}", out.text(&json!({ "installed": client, "done": done, "level": super::install::LEVEL_NOTE }), &[]));
+                    0
+                }
+                Err(error) => {
+                    complain!("{}", out.error(&error));
+                    1
+                }
+            }
+        }
         _ => bad_argument("setup takes --print or --install CLIENT [--force]", help(), out),
     }
-}
-
-const LEVEL_NOTE: &str = "project. For part downloads, Git writes, other programs or files outside the project, add \"--level\", \"all\" after \"mcp\" in the server's arguments";
-
-fn registration(exe: &str) -> String {
-    format!(
-        "Claude Code (skill in ~/.claude/skills/kelvin/SKILL.md):\n  claude mcp add --scope user kelvin -- {exe} mcp\n\nCodex (skill in ~/.agents/skills/kelvin/SKILL.md):\n  codex mcp add kelvin -- {exe} mcp\n  Then in ~/.codex/config.toml under [mcp_servers.kelvin], so Codex shows the tools whole:\n  tool_timeout_sec = 600\n  tool_input_schema_max_bytes = 65536\n  omit_tools_from = [\"deferred\", \"code_mode\"]\n\nDroid (~/.factory/mcp.json, skill in ~/.factory/skills/kelvin/SKILL.md) and Cursor (~/.cursor/mcp.json):\n  {}\n\nOpenCode (~/.config/opencode/opencode.json, skill in ~/.config/opencode/skills/kelvin/SKILL.md):\n  {}\n\nLevel: {LEVEL_NOTE}\n",
-        json!({ "mcpServers": { "kelvin": { "command": exe, "args": ["mcp"] } } }),
-        json!({ "mcp": { "kelvin": { "type": "local", "command": [exe, "mcp"] } } })
-    )
 }
 
 #[cfg(test)]

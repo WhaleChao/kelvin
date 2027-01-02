@@ -8,8 +8,7 @@ use crate::kiid::Kiid;
 
 use super::args::{ArgDef, ArgKind, Args, missing_document};
 use super::design::{Design, DocId};
-use crate::sim::simulator::command_dialog;
-use crate::sim::simulator::queries as sim;
+use crate::sim::simulator::{command_dialog, queries as sim};
 use super::sim_model_editor;
 use super::{
     CommandError, Engine, calc, drawing_sheet, drc_rules, item_properties, library, listing, pcb_item, pcb_property, sch_annotate, sch_bus, sch_cvpcb,
@@ -616,6 +615,7 @@ pub static QUERIES: &[QueryDef] = &[
     super::pcb_net_query::RATSNEST,
     super::pcb_crosstalk::CROSSTALK,
     super::pcb_signals::CHECK_SIGNALS,
+    super::rule_preset::CHECK,
     super::net_rules::NET_RULES,
     super::signal_type::WIDTHS,
     super::signal_type::MARKS,

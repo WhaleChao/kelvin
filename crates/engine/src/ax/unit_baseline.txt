@@ -29,6 +29,7 @@ Nm board.add_via at diameter drill
 Nm board.add_zone points
 Nm board.add_zone_cutout points
 Nm board.add_zone_similar points
+Nm board.apply_rule_preset clearance first_bend gap interlayer width
 Nm board.arrange gap
 Nm board.autoroute skew via_cost
 Nm board.autoroute_selected at
@@ -55,6 +56,7 @@ Nm board.repeat_sheet offset
 Nm board.route from to width
 Nm board.route_diff_pair from gap to vias waypoints width
 Nm board.route_ribbon pads path vias
+Nm board.rule_preset clearance first_bend gap interlayer width
 Nm board.search origin
 Nm board.select_box box
 Nm board.select_lasso points

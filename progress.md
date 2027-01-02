@@ -1,5 +1,11 @@
 # Progress
 
+## 2 January 2027, open chat from agent activity
+
+The activity button opens docked chat and focuses its input when available. Clicking it again keeps chat open. With AI disabled it remains a status readout. The Linux source check reproduced #364's missing press feedback. All eleven checks and the locked all-target Windows workspace check passed after the correction.
+
+On Linux, I inspected PIC Programmer captures at 1440 × 900 with scripted pointer taps. In combined5, normal0, normal1 and normal2 show the closed sidebar, open sidebar and text entered after a second tap. focus0 and focus1 show the panels returning from focus mode. off0 and off1 keep the sidebar closed. The agent discovery fixture accepted no requests. The check covered opening and typing only.
+
 ## 2 January 2027, agent argument units
 
 The Linux integration run exposed a command unit mismatch. Component search paginates by row and component placement takes coordinates in nanometres. Both the Windows and Linux argument checks failed on those two entries. After correcting the unit classification and baseline, Linux passed the eleven source checks, the locked workspace check with all targets and 176 selected engine tests. Another 49 were ignored and 1,955 were outside the filter.

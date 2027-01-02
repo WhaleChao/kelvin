@@ -1021,15 +1021,26 @@
     return done.ok ? added : null;
   };
 
-  const copperZones = () => [...find({ kind: "zone", fields: ["id", "net", "layers", "priority", "keepout", "teardrop", "x1", "y1", "x2", "y2"], limit: 1000000 })].filter((zone) => !zone.keepout && !zone.teardrop);
+  const copperZones = () => [...find({ kind: "zone", fields: ["id", "net", "layers", "priority", "keepout", "teardrop", "points"], limit: 1000000 })].filter((zone) => !zone.keepout && !zone.teardrop);
   const sharesLayer = (a, b) => a.layers.split(" ").some((layer) => b.layers.split(" ").includes(layer));
-  const covers = (outer, inner) => outer.x1 <= inner.x1 + 0.001 && outer.y1 <= inner.y1 + 0.001 && outer.x2 >= inner.x2 - 0.001 && outer.y2 >= inner.y2 - 0.001;
+  const corners = (zone) => zone.points.flatMap((x, i) => (i % 2 ? [] : [[x, zone.points[i + 1]]]));
+  const covers = (outer, inner) => {
+    const [around, within] = [corners(outer), corners(inner)];
+    const onEdge = (point) => around.some(([x2, y2], i) => onTrack(point, { x1: around.at(i - 1)[0], y1: around.at(i - 1)[1], x2, y2, width: 0.002 }));
+    return area(around) >= area(within) - 0.001 && within.every((point) => inside(point, around) || onEdge(point));
+  };
   const takePriority = (id, priority) => {
-    const others = copperZones().filter((zone) => zone.id !== id);
-    if (others.some((zone) => zone.priority === priority)) {
-      for (const zone of others.filter((zone) => zone.priority >= priority)) apply("item.set", { id: zone.id, property: "Priority", value: zone.priority + 1 });
+    const zones = copperZones();
+    const others = zones.filter((zone) => zone.id !== id);
+    const moves = [];
+    let movers = zones.filter((zone) => zone.id === id);
+    for (let next = priority; movers.length; next += 1) {
+      if (next > 4294967295) return false;
+      movers = others.filter((zone) => zone.priority === next && movers.some((mover) => sharesLayer(zone, mover)));
+      moves.push(...movers.map((zone) => ({ id: zone.id, value: next + 1 })));
     }
-    apply("item.set", { id, property: "Priority", value: priority });
+    for (const move of [...moves, { id, value: priority }]) apply("item.set", { ...move, property: "Priority" });
+    return true;
   };
   const goBelowSmallerZones = (id, note) => {
     const zones = copperZones();
@@ -1037,7 +1048,7 @@
     const smaller = zones.filter((zone) => zone.net !== whole.net && sharesLayer(zone, whole) && !covers(zone, whole));
     const lowest = Math.min(...smaller.map((zone) => zone.priority));
     if (whole.priority <= lowest) return;
-    takePriority(id, lowest);
+    if (!takePriority(id, lowest)) return note(`kelvin.board.pour: the ${whole.net} pour on ${whole.layers} may cover smaller zones of other nets inside it, because no zone priority is left to move them to.`);
     note(`kelvin.board.pour: the ${whole.net} pour on ${whole.layers} has priority ${lowest}, below the smaller zones of ${[...new Set(smaller.map((zone) => zone.net || "no net"))].join(", ")} inside it, so they keep their copper.`);
   };
   const placeZone = ({ priority, ...args }) => {
@@ -1053,7 +1064,9 @@
     const around = zones.filter((zone) => zone.id !== id && zone.net !== made.net && sharesLayer(zone, made) && covers(zone, made));
     const highest = Math.max(-1, ...around.map((zone) => zone.priority));
     if (highest < made.priority) return reply;
-    const raised = attempt(() => takePriority(id, highest + 1));
+    const raised = attempt(() => {
+      if (!takePriority(id, highest + 1)) throw new Error("no higher zone priority is left");
+    });
     if (!raised.ok) log(`kelvin.add: the ${made.net || "no net"} zone on ${made.layers} lies inside a zone of another net with a higher priority and may stay empty: ${raised.error.message ?? raised.error}`);
     return reply;
   };

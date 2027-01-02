@@ -8,6 +8,10 @@ PIC Programmer exposed a missing rule. The detailed query showed the 0.937 mm GN
 
 The first narrow screenshot showed overlapping headers. The first advanced Edit action left the form hidden. Inspected nine final Linux captures including those fixes, dark mode, switching to detail, invalid input, Escape, a 0.38 mm edit and Undo back to 0.50 mm. Windows passed 117 agent interface tests and 43 selected DRC tests with 28 ignored. Five site tests passed. These replays do not cover every board or every rule condition.
 
+Compared the table to Kelvin’s DRC evaluator across 41 KiCad files. Thirty had eligible traces on 3,550 nets. All 70,702 widths, 70,507 track clearances, 1,567,360 track-to-zone clearances, 14,904 differential gaps and 18 length limits matched. Each track used one other net on its layer where available, its differential partner where present and every eligible foreign zone. These counts cover applicable limits. Routed lengths, solver accuracy and comparison against KiCad need separate checks.
+
+Jetson exposed a slow path in a rule that treats zones differently from tracks. The original table took 34 seconds in the Linux debug build. A first attempt with arcs expanded comparisons to every track pair. Grouping by item type, layer, routing state and condition results reduced that to 0.90 seconds on 865 nets. Wren took 1.59 seconds on 1,305 nets. A rule with two minimum fields also exposed an ambiguous edit. Kelvin now refuses to change that source.
+
 ## 2 January 2027, project review and crew merges
 
 Open **Component Library** from the command palette. Components, Symbols and Footprints share one search. The drawing views group parts that use the same drawing. Review project compares each linked symbol to its approved part before changing any fields. The editor still needs a way to create, revise and approve a library row without using the CLI.

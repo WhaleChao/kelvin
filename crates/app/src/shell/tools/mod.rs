@@ -23,7 +23,7 @@ pub use courtyard::{scene as courtyard_scene, take_courtyards};
 mod draw;
 mod drill_origin;
 mod zoom_area;
-mod point_edit;
+pub(in crate::shell) mod point_edit;
 mod autostart;
 pub(super) mod group_frame;
 mod angle_item;

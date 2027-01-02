@@ -148,6 +148,8 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "design_block.apply_layout" => applied!("output:[{applied,groups,skipped,failures:[{group,reason}],netless_copper,message}]"),
         "footprint.save_to_board" => applied!("output:[{footprint:id}]"),
         "board.export_footprints" => applied!("output:[{library,footprints:string[]}]"),
+        "component.place" => applied!("output:[{id,component,library,tables:string[],absolute_uri:boolean}]"),
+        "component.update" => applied!("output:[{changed:string[]}]"),
         "part.import" => planned!(
             "output:[{number,mpn,manufacturer,package,description,datasheet,supply:{category,stock,basic,price,url}|null,data_is_old,symbol_id,footprint_id,already_present,units,model,verification:{pins,pads,pins_without_pad,pads_without_pin,symbol_messages,footprint_messages}}]"
         ),

@@ -26,6 +26,7 @@ mod lceda;
 mod partreel;
 mod part_limits;
 mod parts_library;
+pub(crate) mod components;
 pub mod design;
 pub(crate) mod distances;
 mod draft;

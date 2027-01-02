@@ -723,3 +723,10 @@ board.set_signal_type	these nets are USB, make the traces the right width|set th
 board.signal_widths	how wide must a USB pair be on this board|trace width and gap for 90 ohm on my stackup
 board.signal_marks	where is a fast trace the wrong width or over a gap in the ground plane
 board.check_signals	find gaps in the ground under fast traces|spot long via stubs and coupled lines on a clock or data bus
+component.place	place an approved part from the reusable component library|put the approved regulator on the schematic
+component.update	update placed parts after the component library changes|bring these resistors up to the library
+component.search	search reusable approved company parts|find the 3.3 volt regulator we buy
+component.get	show one reusable component with references and suppliers|what part number is this regulator
+component.libraries	list reusable component libraries|what part libraries do I have
+component.differences	compare the schematic with reusable component libraries|what changed since these parts were placed
+component.bom	count reusable and ordinary parts for purchasing|make a bill of materials with manufacturer numbers

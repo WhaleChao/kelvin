@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, component libraries (#356)
+
+Kelvin can maintain a CSV component library from the CLI. The agent commands place approved parts and update selected schematic fields at a reviewed revision. The Linux check built every workspace target and passed all 11 source checks. Eight focused engine tests passed. On copies of PIC Programmer, the checked save rejected unconnected pins. With explicit no-connects, the preview left the files unchanged and the save placed a part with its library tables. Two approved manufacturer numbers stayed separate in the BOM. Both stale and draft updates left the two sheets byte-identical. After approval the cost changed on both parts and their chosen numbers survived reopening. SQLite integrity and a row check passed. The KiCad ODBC chooser remains unverified.
+
+Initial placement produced a false difference between “Resistor” and the library description. Repeating after the fix produced an empty changes list. BOM export initially overwrote a test CSV and followed a link to a disposable project file. Both writes are now refused, both checksums stayed unchanged and a new export worked.
+
+The three library views remain open. The datasheet comparison is on a separate branch. Its generator originally planted one change from zero to zero. The corrected run changed 20 of 40 samples. Kelvin identified 18 of the 20 by the expected category, with four warnings on unchanged samples. On all 40 original parts, seven raised warnings, 22 matched and 11 could not be checked. Review those discrepancies before integration.
+
 ## 2 January 2027, editor and roadmap integration
 
 The public version stays at 0.3.6. No new release is authorized.

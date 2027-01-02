@@ -36,6 +36,7 @@ pub const ITEM_KINDS: &[&str] = &[
 ];
 
 pub static QUERIES: &[QueryDef] = &[
+    super::rigid_flex::REPORT,
     QueryDef {
         name: "summary",
         effects: &[],

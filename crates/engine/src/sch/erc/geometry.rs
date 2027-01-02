@@ -28,28 +28,28 @@ impl Erc<'_, '_> {
         let design = self.netlist.design;
         let graph = &self.netlist.graph;
         let mut markers = Vec::new();
-        for screen in 0..design.schematic.screens.len() {
+        for (screen, sheet) in self.check_screens() {
             for index in self.screens.items(screen) {
                 let item = &design.screen(screen).items[index];
                 let whole = ItemRef::whole(screen, index);
                 match item {
                     SchItem::Line(line) if line.layer != LineLayer::Notes => {
                         if off(line.start) {
-                            markers.push((ErcItem::new(ErcCode::EndpointOffGrid).item(whole), line.start, screen));
+                            markers.push((ErcItem::new(ErcCode::EndpointOffGrid).on_instance(sheet).item(whole), line.start, screen));
                         } else if off(line.end) {
-                            markers.push((ErcItem::new(ErcCode::EndpointOffGrid).item(whole), line.end, screen));
+                            markers.push((ErcItem::new(ErcCode::EndpointOffGrid).on_instance(sheet).item(whole), line.end, screen));
                         }
                     }
                     SchItem::BusEntry(entry) => {
                         for point in [entry.position, entry.position + entry.size] {
                             if off(point) {
-                                markers.push((ErcItem::new(ErcCode::EndpointOffGrid).item(whole), point, screen));
+                                markers.push((ErcItem::new(ErcCode::EndpointOffGrid).on_instance(sheet).item(whole), point, screen));
                             }
                         }
                     }
                     SchItem::Symbol(symbol) => {
                         let Some(first) = graph.table.first[screen][index] else { continue };
-                        let unit = self.current_sheet_unit(screen, index);
+                        let unit = sheet.map_or_else(|| self.current_sheet_unit(screen, index), |sheet| design.unit_selection(symbol, sheet));
                         for pin in 0..symbol.pins.len() {
                             let data = graph.table.items[first + pin].pin.as_ref().expect("a pin item has pin data");
                             if unit != 0 && data.unit != 0 && data.unit != unit {
@@ -60,7 +60,7 @@ impl Erc<'_, '_> {
                             }
                             let position = graph.table.items[first + pin].start;
                             if off(position) {
-                                let item = ErcItem::new(ErcCode::EndpointOffGrid).item(ItemRef { screen, index, part: Part::Pin(pin) });
+                                let item = ErcItem::new(ErcCode::EndpointOffGrid).on_instance(sheet).item(ItemRef { screen, index, part: Part::Pin(pin) });
                                 markers.push((item, position, screen));
                                 break;
                             }

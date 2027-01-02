@@ -239,8 +239,9 @@ impl<'n, 'a> XmlExporter<'n, 'a> {
                 for (name, value) in self.n.sheet_fields(sheet) {
                     comp.add(XNode::new("property", "")).attr("name", &name).attr("value", &d.field_shown_text(&value, sheet));
                 }
-                let flags: [(&str, bool); 4] = [
+                let flags = [
                     ("exclude_from_bom", self.n.resolve_excluded_from_bom(s, sheet) || d.excluded_from_bom(sheet)),
+                    ("exclude_from_sim", self.kicad11() && (self.n.resolve_excluded_from_sim(s.0, symbol, sheet) || d.excluded_from_sim(sheet))),
                     ("exclude_from_board", self.n.resolve_excluded_from_board(s, sheet) || d.excluded_from_board(sheet)),
                     ("exclude_from_pos_files", symbol.excluded_from_pos_files),
                     ("dnp", self.n.resolve_dnp(s, sheet) || d.dnp(sheet)),

@@ -100,7 +100,7 @@ impl Erc<'_, '_> {
     pub(super) fn test_lib_symbol_issues(&mut self, libraries: &mut Libraries) {
         let design = self.netlist.design;
         let check_mismatch = self.enabled(ErcCode::LibSymbolMismatch);
-        for screen in 0..design.schematic.screens.len() {
+        for (screen, sheet) in self.check_screens() {
             let mut markers = Vec::new();
             for index in self.screen_symbols(screen) {
                 let SchItem::Symbol(symbol) = &design.screen(screen).items[index] else { continue };
@@ -144,7 +144,7 @@ impl Erc<'_, '_> {
                 if let Some((code, message)) = found
                     && (code == ErcCode::LibSymbolMismatch || self.enabled(code))
                 {
-                    markers.push((ErcItem::new(code).item(ItemRef::whole(screen, index)).message(message), symbol.position));
+                    markers.push((ErcItem::new(code).on_instance(sheet).item(ItemRef::whole(screen, index)).message(message), symbol.position));
                 }
             }
             for (item, position) in markers {
@@ -155,6 +155,7 @@ impl Erc<'_, '_> {
 
     pub(super) fn test_footprint_link_issues(&mut self, libraries: &mut Libraries) {
         let design = self.netlist.design;
+        let per_instance = self.netlist.loaded.schematic.kicad11_rules_note().is_some();
         for &sheet in &self.netlist.loaded.hierarchy {
             let screen = design.sheets[sheet].screen;
             let mut markers = Vec::new();
@@ -177,7 +178,7 @@ impl Erc<'_, '_> {
                     FootprintLink::NoFootprint => Some(format!("Footprint '{}' not found in library '{}'", id.item_name, id.lib_nickname)),
                 };
                 if let Some(message) = message {
-                    markers.push((ErcItem::new(ErcCode::FootprintLinkIssues).message(message).item(ItemRef::whole(screen, index)), symbol.position));
+                    markers.push((ErcItem::new(ErcCode::FootprintLinkIssues).on_instance(per_instance.then_some(sheet)).message(message).item(ItemRef::whole(screen, index)), symbol.position));
                 }
             }
             for (item, position) in markers {
@@ -191,6 +192,7 @@ impl Erc<'_, '_> {
     pub(super) fn test_footprint_filters(&mut self) {
         let design = self.netlist.design;
         let mut markers = Vec::new();
+        let per_instance = self.netlist.loaded.schematic.kicad11_rules_note().is_some();
         for &sheet in &self.netlist.loaded.hierarchy {
             let screen = design.sheets[sheet].screen;
             for index in self.screen_symbols(screen) {
@@ -217,7 +219,7 @@ impl Erc<'_, '_> {
                 if !found {
                     let filters = lib.fp_filters.iter().map(|f| wx_join_escape(f, ' ')).collect::<Vec<_>>().join(" ");
                     let message = format!("Assigned footprint ({item_name}) doesn't match footprint filters ({filters})");
-                    markers.push((ErcItem::new(ErcCode::FootprintFilters).message(message).item(ItemRef::whole(screen, index)), symbol.position));
+                    markers.push((ErcItem::new(ErcCode::FootprintFilters).on_instance(per_instance.then_some(sheet)).message(message).item(ItemRef::whole(screen, index)), symbol.position));
                 }
             }
             for (item, position) in markers.drain(..) {

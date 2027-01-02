@@ -2194,3 +2194,9 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - KiCad 10.0.8 starts `DIFF_PAIR_PLACER::tryWalkDp` in `pcbnew/router/pns_diff_pair_placer.cpp` with a positive score and tests for a positive score after all four attempts. If none succeeds, the default pair has no points.
 - Kelvin requires a successful candidate before optimization. The Jetson AGX Thor replay reached the last point of an empty chain and panicked. Hug and push also checks that both tracks have a segment before reading their ends.
 - This prevents a crash. Successful candidates keep their original score, order and geometry.
+
+### Keep simulation files out of KiCad’s IBIS cache
+
+The KiCad 10.0.8 SPICE exporter prepares its IBIS directory before it reads symbols. Kelvin did this in KiCad’s own cache. Simulating amplifier-ac deleted a file belonging to another session, even though the design has no IBIS parts. If the directory could not be created, the export skipped every symbol.
+
+Kelvin prepares a private directory only for the driver calculation. It stores the generated model by content alongside extracted simulation libraries, checks existing contents before reuse and reports write failures. The path in an IBIS include changes. The driver equations and pin assignments stay the same.

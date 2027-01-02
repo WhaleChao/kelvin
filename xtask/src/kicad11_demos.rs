@@ -170,8 +170,26 @@ fn read(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+fn normalize_work_directory(report: &mut Value, scratch: &Path) {
+    let Some(root) = scratch.parent() else { return };
+    let prefix = root.join("kicad11-demos-").to_string_lossy().into_owned();
+    let Some(sheets) = report["sheets"].as_array_mut() else { return };
+    for sheet in sheets {
+        let Some(violations) = sheet["violations"].as_array_mut() else { continue };
+        for violation in violations {
+            let Value::String(description) = &mut violation["description"] else { continue };
+            let Some((_, tail)) = description.split_once(&prefix) else { continue };
+            let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+            if digits > 0 && tail[digits..].starts_with(['/', '\\']) {
+                let start = description.len() - tail.len();
+                description.replace_range(start..start + digits, "<pid>");
+            }
+        }
+    }
+}
+
 fn differences(demos: &Path, design: &Design, reports: &Path, scratch: &Path) -> Result<Vec<String>, String> {
-    let theirs: Vec<Value> = (0..RUNS).map(|run| read(&reports.join(format!("run{run}.json")))).collect::<Result<_, _>>()?;
+    let mut theirs: Vec<Value> = (0..RUNS).map(|run| read(&reports.join(format!("run{run}.json")))).collect::<Result<_, _>>()?;
     let copy = private_copy(demos, design, scratch)?;
     let out = scratch.join("report.json");
     let argv: Vec<String> = std::iter::once("kicad-cli")
@@ -181,8 +199,13 @@ fn differences(demos: &Path, design: &Design, reports: &Path, scratch: &Path) ->
         .collect();
     let outcome = std::panic::catch_unwind(|| kelvin_ax::cli::execute(&argv)).map_err(|_| "Kelvin panicked".to_owned())?;
     kelvin_engine::cache::finish_writes();
-    let ours = read(&out).map_err(|e| format!("{e}; exit {}: {}", outcome.code, outcome.stderr.trim_end()))?;
+    let mut ours = read(&out).map_err(|e| format!("{e}; exit {}: {}", outcome.code, outcome.stderr.trim_end()))?;
     fs::copy(&out, reports.join("kelvin.json")).map_err(|e| e.to_string())?;
+    if design.check == Check::Erc {
+        for report in theirs.iter_mut().chain([&mut ours]) {
+            normalize_work_directory(report, scratch);
+        }
+    }
     let all = theirs.iter().map(|theirs| match design.check {
         Check::Drc => crate::drc::report_differences(&ours, theirs, &copy),
         Check::Erc => crate::erc::report_differences(theirs, &ours, copy.parent().expect("a design has a folder")),

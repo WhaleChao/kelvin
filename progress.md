@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, receiver timing and checked swaps
+
+In Windows and Linux fixture projects, pair and gate swaps exchanged four pin nets on the schematic and board. Undo, Redo, save and reopen preserved the expected mapping. The original prototype allowed a locked multi-unit symbol to swap. The same operation now fails before modifying the design. Different pair groups and reversed polarity also fail. Firmware advice describes the remap without searching project source files.
+
+The hand-calculated timing examples covered three branches at 250, 244 and 183 ps, a 147 ps path through a resistor, a 150.75 ps path through a coupling capacitor, and a 190.99 ps path with a via. A loop returned no arrival. In Windows, retuning the middle branch to 250 ps and then 253 ps preserved its neighbors at 250 and 183 ps through Undo, Redo, save and reopen. Negative and out-of-range targets left the revision unchanged. All 22 selected generator, unit and swap tests passed.
+
+I inspected the Linux combined3 pair, gate, locked and reverse captures and the scrolled combined5 time capture. The preview shows net and pin changes or receiver delays and skew. The Windows replay in windows-timing.png shows one package assumption and the three expected skews of 0, −6 and −67 ps. All eleven source checks and the locked workspace check for all targets passed on Windows. The tests used generated projects with explicit package and component delays. They do not establish signal integrity on physical hardware.
+
 ## 2 January 2027, open chat from agent activity
 
 The activity button opens docked chat and focuses its input when available. Clicking it again keeps chat open. With AI disabled it remains a status readout. The Linux source check reproduced #364's missing press feedback. All eleven checks and the locked all-target Windows workspace check passed after the correction.

@@ -799,6 +799,7 @@ pub fn check(s: &mut State) {
     crate::dialogs::pcb::zone_manager::draw_preview(s);
     let (Some(form), Some(engine)) = (s.palette.form.as_mut(), s.engine.as_mut()) else { return };
     let components = &s.doc.components;
+    if matches!(form.name, "pin.swap_functions" | "pin.swap_pairs" | "pin.swap_gates" | "board.save_timing_group" | "board.retune_receiver") { form.details = None; }
     if form.export.is_some() {
         form_export::check(form, engine);
         return;
@@ -837,9 +838,7 @@ pub fn check(s: &mut State) {
     calls.extend(crate::dialogs::pcb::zone_manager::renames(form));
     form.outcome = match engine.preview_batch_output(&calls) {
         Ok((diff, output, writes_files)) => {
-            if form.name == "pin.swap_functions" {
-                form.summary = output.first().and_then(|value| value["firmware"].as_str()).map(str::to_owned);
-            }
+            if let Some(value) = output.first() { super::form_report::preview(form, value); }
             form.changed = output.first().and_then(|answer| answer["changed"].as_u64()).map(|n| n as usize);
             form.effect = writes_files || !diff.is_empty() || form.changed.is_some_and(|n| n > 0) || form.dialog.is_none();
             Outcome::Preview(diff)

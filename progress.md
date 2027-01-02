@@ -1,5 +1,9 @@
 # Progress
 
+## 2 January 2027, agent argument units
+
+The Linux integration run exposed a command unit mismatch. Component search paginates by row and component placement takes coordinates in nanometres. Both the Windows and Linux argument checks failed on those two entries. After correcting the unit classification and baseline, Linux passed the eleven source checks, the locked workspace check with all targets and 176 selected engine tests. Another 49 were ignored and 1,955 were outside the filter.
+
 ## 2 January 2027, routing presets
 
 Select a net in the Rules table, then open Presets to review hand soldering, USB 2.0, USB 3 or high voltage. The proposed routing settings and the existing copper are separate. Applying settings leaves tracks in place. Kelvin checks pad exits, bends and interlayer spacing on request. The last check uses the saved copper and stackup. Enter approved limits for high voltage. A spacing check cannot certify a design.

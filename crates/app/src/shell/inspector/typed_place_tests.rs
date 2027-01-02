@@ -134,7 +134,7 @@ pub(super) fn each_key_typed_into_a_position_shows_in_the_frame_that_takes_it() 
         PreviewShape::Chain { points, .. } => points[1].y,
         other => panic!("{other:?}"),
     });
-    let mut press = |rt: &mut Runtime<State>, key: Key| {
+    let press = |rt: &mut Runtime<State>, key: Key| {
         rt.key(KeyEvent { key, mods: Mods::default() });
         rt.frame(1.0 / 60.0);
     };

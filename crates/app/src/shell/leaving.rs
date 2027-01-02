@@ -356,6 +356,25 @@ impl State {
         if !self.unsaved_project() {
             return leave(self, shown);
         }
+        if let Some(engine) = &self.engine {
+            let conflicts = engine.save_conflicts();
+            if !conflicts.is_empty() {
+                super::workspace::shared::external(self, &conflicts);
+                let files = conflicts.iter().filter_map(|file| file.file_name()).map(|name| name.to_string_lossy()).collect::<Vec<_>>().join(", ");
+                let message = format!("The saved version of {files} changed. Discard all unsaved project edits in this tab before {doing}? The files on disk will stay unchanged.");
+                let dialog = confirm::Dialog::new("Files changed on disk", &message, move |s, answer| {
+                    if answer.reply == confirm::Reply::No {
+                        leave(s, shown);
+                    } else {
+                        super::leaving::cancel(s);
+                    }
+                })
+                .icon(confirm::Icon::Warning)
+                .buttons(&[(confirm::Reply::No, "Discard local edits"), (confirm::Reply::Cancel, "Cancel")], Some(confirm::Reply::Cancel))
+                .destructive(confirm::Reply::No);
+                return confirm::show(self, dialog);
+            }
+        }
         let name = self.engine.as_ref().and_then(|engine| engine.project.as_ref()?.path.file_name()).map_or_else(|| self.doc.project.clone(), |name| name.to_string_lossy().into_owned());
         confirm::handle_unsaved_changes(self, &format!("Save changes to \"{name}\" before {doing}?"), save, move |s| leave(s, shown));
     }

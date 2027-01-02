@@ -230,11 +230,7 @@ fn foot(s: &State, footer: Footer, width: f32, layer: &mut Vec<El>) -> El {
     let notice = s.ui.toasts.iter().rev().find(|toast| !toast.leaving).map(|toast| format!("{}. {}", toast.title, toast.detail));
     let sentence = |words: String, color: Color| text(words.clone()).key("dialog-summary").font(ty::LABEL).color(color).grow(1.0).min_w(0.0).truncate().help_when_truncated(words);
     let (summary, error, extra, cancel, primary) = match footer {
-        Footer::Buttons(buttons) => return bar.child(match notice {
-            Some(notice) => sentence(notice, c.ink).role("status").live_region(LiveRegion::Off),
-            None => spacer(),
-        })
-        .children(buttons),
+        Footer::Buttons(buttons) => return bar.child(spacer()).children(buttons),
         Footer::Actions { summary, error, extra, cancel, primary } => (summary, error, extra, cancel, primary),
     };
     let (words, color) = match &primary {

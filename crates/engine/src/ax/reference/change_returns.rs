@@ -142,6 +142,7 @@ fn operation_result(name: &str) -> Option<&'static str> {
         "board_stackup.impedance_targets" => applied!(
             "output:[{planes:string[],planes_without_zone:string[],pours_on_signal_layers:string[],targets:[{netclass,profile,layers:[{signal_layer,top_reference_layer,bottom_reference_layer,width,diff_pair_gap,delay}],skipped:[{layer,reason}],kept_own_width_mm}]}]"
         ),
+        "board.apply_rule_preset" => applied!("output:[{preset,changes:object[],kelvin_only:{first_bend:number,interlayer:number|null}}]"),
         "board.set_net_rule" => applied!("output:[{net,rule,changed,nets_changed:number|null,wins:boolean,still:[{rule,value,layers:string[]}],note:string|null}]"),
         "board.set_signal_type" => applied!("output:[{signal,netclass,profile,layers:[{signal_layer,width,diff_pair_gap}],skipped:[{layer,reason}],warnings:string[]}]"),
         "fab.apply_house" => applied!("output:[[{setting,now,house,action}]]"),

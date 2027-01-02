@@ -156,6 +156,10 @@ pub fn start(s: &mut State) {
         s.manager.cloning.error = Some(reason.to_owned());
         return;
     }
+    if kelvin_engine::flatpak::kept_private(Path::new(s.manager.folder.text.trim())) {
+        s.manager.cloning.error = Some("Choose the folder with Browse. Flatpak would keep this one in Kelvin's private data.".to_owned());
+        return;
+    }
     let target = target(s);
     if target.read_dir().is_ok_and(|mut entries| entries.next().is_some()) {
         s.manager.cloning.error = Some("The selected folder is not empty. Choose an empty folder.".to_owned());

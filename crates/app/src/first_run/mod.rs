@@ -806,6 +806,10 @@ impl State {
             crate::update_notice::start(&mut self.updates, waker);
         }
         crate::usage::start(&mut self.usage);
+        if let Some(path) = self.manager.shared_file.take() {
+            crate::project_manager::launch(self);
+            crate::project_manager::open(self, &path, false);
+        }
     }
 }
 

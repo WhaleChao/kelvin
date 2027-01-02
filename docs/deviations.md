@@ -2194,3 +2194,14 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - KiCad 10.0.8 starts `DIFF_PAIR_PLACER::tryWalkDp` in `pcbnew/router/pns_diff_pair_placer.cpp` with a positive score and tests for a positive score after all four attempts. If none succeeds, the default pair has no points.
 - Kelvin requires a successful candidate before optimization. The Jetson AGX Thor replay reached the last point of an empty chain and panicked. Hug and push also checks that both tracks have a segment before reading their ends.
 - This prevents a crash. Successful candidates keep their original score, order and geometry.
+
+### Open, New and Clone Project start from the last project
+
+- Lane: project manager
+- Reason class: none of the three; asked for by a user
+- KiCad source: `kicad/tools/kicad_manager_control.cpp` (`OpenProject`, `NewProject`, `NewFromRepository`) and `m_mruPath` of `common/eda_base_frame.cpp`.
+- KiCad does: starts these dialogs in `m_mruPath`, the folder of the last opened project, and keeps it in the settings as `mru_path`.
+- Kelvin does: with no project open, `last_project` (`crates/app/src/project_manager/mod.rs`) takes the folder from the project history, and skips projects whose folder is gone. Open Project starts there, as in KiCad. New Project and Clone (`default_folder`) suggest the folder above it, because they make a new folder for the project.
+- Why: a new project belongs beside the last one, not inside it.
+- Outputs: none.
+- Decided: not yet; the orchestrator decides.

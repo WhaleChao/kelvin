@@ -411,15 +411,22 @@ fn browse_directory(project: Option<&Path>) -> Option<PathBuf> {
     project.and_then(Path::parent).map(Path::to_path_buf).or_else(default_user_projects_path)
 }
 
+fn last_project() -> Option<PathBuf> {
+    ManagerSettings::load().file_history().iter().map(PathBuf::from).find(|file| file.parent().is_some_and(Path::is_dir))
+}
+
 fn open_directory(ask: Ask, project: Option<&Path>, stock: Option<PathBuf>) -> Option<PathBuf> {
+    let browsed = || browse_directory(project.map(Path::to_path_buf).or_else(last_project).as_deref());
     match ask {
-        Ask::OpenDemo => welcome::demo_folder_in(stock).or_else(|| browse_directory(project)),
-        _ => browse_directory(project),
+        Ask::OpenDemo => welcome::demo_folder_in(stock).or_else(browsed),
+        _ => browsed(),
     }
 }
 
 fn default_folder(s: &State) -> PathBuf {
-    s.manager.project().and_then(Path::parent).map(Path::to_path_buf).or_else(|| default_user_projects_path().filter(|_| !kelvin_engine::flatpak::running())).unwrap_or_default()
+    let open = s.manager.project().and_then(Path::parent).map(Path::to_path_buf);
+    let suggested = || last_project().and_then(|file| Some(file.parent()?.parent()?.to_path_buf())).or_else(default_user_projects_path);
+    open.or_else(|| suggested().filter(|_| !kelvin_engine::flatpak::running())).unwrap_or_default()
 }
 
 pub fn run(s: &mut State, action: Action) {

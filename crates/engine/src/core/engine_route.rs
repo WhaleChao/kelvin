@@ -284,13 +284,7 @@ impl Engine {
     pub(super) fn commit_route(&mut self, changes: Vec<crate::router::pns_kicad_iface::BoardChange>) -> Result<Applied, CommandError> {
         let mut kept = self.route.take_for_commit();
         self.clear_route_ratsnest();
-        if let Some(mut tool) = kept.take() {
-            if tool.routing_in_progress() {
-                self.route.retire(tool);
-            } else {
-                kept = Some(tool);
-            }
-        }
+        let routing = kept.as_mut().is_some_and(|tool| tool.routing_in_progress());
         let shape = route_steps::BoardShape::of(self.design.pcb());
         let replay = kept.is_some().then(|| changes.clone());
         if !self.design.knows_board_children()
@@ -312,6 +306,12 @@ impl Engine {
             _ => false,
         };
         match kept {
+            Some(mut tool) if routing => {
+                if !keep {
+                    tool.retire_when_idle();
+                }
+                self.route.go_on(tool, self.design.pcb());
+            }
             Some(tool) if keep && !tool.dirty() => self.route.keep(tool, self.design.pcb()),
             Some(tool) => self.route.retire(tool),
             None => {}

@@ -268,6 +268,11 @@ impl RouteSession {
         self.generation += 1;
     }
 
+    pub(super) fn go_on(&mut self, tool: RouterTool, board: &Board) {
+        self.tool = Some(tool);
+        self.stamp(board);
+    }
+
     pub(super) fn stamp(&mut self, board: &Board) {
         self.tracks = Some(crate::pcb::shared::Shared::addr(&board.tracks));
     }

@@ -281,6 +281,10 @@ impl RouterTool {
         self.state.dirty
     }
 
+    pub(crate) fn retire_when_idle(&mut self) {
+        self.state.dirty = true;
+    }
+
     pub fn use_command_settings(&mut self) {
         self.change_settings(|current| *current = RouterTool::command_settings());
     }

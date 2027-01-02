@@ -110,6 +110,7 @@ pub struct Manager {
     Window pub copy_menu_open: bool,
     Window pub name: TextEdit,
     Window pub folder: TextEdit,
+    Window suggested_folder: String,
     Window pub new_folder: bool,
     Window pub cloning: Box<repository::Form>,
     Window pub form_error: Option<String>,
@@ -154,6 +155,7 @@ impl Default for Manager {
             copy_menu_open: false,
             name: TextEdit::new(""),
             folder: TextEdit::new(""),
+            suggested_folder: String::new(),
             new_folder: true,
             cloning: Box::default(),
             form_error: None,
@@ -427,6 +429,13 @@ fn default_folder(s: &State) -> PathBuf {
     let open = s.manager.project().and_then(Path::parent).map(Path::to_path_buf);
     let suggested = || last_project().and_then(|file| Some(file.parent()?.parent()?.to_path_buf())).or_else(default_user_projects_path);
     open.or_else(|| suggested().filter(|_| !kelvin_engine::flatpak::running())).unwrap_or_default()
+}
+
+fn suggest_folder(s: &mut State) {
+    if s.manager.folder.text.is_empty() || s.manager.folder.text == s.manager.suggested_folder {
+        s.manager.suggested_folder = default_folder(s).display().to_string();
+        s.manager.folder = TextEdit::new(s.manager.suggested_folder.clone());
+    }
 }
 
 pub fn run(s: &mut State, action: Action) {

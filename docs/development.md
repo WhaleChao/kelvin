@@ -1,6 +1,6 @@
 # Build and test Kelvin
 
-Use a Rust toolchain with the 2024 edition. Cargo builds into `target/` in the repository. Set `CARGO_TARGET_DIR` to build somewhere else.
+Kelvin requires Rust 1.98 or later. Run `rustc --version` to check your compiler. If you use rustup, run `rustup update stable` to update it. Cargo builds into `target/` in the repository. Set `CARGO_TARGET_DIR` to build somewhere else.
 
 ## Build from source
 

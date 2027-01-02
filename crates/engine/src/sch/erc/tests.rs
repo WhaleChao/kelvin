@@ -26,7 +26,7 @@ fn erc<T>(
     inspect: impl FnOnce(&Netlist, &ErcSettings, &[Marker]) -> T,
 ) -> T {
     with_netlist(&path(file), |netlist| {
-        let mut settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
+        let mut settings = ErcSettings::for_netlist(netlist);
         settings.set_severity(ErcCode::LibSymbolIssues, RPT_SEVERITY_IGNORE);
         settings.set_severity(ErcCode::LibSymbolMismatch, RPT_SEVERITY_IGNORE);
         configure(&mut settings);
@@ -57,7 +57,7 @@ fn issue24657_field_position_ignored_for_erc() {
 fn the_dialog_run_marks_the_first_unannotated_symbol_and_each_pair_of_equal_references_and_the_cli_run_marks_neither() {
     let annotation = |run: fn(&mut Netlist, &ErcSettings) -> Vec<Marker>| {
         with_netlist(&path("issue25086_unannotated_pins"), |netlist| {
-            let settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
+            let settings = ErcSettings::for_netlist(netlist);
             let markers = run(netlist, &settings);
             let codes: Vec<ErcCode> = markers.iter().map(|m| m.item.code).collect();
             Ok((count_of(&codes, ErcCode::Unannotated), count_of(&codes, ErcCode::DuplicateReference), markers.len()))
@@ -99,7 +99,7 @@ fn simulation_issue_markers(rule_area: Option<(&str, bool)>) -> usize {
     let file = folder.join("sim.kicad_sch");
     std::fs::write(&file, text).expect("the schematic is written");
     let count = with_netlist(&file, |netlist| {
-        let mut settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
+        let mut settings = ErcSettings::for_netlist(netlist);
         settings.set_severity(ErcCode::SimulationModel, RPT_SEVERITY_ERROR);
         let mut tester = Erc::new(netlist, &settings);
         tester.test_sim_model_issues();
@@ -142,7 +142,7 @@ fn unresolved_variable_markers(library_text: &str) -> usize {
     let file = folder.join("vars.kicad_sch");
     std::fs::write(&file, text).expect("the schematic is written");
     let count = with_netlist(&file, |netlist| {
-        let settings = ErcSettings::from_project(netlist.loaded.project.as_ref());
+        let settings = ErcSettings::for_netlist(netlist);
         let mut tester = Erc::new(netlist, &settings);
         tester.test_text_vars();
         let markers = tester.screens.into_markers(|_| None);

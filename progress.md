@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, KiCad 11 electrical and board comparisons
+
+The first comparison against KiCad 11.0.0-rc1 found 15,639 electrical report differences and 560 board report differences. Each design runs in a private copy. KiCad upgraded 36 root schematics and 20 boards but left 80 child sheets in older formats. The harness compares each Kelvin report with three KiCad runs and keeps the smallest difference count. It rejects failed runs and incomplete reports.
+
+The tenth run matched all 36 schematic reports. CM5 Minima regained its no-connect warning and RoyalBlue regained two output conflicts while suppressing the warnings the project ignores. VME-Wren no longer has four extra warnings at wire endpoints. Normalizing the duplicate closing point in older filled symbol outlines removed the last six library differences. Kelvin only normalizes the comparison. It keeps the original file data.
+
+Twelve of 20 board reports match. The twelfth run found 165 differences on the other eight boards, including 110 silkscreen overlap entries and 28 unconnected pairs. Using the same centers for routed arcs removed all 46 VME-Wren length differences. Accounting for line width on circular silkscreen strokes removed another six differences on Jetson and One Air Max. The KiCad 11 arc center calculation reduced the differences on Tiny Tapeout from 34 to two. All three missing Tiny Tapeout mask bridges now appear. Two clearance reports on Complex Hierarchy still need investigation. At RV301, measuring the saved fill edges gives 0.508499 mm to pad 3 and 0.512935 mm to its teardrop. A straight line between vertices (98.545997, 101.3045) and (100.007667, 100.73944) skips six intervening vertices and reproduces both KiCad reports, 0.4695 and 0.4872 mm. That line is absent from the saved outline. Keep the existing restrictions on editing unsupported objects.
+
 ## 2 January 2027, interrupted 2D rendering on Windows
 
 For #376 I canceled the pending buffer map in a private build, using the same StickHub board for the original and corrected versions. The original CLI panicked with BufferAsyncError and exited 101. An MCP edit with a preview closed the design. Undo and Redo both failed and Save wrote nothing.

@@ -125,7 +125,9 @@ pub const LEGACY_NET_TIES: i32 = 20220815;
 
 pub fn parse_footprint(source: &str) -> Result<Footprint, PcbError> {
     let Some(view) = view_of(source, Kind::Footprint)? else { return read_footprint(&mut Parser::new(source)) };
-    let mut footprint = read_footprint(&mut Parser::new(&view.text))?;
+    let mut parser = Parser::new(&view.text);
+    parser.kicad11_geometry = true;
+    let mut footprint = read_footprint(&mut parser)?;
     footprint.file_format_version_at_load = header_version(source).unwrap_or(footprint.file_format_version_at_load);
     let base = footprint_text(&footprint);
     footprint.kicad11 = Some(Arc::new(view.origin(source, base)));
@@ -170,8 +172,9 @@ pub fn parse_board_items(board: &board::Board, text: &str) -> Result<board::Boar
 }
 
 pub(crate) fn parse_board_from(source: &str, board: board::Board, piece_bytes: usize) -> Result<board::Board, PcbError> {
-    let Some(view) = view_of(source, Kind::Board)? else { return parse_board_text(source, board, piece_bytes) };
-    let mut board = parse_board_text(&view.text, board, piece_bytes)?;
+    let Some(view) = view_of(source, Kind::Board)? else { return parse_board_text(source, board, piece_bytes, false) };
+    let newer = header_version(source).is_some_and(|version| version > board::SEXPR_BOARD_FILE_VERSION);
+    let mut board = parse_board_text(&view.text, board, piece_bytes, newer)?;
     board.file_format_version_at_load = header_version(source).unwrap_or(board.file_format_version_at_load);
     if exact_image_ppi(source) {
         for drawing in &mut board.drawings {
@@ -185,8 +188,9 @@ pub(crate) fn parse_board_from(source: &str, board: board::Board, piece_bytes: u
     Ok(board)
 }
 
-fn parse_board_text(source: &str, board: board::Board, piece_bytes: usize) -> Result<board::Board, PcbError> {
+fn parse_board_text(source: &str, board: board::Board, piece_bytes: usize, newer: bool) -> Result<board::Board, PcbError> {
     let mut parser = Parser::new(source);
+    parser.kicad11_geometry = newer;
     parser.lx.read_comment_lines()?;
     match parser.lx.cur_tok() {
         Tok::Eof => return Err(parser.lx.unexpected()),

@@ -281,6 +281,10 @@ impl RouterTool {
         self.state.dirty
     }
 
+    pub(crate) fn retire_when_idle(&mut self) {
+        self.state.dirty = true;
+    }
+
     pub fn use_command_settings(&mut self) {
         self.change_settings(|current| *current = RouterTool::command_settings());
     }
@@ -311,6 +315,11 @@ impl RouterTool {
             let via = super::pns_via::Via::new(at, layers, diameter, drill, net, ViaType::Through);
             router.get_world().check_colliding(super::pns_node::World::ROOT, ItemRef::from(&via), ANY_T).is_none()
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rules_include_track(&self, uuid: Kiid) -> bool {
+        self.iface().rules().appended_track(uuid).is_some()
     }
 
     #[cfg(test)]

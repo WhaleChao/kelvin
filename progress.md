@@ -1,5 +1,11 @@
 # Progress
 
+## 2 January 2027, continuing a differential pair
+
+On Windows the original router dropped both preview heads after the first click. With #378 the preview continued, but the rules saw none of the six new segments when that click also made teardrops. Each click now updates the rules independently of whether the router can be reused for another job. A router that cannot follow the changes retires.
+
+The regression checks both heads on the next move, all placed tracks in the rules, a second click, two via pairs, destination pads and one-step Undo. All 66 selected routing tests passed on Windows. Two longer autorouter tests were skipped. The 11 source checks passed.
+
 ## 2 January 2027, SPICE examples and KiCad 11 comparisons
 
 All 18 KiCad simulation demos matched independent ngspice runs on Windows and Linux. The 97 common-model measurements passed. The [manufacturer comparison](docs/progress/road-models.md) covered 100 models from eight makers. Four more TI examples now match, bringing the total to 46. Keep the 44 differences, nine locked models and the failed TLV3603 transient visible. A Linux process exit after royer1 did not recur under the debugger.

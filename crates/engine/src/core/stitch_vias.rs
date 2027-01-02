@@ -14,6 +14,7 @@ use super::commands::{CommandDef, merge_filled};
 use super::commit::Commit;
 use super::design::{DocId, Item};
 use super::pcb_item::BoardItem;
+use super::pcb_route_tune::open_edges;
 use super::CommandError;
 
 pub(super) const STITCH_VIAS: CommandDef = CommandDef {
@@ -26,7 +27,7 @@ pub(super) const STITCH_VIAS: CommandDef = CommandDef {
                   checked with the full DRC and refilled zones, and a via behind a new violation is taken out again. \
                   Zones are refilled. The output counts the places tried, skipped and filled, the violations \
                   before and after (equal or fewer: no placed via broke a rule), how many placed vias the filled zones \
-                  of the net reach on each layer (connected), and the vias reached on fewer than two layers (isolated). removed_for counts, by DRC rule, the violations that took vias out. After 8 rounds that still find a new violation, nothing is placed and gave_up is true.",
+                  of the net reach on each layer (connected), and the vias reached on fewer than two layers (isolated). opens counts the connections of the net that are still open afterwards, such as copper islands that no via joins. removed_for counts, by DRC rule, the violations that took vias out. After 8 rounds that still find a new violation, nothing is placed and gave_up is true.",
     args: &[
         ArgDef::new("net", ArgKind::Text, "The net name. Required when along is edge or trace. When along is zone or area, it narrows the zones to choose from and may be left out if zone names one or the board has one copper zone."),
         ArgDef::new("along", ArgKind::Text, "Where the vias go: two rows beside a trace, a row along the board edge, a row along the outline of a zone, or a grid over the filled copper of a zone (area).").values(&["edge", "zone", "area", "trace"]).default("\"edge\""),
@@ -322,6 +323,7 @@ fn stitch_vias(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
             commit.add(DocId::Board, Item::Board(BoardItem::Track(BoardTrack::Via(via))))?;
         }
     }
+    report["opens"] = json!(open_edges(commit.design().pcb(), net));
     if let Some((key, value)) = recipe {
         report["association"] = json!(key);
         commit.edit_board_settings(|settings| {

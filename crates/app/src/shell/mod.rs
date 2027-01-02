@@ -374,7 +374,7 @@ pub struct Ui {
     Window pub grids: [Vec<i64>; 5],
     Window pub grid: [usize; 5],
     Tab pub inspect: Box<inspector::Draft>,
-    Tab pub inspect_held: Box<inspector::Held>,
+    Tab pub inspect_held: Box<inspector::Held>, Tab pub inspect_place: Box<inspector::TypedPlace>,
     Window pub common: Box<CommonSettings>,
     Window pub toolbars: Box<toolbar_config::Toolbars>,
     Window pub eeschema: Box<EeschemaSettings>,
@@ -705,7 +705,7 @@ impl State {
                 grids: [grids("pcbnew"), grids("eeschema"), grids("gerbview"), grids("fpedit"), grids("symbol_editor")],
                 grid: [BOARD_GRID, SCHEMATIC_GRID, usize::try_from(crate::dialogs::app_settings(new_gerbview_settings).base.window.inner.grid.last_size_idx).unwrap_or(0), BOARD_GRID, SCHEMATIC_GRID],
                 inspect: Box::default(),
-                inspect_held: Box::default(),
+                inspect_held: Box::default(), inspect_place: Box::default(),
                 common: Box::default(),
                 toolbars: Box::default(),
                 eeschema: Box::default(),
@@ -1386,7 +1386,7 @@ fn poll_shell(s: &mut State, now: f64, tx: &mut Tx) -> bool {
         }
         _ => false,
     };
-    s.note_board_facts(); let inspected = !palette::menu::text_menu::field_keeps_focus(s) && (s.commit_blurred(tx) | s.follow_title_text(tx) | s.simulator_commit_blurred());
+    s.note_board_facts(); let inspected = !palette::menu::text_menu::field_keeps_focus(s) && (s.commit_blurred(tx) | s.follow_title_text(tx) | s.simulator_commit_blurred()); let inspected = s.follow_typed_place() | inspected;
     chooser::reveal(s, tx);
     s.reveal_footprint(tx); s.fields_table_reveal(tx);
     s.reveal_symbol(tx);

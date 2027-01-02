@@ -997,4 +997,4 @@ mod overlay;
 use bodies::refresh_shades;
 pub(super) use bodies::reshade;
 pub use bodies::{Carried, put_back};
-pub use overlay::{overlay, tour_rim};
+pub use overlay::{marks, overlay, tour_rim, track_item};

@@ -109,6 +109,7 @@ impl State {
     }
 
     pub fn emphasize(&mut self) {
+        self.withdraw_typed_place();
         self.tools.select.hover = None;
         let ghost = self.sheet_ghost_shown();
         let sheet_shown = super::workspace::split::shows(self, View::Schematic);
@@ -143,6 +144,7 @@ impl State {
             lit.extend(self.pad_table.as_ref().and_then(|table| table.rows.get(table.active.0)).and_then(|draft| Kiid::parse(&draft.id)));
             pcb.emphasize(&mut self.canvases[FOOTPRINT].scene, &lit, &[], true);
         }
+        self.follow_typed_place();
     }
 
     pub(crate) fn board_emphasis(&self) -> super::pcb::BoardEmphasis {

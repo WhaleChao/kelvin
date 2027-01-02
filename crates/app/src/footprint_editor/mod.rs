@@ -440,6 +440,7 @@ impl State {
     }
 
     pub fn rebuild_footprint(&mut self, fit: bool) {
+        self.withdraw_typed_place();
         let mut doc = self.footprint_editor.open.as_deref().and_then(|lib_id| self.footprint_document(lib_id));
         if doc.is_none()
             && let (Some(uuid), Some(engine)) = (self.footprint_editor.open_footprint, &self.engine)

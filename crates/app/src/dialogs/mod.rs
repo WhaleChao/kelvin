@@ -272,20 +272,25 @@ pub fn title_key(form: &Form) -> String {
     form.dialog.map_or_else(String::new, |d| d.title.to_owned())
 }
 
+pub(crate) fn keep_draft(s: &mut State, action: &str) -> bool {
+    let Some(open) = s.palette.form.as_ref().filter(|form| crate::shell::palette::docked_form(s) && crate::shell::palette::dirty(form)) else {
+        return false;
+    };
+    let subject = open.subject.split(" \u{b7} ").next().filter(|part| !part.is_empty()).unwrap_or(open.title);
+    s.say(Kind::Refusal { near: None }, format!("Save or cancel the changes to {subject} first"), action);
+    if let Some(form) = &mut s.palette.form {
+        form.focus_requested = true;
+    }
+    true
+}
+
 pub fn open(s: &mut State, dialog: &'static Dialog) {
-    let next_ids: Vec<String> = s.shown_selection().iter().map(ToString::to_string).collect();
     if crate::shell::palette::docked_form(s)
         && let Some(open) = s.palette.form.as_ref()
+        && open.dialog.is_some_and(|open| std::ptr::eq(open, dialog))
+        && (!dialog.selection || open.ids == s.shown_selection().iter().map(ToString::to_string).collect::<Vec<_>>())
     {
-        if open.dialog.is_some_and(|open| std::ptr::eq(open, dialog)) && open.ids == next_ids {
-            return;
-        }
-        if crate::shell::palette::dirty(open) {
-            let subject = open.subject.split(" \u{b7} ").next().filter(|part| !part.is_empty()).unwrap_or(open.title);
-            s.say(Kind::Refusal { near: None }, format!("Save or cancel the changes to {subject} first"), dialog.title);
-            if let Some(form) = &mut s.palette.form { form.focus_requested = true; }
-            return;
-        }
+        return;
     }
     let Some(form) = Form::of_dialog(s, dialog) else { return };
     if dialog.selection && form.ids.is_empty() {
@@ -304,6 +309,7 @@ pub fn open_new(s: &mut State, dialog: &'static Dialog, creating: crate::shell::
 }
 
 pub(crate) fn show(s: &mut State, dialog: &'static Dialog, mut form: Form) {
+    if keep_draft(s, dialog.title) { return; }
     (dialog.changed)(&mut form, "");
     let key = (dialog.key)(&form);
     if let Some(saved) = memory(s).get(&key) {

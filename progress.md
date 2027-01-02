@@ -1,5 +1,15 @@
 # Progress
 
+## 2 January 2027, editor and roadmap integration
+
+The public version stays at 0.3.6. No new release is authorized.
+
+PR #361 merged at 922f0d1e1d. Windows checked every workspace target and passed the Snap to grid interaction test. It covers an empty selection, a track, and a footprint on pic_programmer. Six GitHub checks passed. Vercel required the project team's approval to build a contributor preview.
+
+The board and schematic property forms can sit beside the canvas. Editing a footprint coordinate while the board changes must preserve a partial entry and show the current coordinate. Replacing the live value with the draft in the check gave “Now - mm” instead of “Now 110.99 mm”. The restored build passed the move, deletion and Undo exercise. Linux passed 427 app tests, skipped 18 and separately passed the full dialog focus and Escape sweep. The workspace and 11 source checks passed. Reviewed PNGs from the default, board-footprint-properties, track-properties, zone-properties, pad-properties, text-item-properties, group-properties and create-array scenes at 1440 × 900, plus the footprint, track and array forms at 1040 × 700. A keyboard and pointer replay at the smaller size applied 111.75 mm to C1 and reopened Properties with that value. In the click-and-delete replay the click cleared the selection. The in-process test targets the exact footprint for that reason.
+
+The remaining editor work includes timing eight matching KiCad tasks, grouping more fixes in Checks, and timing the first board. The combined roadmap trial is separate. Its first Windows check stopped on two simulation initializers and the first Linux source scan failed six checks. No roadmap row is complete on the strength of a build alone.
+
 ## 1 January 2027, raised markings in Studio (#360)
 
 On Linux a STEP block with 72 markings from 0.1 to 20 micrometres high showed triangular gaps as it receded. Studio now uses the closest extent of the board and visible models to set the depth range for perspective drawing. The camera and picking geometry stay unchanged. All 72 marks were intact in board-60.png, board-120.png and board-240.png after the fix. I inspected paired 3d-front, 3d-bottom, 3d-ortho, 3d-zoomed, 3d-turned and 3d-grid screenshots on pic_programmer. Orthographic and classic grid images were pixel-identical. The Linux workspace check with all targets and all 11 source checks passed. The reporter supplied pictures, so the test used a generated STEP fixture instead of the original Hi-Link model.

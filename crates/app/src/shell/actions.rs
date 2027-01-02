@@ -77,6 +77,7 @@ impl State {
                 find_bar::open(self);
             }
             Action::Palette | Action::Find => {
+                if crate::dialogs::keep_draft(self, "Search or run a command") { return; }
                 self.ui.palette_open = !self.ui.palette_open || a == Action::Find;
                 self.ui.query = TextEdit::new(if a == Action::Find { "@" } else { "" });
                 self.ui.palette_index = 0;

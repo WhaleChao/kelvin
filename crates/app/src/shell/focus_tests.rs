@@ -123,6 +123,8 @@ fn a_tool_key_reaches_the_canvas_while_a_modeless_dialog_is_open() {
     assert_ne!(start["x"].as_i64(), Some(i64::from(actual)));
     let shown = super::model::field_length(i64::from(actual), form.units);
     assert_eq!(field.now.as_deref(), Some(format!("Now {shown} mm on the board").as_str()));
+    rt.update(|s, _| s.run(super::Action::Palette));
+    assert!(rt.state.palette.form.as_ref().is_some_and(|form| form.ids == [id.to_string()]), "the command palette must preserve the draft");
     rt.update(|s, _| s.run(super::Action::Delete));
     assert!(await_depth(&mut rt, 2));
     frames(&mut rt, 3);

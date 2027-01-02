@@ -53,6 +53,7 @@ fn displayed(field: &Field, units: Units) -> String {
 
 fn fresh(s: &State, dialog: &'static crate::dialogs::Dialog, form: &Form) -> Option<Form> {
     let mut next = Form::of_dialog_ids(s, dialog, Some(form.ids.clone()))?;
+    next.units = form.units;
     next.document.clone_from(&form.document);
     next.page.clone_from(&form.page);
     (dialog.changed)(&mut next, "");
@@ -88,15 +89,12 @@ pub(crate) fn refresh(s: &mut State) -> bool {
         let name = field.def.name;
         if current.get(name) == form.loaded.get(name) { continue; }
         let Some(draft) = form.fields.iter_mut().find(|old| old.def.name == name) else { continue };
-        if next.loaded.get(name) != current.get(name) {
-            field.now = if next.loaded.get(name) != form.loaded.get(name) {
-                Some(format!("Now {} on the {surface}", displayed(field, next.units)))
-            } else {
-                draft.now.take()
-            };
+        if next.loaded.get(name) == current.get(name) {
+            draft.now = None;
+        } else if next.loaded.get(name) != form.loaded.get(name) {
+            draft.now = Some(format!("Now {} on the {surface}", displayed(field, next.units)));
         }
         std::mem::swap(field, draft);
-        std::mem::swap(&mut field.now, &mut draft.now);
     }
     next.picker = form.picker;
     next.help = form.help.take();

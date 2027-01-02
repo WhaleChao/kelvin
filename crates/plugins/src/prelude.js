@@ -126,7 +126,7 @@
     if (names.size) designs().rename(Object.fromEntries([...names].map(([old, { to }]) => [old, to])));
     for (const { done } of names.values()) done();
   };
-  const designs = lazy(() => designer()({ call, bad, edit, relabel, hide, separate: (wires) => patcher().separate(wires) }));
+  const designs = lazy(() => designer()({ call, bad, edit, relabel, hide, logicalNumbers: (number) => builder().logicalNumbers(number), separate: (wires) => patcher().separate(wires) }));
 
   const call = (op, args) => {
     settle();

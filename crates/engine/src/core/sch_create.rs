@@ -28,7 +28,7 @@ use crate::sch::symbol::{SYM_MIRROR_X, SYM_MIRROR_Y, SYM_ORIENT_0, SYM_ORIENT_90
 use crate::sch::wires::{self, symbol_pins};
 use crate::sch::{LibSymbol, SEXPR_SCHEMATIC_FILE_VERSION, GENERATOR_VERSION};
 
-use super::args::{Anchor, ArgDef, ArgKind, Args, schematic_document_for_commit, set_if_given};
+use super::args::{Anchor, ArgDef, ArgKind, Args, schematic_document_for_commit, set_if_given, told_document};
 use super::commands::CommandDef;
 use super::commit::Commit;
 use super::design::{Design, DocId, Item};
@@ -190,7 +190,7 @@ pub(super) const SHEET_ADD: CommandDef = CommandDef {
                   any other schematic file is loaded into the sheet (a file with sheets is refused). The page is the next free \
                   number unless `page` is set.",
     args: &[
-        DOCUMENT,
+        ArgDef::new("document", ArgKind::Text, "The schematic document that gets the sheet; left out, the root sheet."),
         ArgDef::new("name", ArgKind::Text, "The sheet name.").required(),
         ArgDef::new("file", ArgKind::Text, "The sheet file, relative to the document's directory, ending in .kicad_sch.").file(FileArg::Path).required(),
         ArgDef::new("at", ArgKind::Point, "The top left corner in nanometres.").required(),
@@ -841,7 +841,14 @@ fn next_page_number(design: &Design) -> String {
 }
 
 fn sheet_add(commit: &mut Commit, args: &Args) -> Result<(), CommandError> {
-    let doc = schematic_document_for_commit(commit, args)?;
+    let root = commit.design().schematic.as_ref().and_then(|schematic| schematic.top_levels.first()).map(|path| DocId::Screen(path.screen));
+    let doc = match root {
+        Some(root) if args.opt_text("document").is_none() => {
+            let name = commit.design().name(root);
+            told_document(commit, (root, Some(name)))
+        }
+        _ => schematic_document_for_commit(commit, args)?,
+    };
     let file_name = args.text("file").replace('\\', "/");
     if !file_name.ends_with(".kicad_sch") || file_name.trim().len() <= ".kicad_sch".len() {
         return Err(CommandError::argument("file", format!("{file_name:?} does not end in .kicad_sch")));

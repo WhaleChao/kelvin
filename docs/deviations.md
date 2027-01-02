@@ -2195,6 +2195,18 @@ Board2Pdf 2.0.0 uses the CLI version to choose the KiCad color profile. In a Kel
 - Kelvin requires a successful candidate before optimization. The Jetson AGX Thor replay reached the last point of an empty chain and panicked. Hug and push also checks that both tracks have a segment before reading their ends.
 - This prevents a crash. Successful candidates keep their original score, order and geometry.
 
+### A pair tuning pattern with no base line for the partner keeps the track widths
+
+- Lane: routing
+- Reason class: loses or corrupts work
+- KiCad source: `pcbnew/generators/pcb_tuning_pattern.cpp`, `PCB_TUNING_PATTERN::Update` and `EditFinish`.
+- KiCad does: in a pair mode where `initBaseLines` finds no base line on the coupled net, `resetToBaseline` never runs, so `EditFinish` gives every track outside the pattern a width that was never set (`m_assembledLineWidth` has no initializer).
+- Kelvin does: `edit_finish` (`crates/engine/src/router/pcb_tuning_pattern/mod.rs`) restores the width only when `reset_to_baseline` recorded one, so those tracks keep their own width.
+- Why: Kelvin's copy of the unset width is 0, which leaves copper with no width on the board.
+- Outputs: only the width of tracks that would otherwise have no defined width.
+- Test: `placing_a_tuning_pattern_where_one_was_deleted_rebuilds_it` (`crates/engine/src/core/pcb_generators_tests.rs`), its last assert.
+- Accepted on 2 January 2027 to prevent a zero-width copper trace.
+
 ### Keep simulation files out of KiCad’s IBIS cache
 
 The KiCad 10.0.8 SPICE exporter prepares its IBIS directory before it reads symbols. Kelvin did this in KiCad’s own cache. Simulating amplifier-ac deleted a file belonging to another session, even though the design has no IBIS parts. If the directory could not be created, the export skipped every symbol.

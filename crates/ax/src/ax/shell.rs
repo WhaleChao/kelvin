@@ -645,7 +645,7 @@ Read several settings at once with `return kelvin.setup(["constraints","mask_pas
 
 For a full stack, use `board_stackup: {copper_mm:[0.035,0.018,0.018,0.035], dielectric_mm:[0.2,1.294,0.2]}` front to back. The copper count sets the layer count. Use `items` to update individual layers.
 
-Enable artwork layers with `kelvin.setup({board_layers:{enable:["F.Mask","B.SilkS"]}})`; other layers stay on. In a clean standalone project send the patch as `do {path,setup:patch,save:true}`; attached, omit `path` and the user reviews it in the app. Use an existing class's exact case. Mixing other edits with setup holds any rule change for review. Pages you omit stay as they are. This call edits the title, merges variables and updates a class in one Undo step:
+Enable artwork layers with `kelvin.setup({board_layers:{enable:["F.Mask","B.SilkS"]}})`; other layers stay on. In a clean standalone project send the patch as `do {path,setup:patch,save:true}`; attached, omit `path` and the user reviews it in the app. Use an existing class's exact case. Mixing other edits with setup holds any rule change for review. Pages you omit stay as they are. Patterns merge too; drop one with `net_classes: {patterns: [{pattern: "+5V", netclass: null}]}`. This call edits the title, merges variables and updates a class in one Undo step:
 
 ```js
 return kelvin.setup({
@@ -837,7 +837,7 @@ kelvin sch export bom -o bom.csv top.kicad_sch
 
 `kelvin pcb update`, `pcb autoroute`, `pcb optimize-tracks` and `pcb stitch` write only when the save checks pass, and an autoroute that stopped early writes nothing. `--force` writes anyway, so use it only when the user asks.
 
-For a one-off change pipe JS to `kelvin do PROJECT - --save`. Omit `--save` to preview. Exit 3 means the save checks held the edit and the shell dropped the draft.
+For a one-off change pipe JS to `kelvin do PROJECT - --save`. Omit `--save` to preview. Exit 3 means the save checks held the edit and the shell dropped the draft. A route that stops early is saved only with `--keep-stopped`.
 
 For a reusable plugin run `kelvin plugin scaffold ID --dir DIR`. Edit `DIR/ID/index.js` with the generated types in that folder. To get the type files separately, save the output of `kelvin plugin api` as kelvin.d.ts and `kelvin plugin api --operations` as kelvin-operations.d.ts. Run `kelvin plugin test DIR/ID --board FILE` on a copy. Then use `kelvin plugin run DIR/ID --board FILE`. Both commands exit 3 for new DRC or ERC errors. The design stays unsaved. Separate exports may already exist.
 

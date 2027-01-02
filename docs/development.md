@@ -67,6 +67,8 @@ cargo xtask comments
 
 For the plotting and undo tests, set `KELVIN_REF` to the folder containing `kicad/demos` and `kicad/qa/data`. Run `cargo test --locked -p kelvin-engine -p kelvin-app --test corpus`. Add `plot_unit` or `undo_redo_save` to select one suite.
 
+On Linux and macOS, Cargo starts each test binary through `tools/in-scratch`. It gives the binary a temporary folder under `/var/tmp` and removes it when that run finishes or handles an interrupt. Set `KELVIN_SCRATCH` to choose another parent directory. A forced kill can leave a `kelvin-test.*` folder. Other runs leave it alone.
+
 The round-trip and oracle checks compare Kelvin’s output with KiCad on its demo and test projects. [AGENTS.md](../AGENTS.md) describes the reference data, environment variables and verification rules.
 
 ## Code map

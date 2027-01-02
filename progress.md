@@ -1,5 +1,27 @@
 # Progress
 
+## 2 January 2027, January contributor checks
+
+The Windows short-partner case in #367 produced two zero-width tracks before the change. All ten generator cases passed with the fix. For #365, a two-pin layout probe jumped to row 410 before the change. The first patch placed it on row 2 but still chose an overlapping sideways ground. Checking that fallback kept row 2 and selected the free space.
+
+I inspected the pre-change and patched PIC Programmer captures at 1536 × 1024 on Linux. In prbefore and prafter, panelopen and selectopen show the two 3D path lists changing from 160 to 440 points. In prafter, panelchoose and selectchoose show the second path selected and the lists closed after a pointer tap. The halo373 before and after captures at 0, 410 and 715 wheel units show the schematic at three scales. The original near-blank sheet did not reproduce on this project. For #369 I inspected folder369/new.png, shortcut.png and clone.png. The new project form, Ctrl+N and Clone all proposed the open PIC Programmer directory. I did not replay a custom folder across a second project switch.
+
+The scratch runner with a disposable parent deleted a different numeric folder and copied its network log before the revision. The revised runner kept the sentinel, returned 0, 7 and 143 from three concurrent runs, forwarded termination, removed only its own folders and separated the logs on Linux and macOS. A forced kill may leave its folder.
+
+Windows passed 35 plugin cases for build, setup and wiring. Six separate script probes caught conflicting goals on one drawn pin, a diamond-shaped zone, a priority overflow on another layer, a thin diagonal pour, missing board outlines and routing on power layers. All six passed after correction. An isolated check reproduced the circle centre overflow from #374 and then rejected three impossible coordinate changes while preserving a valid circle’s radius. I inspected the nine typed374 captures for track, footprint and symbol, including the apply and cancel variants. At 1536 × 1024 on Linux, the track preview moved End Y from 119.38 to 120.88 mm, the footprint moved X from 110.49 to 122.49 mm and the symbol moved X from 31.75 to 41.75 mm. Enter applied all three previews. Escape restored all three original coordinates. All 11 source checks and the combined Windows workspace check passed.
+
+In #370, an unrelated command could clear a caller’s deadline. The CLI also saved a changed board when the script reported a discard and the caller requested partial routing. Windows reproduced both failures. The correction limits the partial save to timeouts and keeps the original deadline outside a route. All eight Windows CLI cases passed, including a mixed script with a discard and a timeout. The three engine checks and the inspector group passed before the final contributor updates.
+
+The contributor updated #367 through #372 while verification was running. Those heads are now included. The new #368 probes reproduced two extra cases. Moving a two-layer zone could leave behind a tied zone on its other layer. Running out of priority numbers could abort a batch. The priority calculation now moves the whole group and detects overflow before the first write. All eight probes passed along with the 35 plugin cases, the Windows workspace check and 11 source checks. Standalone boards still get layer types from the board. The isolated scratch runner keeps its own cleanup scope. On the final ten heads, all seven document and routing tests passed on Windows, along with the inspector replay. Vercel required permission for the contributor’s preview deployment.
+
+## 2 January 2027, comparing receiver loads
+
+Select two routed nets and keep the first waveform for comparison. Changing the load keeps the receiver direction fixed. The faint trace shows the first run. The board.crosstalk query can also return samples in ns and V.
+
+I inspected the Linux sitest7 before, held and after captures at 1536 × 1024. With pointer and keyboard input I kept the 1 MΩ result and entered 50 Ω. On the same generated board the receiver peak changed from 3.96 V to 1.65 V and the quiet input from +469 mV to −162 mV. The maximum sample differences against ngspice at 2 ps were 1.37 mV at the receiver, 1.42 mV on the quiet trace, 7.22 mV at the source and 12.19 mV on the reflected wave. Windows checked all targets and the 11 source checks passed.
+
+The model covers parallel outer-layer runs over a reference plane. It omits the connections between those runs. This compares the solver with its circuit in ngspice. A comparison with measurements of the same physical board remains open.
+
 ## 2 January 2027, receiver timing and checked swaps
 
 In Windows and Linux fixture projects, pair and gate swaps exchanged four pin nets on the schematic and board. Undo, Redo, save and reopen preserved the expected mapping. The original prototype allowed a locked multi-unit symbol to swap. The same operation now fails before modifying the design. Different pair groups and reversed polarity also fail. Firmware advice describes the remap without searching project source files.

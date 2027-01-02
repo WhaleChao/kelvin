@@ -11,7 +11,7 @@ use rune_kit::{Checkbox, SegmentedControl};
 use serde_json::{Value, json};
 
 use super::new::{button, field, well};
-use super::{Pane, default_folder};
+use super::{Pane, suggest_folder};
 use crate::shell::chrome::{Cut, face};
 use crate::shell::State;
 use crate::theme::{Colors, kit, text as ty};
@@ -115,9 +115,7 @@ impl Form {
 }
 
 pub fn show(s: &mut State) {
-    if s.manager.folder.text.is_empty() {
-        s.manager.folder = TextEdit::new(default_folder(s).display().to_string());
-    }
+    suggest_folder(s);
     s.manager.cloning.error = None;
     s.manager.shown = true;
     s.manager.pane = Pane::Clone;

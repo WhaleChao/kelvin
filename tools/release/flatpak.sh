@@ -27,7 +27,7 @@ echo "$generator_sha256  $stage/generator.py" | sha256sum -c -
 (cd "$stage" && python3 generator.py kelvin/Cargo.lock -o cargo-sources.json && python3 kelvin/tools/release/flatpak/split-sources.py)
 
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse \
+FLATPAK_GL_DRIVERS="${FLATPAK_GL_DRIVERS:-host}" flatpak-builder --user --install-deps-from=flathub --disable-rofiles-fuse \
   --override-source-date-epoch="$SOURCE_DATE_EPOCH" --state-dir="$work/state" --repo="$work/repo" \
   --default-branch=stable --subject="Kelvin $version" --body="$commit" "$@" "$stage/app" "$stage/$app.yml"
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \

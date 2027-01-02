@@ -93,4 +93,8 @@ fn a_route_stops_searching_before_the_callers_limit_and_stops_checking_at_it() {
     assert_eq!(job.stop(), Stop::Finish, "no time is left to check anything more");
     job.route_ended();
     assert_eq!(job.stop(), Stop::Run, "the reserve belongs to the route alone");
+    job.restart(Some(Duration::ZERO));
+    assert!(job.cancelled());
+    job.route_ended();
+    assert!(!job.cancelled(), "a route's own limit ends with the route, not with the script");
 }

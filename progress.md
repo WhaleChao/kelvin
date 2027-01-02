@@ -1,5 +1,13 @@
 # Progress
 
+## 2 January 2027, rules in Net Inspector
+
+Open **Net Inspector** and choose **Rules table**. Select a value to change it, or open a net to see the minimum, preferred value, maximum, source and layers. An assumed layer uses a test track. Run DRC again on the actual layout.
+
+PIC Programmer exposed a missing rule. The detailed query showed the 0.937 mm GND to VPP clearance and the original table omitted it. After the fix both returned 0.937 mm on Windows. On Linux the query evaluated 111 nets. Two attempts to overwrite an unrelated custom rule failed without changing the file. A width override survived save and reopen. Reset removed it and Undo restored the file. Editing the shared width changed 0.80 mm to 0.82 mm and Undo restored 0.80 mm. A single-net impedance edit refused to change the shared POWER class. A 52.5 Ω target for /CLOCK-RB6 persisted while /DATA-RB7 kept its original settings.
+
+The first narrow screenshot showed overlapping headers. The first advanced Edit action left the form hidden. Inspected nine final Linux captures including those fixes, dark mode, switching to detail, invalid input, Escape, a 0.38 mm edit and Undo back to 0.50 mm. Windows passed 117 agent interface tests and 43 selected DRC tests with 28 ignored. Five site tests passed. These replays do not cover every board or every rule condition.
+
 ## 2 January 2027, project review and crew merges
 
 Open **Component Library** from the command palette. Components, Symbols and Footprints share one search. The drawing views group parts that use the same drawing. Review project compares each linked symbol to its approved part before changing any fields. The editor still needs a way to create, revise and approve a library row without using the CLI.

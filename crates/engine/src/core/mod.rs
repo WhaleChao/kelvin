@@ -172,6 +172,7 @@ pub use pcb_signals::{SignalCheck, SignalFinding, check_signals};
 mod pcb_net_query;
 mod pcb_net_colors;
 mod pcb_net_inspector;
+mod net_rules;
 #[cfg(test)]
 mod pcb_net_inspector_tests;
 mod pcb_create;

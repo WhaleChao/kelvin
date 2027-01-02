@@ -57,6 +57,16 @@ Right-click a finding for its context menu, or use the buttons below the selecte
 
 Open the **Parity** tab to compare the board with the schematic and list any parts, nets, or fields that disagree. When they match, the panel displays **The board and the schematic agree on parts, nets and fields.** Enabling **Test for parity between PCB and schematic** runs the same comparison during **Run DRC**.
 
+## Compare net rules
+
+Open **Net Inspector** from the command palette and choose **Rules table**. The table shows preferred track width, minimum clearance, preferred pair gap, maximum length and target impedance. A blank gap means Kelvin found no matching differential partner.
+
+Click a net name to see which class, board setting or custom rule supplies each value. Clearance depends on the other net. A range in the table opens the breakdown. **Assumed** means Kelvin evaluated the rule with a test track outside the board because a track was missing on that layer. A location rule can give a different answer once you route there. Run DRC on the actual layout before fabrication.
+
+Click a single value, enter the new value and press **Enter**. Use **Escape** to cancel or **Undo** to reverse a change. For a different limit, click the net name and choose **Edit** beside the rule. The default edit writes a net-specific rule to the project's `.kicad_dru` file on save. Editing the source can change every net that uses it.
+
+Impedance targets use the project's net classes and tuning profiles. A differential target applies to both nets. If other nets share the class, give the selected nets a separate class before changing their target.
+
 ## Other inspections
 
 To see why a clearance or rule applies to the current selection, open **Inspect > Clearance Resolution** or **Inspect > Constraints Resolution**. Run **Compare Footprint with Library** or **Compare Symbol with Library** to see how a placed part differs from its library entry. Open **Inspect > Show Board Statistics** to count the items on the board.

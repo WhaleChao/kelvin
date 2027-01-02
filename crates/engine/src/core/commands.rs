@@ -557,6 +557,7 @@ pub static COMMANDS: &[CommandDef] = &[
     },
     super::setup::TEXT_VARIABLES,
     super::setup::NET_CLASSES,
+    super::net_rules::SET_NET_RULE,
     super::setup::NET_CLASSES_MERGE,
     super::setup::SET_ENABLED_LAYERS,
     super::setup::NETCLASS_ASSIGN,

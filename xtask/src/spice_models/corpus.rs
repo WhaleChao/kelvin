@@ -9,7 +9,7 @@ const POINTS: &str = include_str!("../../data/spice-models/points.tsv");
 
 pub(super) enum Example {
     Locked,
-    Waveform { netlist: &'static str, profile: &'static str, data: &'static str },
+    Waveform { setup: &'static str, netlist: &'static str, profile: &'static str, data: &'static str },
     Points(Vec<&'static str>),
 }
 
@@ -41,7 +41,7 @@ pub(super) fn entries() -> Vec<Entry> {
             let [id, maker, url, sha256, bytes, library, model, example] = row[..] else { panic!("manifest.tsv: {row:?}") };
             let example = match example.split('|').collect::<Vec<_>>()[..] {
                 ["locked"] => Example::Locked,
-                [_, netlist, profile, data] => Example::Waveform { netlist, profile, data },
+                [setup, netlist, profile, data] => Example::Waveform { setup, netlist, profile, data },
                 _ => Example::Points(example.strip_prefix("points:").expect("a known example").split(' ').collect()),
             };
             Entry { id, maker, url, sha256, bytes: bytes.parse().expect("a size"), library, model, example }

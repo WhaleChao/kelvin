@@ -112,10 +112,19 @@ fn bench(netlist: &str) -> Result<Bench, String> {
     let mut links = Vec::new();
     for line in joined(netlist).iter().filter(|line| line.starts_with(|c: char| c.is_ascii_alphabetic())) {
         let words: Vec<&str> = line.split_whitespace().collect();
+        if words.len() < 3 {
+            return Err(format!("incomplete example line {line}"));
+        }
         let count = nodes_of(&words);
+        if count >= words.len() {
+            return Err(format!("missing connection in {line}"));
+        }
         let nodes: Vec<String> = words[1..=count].iter().map(|node| plain(node)).collect();
         bench.free.extend(words[1..=count].iter().filter(|node| **node != "0").map(|node| (node.to_uppercase(), plain(node))));
         if words[0].starts_with(['X', 'x']) {
+            if !bench.device_nodes.is_empty() {
+                return Err("the example uses multiple subcircuits".into());
+            }
             bench.device_nodes = nodes;
             continue;
         }
@@ -141,7 +150,7 @@ struct Analysis {
     logarithmic: bool,
 }
 
-fn analysis(profile: &str) -> Result<Analysis, String> {
+fn analysis(profile: &str, gear_steps: Option<u32>) -> Result<Analysis, String> {
     let line = joined(profile).into_iter().find(|line| [".tran", ".ac"].iter().any(|word| line.to_lowercase().starts_with(word))).ok_or("the profile has no analysis")?;
     let words: Vec<&str> = line.split_whitespace().collect();
     if words[0].eq_ignore_ascii_case(".ac") {
@@ -149,9 +158,11 @@ fn analysis(profile: &str) -> Result<Analysis, String> {
     }
     let times: Vec<f64> = words[1..].iter().map_while(|word| number(word)).collect();
     let stop = *times.get(1).ok_or("the profile has no stop time")?;
-    let most = times.get(3).copied().unwrap_or(f64::INFINITY).min(stop / 1000.0);
+    let step = stop / f64::from(gear_steps.unwrap_or(1000));
+    let most = times.get(3).copied().unwrap_or(f64::INFINITY).min(step);
+    let solver = if gear_steps.is_some() { ".options method=gear maxord=2\n" } else { "" };
     let skip = if words.iter().any(|word| word.eq_ignore_ascii_case("skipbp")) { " uic" } else { "" };
-    Ok(Analysis { command: format!(".tran {:e} {stop:e} 0 {most:e}{skip}", stop / 1000.0), logarithmic: false })
+    Ok(Analysis { command: format!("{solver}.tran {step:e} {stop:e} 0 {most:e}{skip}"), logarithmic: false })
 }
 
 fn at(x: &[f64], y: &[f64], wanted: f64) -> f64 {
@@ -175,18 +186,39 @@ fn outside(sweep: &[f64], theirs: &[f64], ours: &[f64], scale: f64) -> (f64, f64
 
 type Outcome = Result<(bool, String, Vec<String>), String>;
 
-fn waveform(entry: &Entry, files: &Files, [netlist, profile, data]: [&str; 3]) -> Outcome {
+fn waveform(entry: &Entry, files: &Files, setup: &str, [netlist, profile, data]: [&str; 3]) -> Outcome {
     let text = |name: &str| files.member(name).map(|bytes| String::from_utf8_lossy(bytes).into_owned());
     let bench = bench(&text(netlist)?)?;
-    let analysis = analysis(&text(profile)?)?;
+    let mut nodes: Vec<&str> = bench.device_nodes.iter().map(String::as_str).collect();
+    let mut gear = None;
+    match setup.split_whitespace().collect::<Vec<_>>().as_slice() {
+        ["waveform"] => {}
+        ["waveform", "gear", steps] => {
+            gear = Some(steps.parse().ok().filter(|&n| n > 0).ok_or("invalid step count")?);
+        }
+        ["waveform", "pins", pins @ ..] => {
+            let order = pins.iter().map(|v| v.parse::<usize>()).collect::<Result<Vec<_>, _>>().map_err(|_| "invalid pin number")?;
+            if order.len() != nodes.len() || !order.iter().copied().collect::<BTreeSet<_>>().into_iter().eq(1..=nodes.len()) {
+                return Err("the pin order must include each example pin once".into());
+            }
+            nodes = order.iter().map(|i| nodes[i - 1]).collect();
+        }
+        _ => return Err(format!("unknown waveform setup {setup}")),
+    }
+    let analysis = analysis(&text(profile)?, gear)?;
     let theirs = pspice_data::read(files.member(data)?).ok_or("the waveform file cannot be read")?;
-    let nodes: Vec<&str> = bench.device_nodes.iter().map(String::as_str).collect();
+    if theirs.sweep.len() < 2 || theirs.sweep.last() <= theirs.sweep.first() || theirs.sweep.iter().any(|x| !x.is_finite()) || !theirs.sweep.is_sorted() {
+        return Err("invalid reference sweep".into());
+    }
     let deck = device(entry, files)?.deck(&nodes, &format!("{}{}\n", bench.circuit, analysis.command))?;
     let results = simulate(deck, &files.folder)?;
     let axis = results.get_real_vector(if analysis.logarithmic { "frequency" } else { "time" }, None);
     let end = theirs.sweep[theirs.sweep.len() - 1];
     if axis.last().is_none_or(|last| *last < end * 0.999) {
         return Err(format!("it stopped at {:e} of {end:e}: {}", axis.last().copied().unwrap_or(0.0), complaint(&results.log)));
+    }
+    if !axis.is_sorted() || axis.iter().any(|x| !x.is_finite()) {
+        return Err("invalid simulation sweep".into());
     }
     let scaled = |values: &[f64]| if analysis.logarithmic { values.iter().map(|value| value.max(1e-30).log10()).collect() } else { values.to_vec() };
     let (x, sweep) = (scaled(&axis), scaled(&theirs.sweep));
@@ -200,6 +232,9 @@ fn waveform(entry: &Entry, files: &Files, [netlist, profile, data]: [&str; 3]) -
         if own.len() != x.len() {
             return Err(format!("the run has no V({shown}): {}", complaint(&results.log)));
         }
+        if wanted.iter().chain(&own).any(|v| !v.is_finite()) {
+            return Err(format!("non-finite sample in V({shown})"));
+        }
         let range = wanted.iter().copied().fold(f64::MIN, f64::max) - wanted.iter().copied().fold(f64::MAX, f64::min);
         let scale = if range > 0.01 * size(wanted) { range } else { size(wanted) }.max(largest * 1e-3);
         let ours: Vec<f64> = sweep.iter().map(|wanted| at(&x, &own, *wanted)).collect();
@@ -211,7 +246,8 @@ fn waveform(entry: &Entry, files: &Files, [netlist, profile, data]: [&str; 3]) -
     if rows.is_empty() {
         return Err("no node of the example can be compared".into());
     }
-    Ok((right, format!("{} nodes, at most {:.2} % of the sweep outside {:.0} %", rows.len(), worst * 100.0, BAND * 100.0), rows))
+    let settings = setup.strip_prefix("waveform ").map(|what| format!("{what}, ")).unwrap_or_default();
+    Ok((right, format!("{settings}{} nodes, at most {:.2} % of the sweep outside {:.0} %", rows.len(), worst * 100.0, BAND * 100.0), rows))
 }
 
 fn conditions(text: &str) -> (BTreeMap<&str, f64>, f64) {
@@ -318,7 +354,7 @@ pub(super) fn run(entry: &Entry, files: &Files) -> (&'static str, String, Vec<St
                 Ok(_) => ("unnamed", "Kelvin loads it and says nothing".into(), Vec::new()),
             };
         }
-        Example::Waveform { netlist, profile, data } => waveform(entry, files, [netlist, profile, data]),
+        Example::Waveform { setup, netlist, profile, data } => waveform(entry, files, setup, [netlist, profile, data]),
         Example::Points(roles) => values(entry, files, roles),
     };
     match outcome {

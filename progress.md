@@ -1,5 +1,11 @@
 # Progress
 
+## 2 January 2027, SPICE examples and KiCad 11 comparisons
+
+All 18 KiCad simulation demos matched independent ngspice runs on Windows and Linux. The 97 common-model measurements passed. The [manufacturer comparison](docs/progress/road-models.md) covered 100 models from eight makers. Four more TI examples now match, bringing the total to 46. Keep the 44 differences, nine locked models and the failed TLV3603 transient visible. A Linux process exit after royer1 did not recur under the debugger.
+
+KiCad 11 RC1 and Kelvin agreed on all 36 schematic reports. Twelve of 20 board reports matched. The other eight have 165 differences after the arc, solder mask and length corrections. Investigate these before claiming board parity.
+
 ## 2 January 2027, keeping an open editor in sync with the saved design
 
 In #377 an editor could overwrite another program's save after the user deferred a reload. The regression on PIC Programmer wrote a new board title from another editor, chose to keep working, edited the title locally and saved. On main, Save succeeded. Now Save refuses the overwrite. Cancel retains both the unsaved title in the editor and the original bytes on disk. Reopening the saved project reads the outside title. An explicit replacement between two Kelvin tabs applies only to the shared files shown at the prompt.

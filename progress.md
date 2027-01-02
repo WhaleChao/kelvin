@@ -1,5 +1,15 @@
 # Progress
 
+## 2 January 2027, project review and crew merges
+
+Open **Component Library** from the command palette. Components, Symbols and Footprints share one search. The drawing views group parts that use the same drawing. Review project compares each linked symbol to its approved part before changing any fields. The editor still needs a way to create, revise and approve a library row without using the CLI.
+
+The first #356 replay registered parts in a different settings folder from the app. Giving both processes the same private settings folder showed five parts. The first Edit symbol replay stayed on the board. After the fix both drawing buttons opened the right editors. Inspected 15 Linux replays of PIC Programmer, including dark mode and an 860 by 590 window. An alternate number selected the right part, the draft was unavailable for placement, and Undo removed R22. Review showed 0.25 and 0.10 for R995. Applying the correction changed one item and Undo restored 0.25. The Linux workspace check and all 11 source checks passed. A second CLI run preserved the two manufacturer numbers across an update and reopen and refused stale or draft revisions.
+
+The #347 report involved an unsupported task merge. Reproduced the problem with project settings and tested a separate hazard in the proposed fix. Ignoring generated zones would have accepted a changed legacy copper polygon. Kelvin now compares those polygons even when it has to reorder them. The failed Windows regression passed after the fix, together with the other three merge tests, 11 source checks, the workspace check and CI. The original report did not include the project. Its exact conflict remains unverified.
+
+Adding the Flatpak guide without listing it in the generator broke the manual build. The fix passed all five site tests, the measurements check and Site CI.
+
 ## 2 January 2027, routing and Linux packaging
 
 The combined Windows build passed all 11 source checks, the locked workspace check for all targets and 94 routing tests. A Wren drag could drop copper 1.6755 mm from the last preview after a shove followed by a slide. The router now keeps the last clean solution together with its preview. On Windows, four Wren track drags, four Jetson track drags and four Wren pair drags each played 61 moves. No drop differed from the displayed solution and Undo restored the original copper. The slowest immediate previews took 52, 15 and 93 ms respectively in the debug build. Four Wren via drags stayed under 20 ms. One drop was blocked. A via solve still took up to 9.55 seconds.
@@ -14,7 +24,7 @@ Kelvin can maintain a CSV component library from the CLI. The agent commands pla
 
 Initial placement produced a false difference between “Resistor” and the library description. Repeating after the fix produced an empty changes list. BOM export initially overwrote a test CSV and followed a link to a disposable project file. Both writes are now refused, both checksums stayed unchanged and a new export worked.
 
-The three library views remain open. The datasheet comparison is on a separate branch. Its generator originally planted one change from zero to zero. The corrected run changed 20 of 40 samples. Kelvin identified 18 of the 20 by the expected category, with four warnings on unchanged samples. On all 40 original parts, seven raised warnings, 22 matched and 11 could not be checked. Review those discrepancies before integration.
+The datasheet comparison is on a separate branch. Its generator originally planted one change from zero to zero. The corrected run changed 20 of 40 samples. Kelvin identified 18 of the 20 by the expected category, with four warnings on unchanged samples. On all 40 original parts, seven raised warnings, 22 matched and 11 could not be checked. Review those discrepancies before integration.
 
 ## 2 January 2027, editor and roadmap integration
 

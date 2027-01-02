@@ -193,6 +193,7 @@ pub use signal_type::{signal_widths, SignalType, SIGNAL_TYPES};
 mod fab_apply;
 pub mod footprint_defaults;
 mod track_direction;
+mod rigid_flex;
 mod sch_power_flag;
 mod pcb_via_drc;
 pub mod pcb_draw;

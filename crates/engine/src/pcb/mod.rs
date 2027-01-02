@@ -21,6 +21,7 @@ pub mod expr;
 pub mod export;
 pub mod extruded;
 pub mod fix_board_shape;
+pub mod flex;
 pub mod footprint;
 pub mod footprint_bbox;
 pub mod footprint_courtyard;

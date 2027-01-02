@@ -1,5 +1,11 @@
 # Progress
 
+## 2 January 2027, regional stackups in review
+
+The four-layer replay changed a 90° bend to 60° after saving and reopening, kept all four generated IDs, preserved unrelated project data and left a hand-edited rule area unchanged. Moving the fold line by 1 mm exposed a missing check in the app and a refusal to regenerate. Both cases now pass. The 90° bend covered 297.03756 mm² in 30 strips. A 180° fold with a 0.1 mm inside radius collided. The same fold at 3 mm cleared it. The replay caught a front-layer trace crossing into an inner-only region and accepted the inner trace.
+
+A private Onion Ring E3 copy used the six regions from its fabrication notes. All six retained In2.Cu and In3.Cu at 104 µm. Five 27° bends measured 799999.66 nm each. Undo, Redo and save/reopen passed. The first check incorrectly flagged 87 hidden fields on silk. Ignoring invisible fields removed all 87. An independent comparison then found that the hole rule skipped every region edge. The corrected checker uses contour intersections and the actual round or slotted drill. A separate calculation on all 739 vias predicted 472 warnings at 1.27 mm. All 472 matched by via UUID and region, with none missing or extra. There were also 132 library configuration warnings, 45 zone and five track warnings. Physical sample verification remains open.
+
 ## 2 January 2027, January contributor checks
 
 The Windows short-partner case in #367 produced two zero-width tracks before the change. All ten generator cases passed with the fix. For #365, a two-pin layout probe jumped to row 410 before the change. The first patch placed it on row 2 but still chose an overlapping sideways ground. Checking that fallback kept row 2 and selected the free space.

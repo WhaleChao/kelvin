@@ -35,6 +35,32 @@ KiCad's `kicad-cli pcb drc --schematic-parity` looks for a schematic with the bo
 
 Open **File > Board Setup...** to configure the board stack-up, net classes, design rule constraints, pre-defined track and via sizes, and the severity of each DRC rule. Kelvin saves this setup in the project files so KiCad 10 reads it directly. For board-house stack-ups and the track widths that hit a target impedance, see `kelvin pcb stackup` in [Command line](command-line.md).
 
+### Regional stackups and bends
+
+Use a project with a closed board outline and a defined stackup. Draw each region as a closed polygon or square-cornered rectangle on a user drawing layer. Draw a straight line across the flexible region for each bend. Keep those drawings on the board. Kelvin uses their UUIDs when the outline or fold moves.
+
+Read `kelvin.query("board.rigid_flex", {})` in code mode. The result includes the saved definition, copper layers, thicknesses, bend widths, estimated copper strain and folded board warnings. A strain of 0.01 means 1%. The following example adds a flexible section to a four-layer board. Replace the two UUIDs with the ones from your drawings.
+
+```js
+const { definition } = kelvin.query("board.rigid_flex", {})
+const cover = [{ material: "Polyimide", thickness: 25000 }]
+definition.regions.push({
+  name: "Ribbon", kind: "flex", outline: "50000000-0000-4000-8000-000000000002",
+  top: "In1.Cu", bottom: "In2.Cu", top_cover: cover, bottom_cover: cover
+})
+definition.bends.push({
+  name: "Fold", line: "50000000-0000-4000-8000-000000000003",
+  angle: 90, radius: 6000000, usage: "static"
+})
+kelvin.apply("board_layers.set_rigid_flex", { definition })
+```
+
+Lengths are in nanometres. List each cover from the core outward. Positive angles fold toward the front. For repeated movement choose `dynamic`. Set `min_radius` on the bend to use a supplier limit in place of Kelvin’s strain and thickness estimates. Set `hole_to_flex` and `folded_clearance` on the definition to the shop’s drill and folded gap limits. They start at 1.27 mm and 0 mm.
+
+Run DRC after applying a definition. Check copper at transitions, hole spacing, bend radius and folded collisions. Kelvin checks the board and stiffeners. Check assembled parts, cables and the folding path separately. Ask the manufacturer to verify the stack drawing and bend limits before fabrication. The regional definition lives in the project file. The board carries ordinary rule areas and labels.
+
+After moving a drawing, read and apply the definition again. If you edited a generated rule area or label, Kelvin stops before replacing it. Keep a copy of your edit and restore the original generated item, or remove that item and regenerate it. Undo reverses the project and board changes together.
+
 ## Place footprints
 
 - To place a footprint from a library, choose **Place** in the tool strip or press `A`, then search the footprint libraries in the chooser.

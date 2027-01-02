@@ -732,6 +732,8 @@ pub static COMMANDS: &[CommandDef] = &[
     design_block::APPLY_LAYOUT,
     design_block::PLACE_AS_SHEET,
     super::parts_library::PART_IMPORT,
+    super::components::COMPONENT_PLACE,
+    super::components::COMPONENT_UPDATE,
     super::lceda::DEVICE_IMPORT,
     super::partreel::IMPORT,
     super::lceda::FOOTPRINT_IMPORT,

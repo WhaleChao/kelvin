@@ -151,6 +151,55 @@ It exits with `0` when Kelvin is up to date or the update is ready or installing
 
 `kelvin check parts PROJECT` prints every part and net as the datasheet check reads them, and `kelvin check findings PROJECT` prints what it reported. `kelvin check allow PROJECT` permits datasheet downloads and web search for that project, `kelvin check dismiss PROJECT ID REASON` dismisses a finding, and `kelvin check clear PROJECT` deletes the stored datasheets. See [Checks](checks.md#check-the-design-against-its-datasheets).
 
+### Keep a library of approved parts
+
+A component links a symbol and footprint to a value, manufacturer part numbers and supplier codes. The library lives in a folder of text files. To create a library named Devices and list it for use in any project, run these commands.
+
+```sh
+kelvin parts library new ./devices --name Devices --category R:Resistors:Cost
+kelvin parts library add ./devices
+```
+
+Save the following example as `r10k.json`. The symbol and footprint names refer to the KiCad libraries. Substitute your own supplier code and cost.
+
+```json
+{
+  "id": "RES-10K",
+  "category": "R",
+  "value": "10k",
+  "description": "10k 1% 0603",
+  "symbol": "Device:R",
+  "footprint": "Resistor_SMD:R_0603_1608Metric",
+  "fields": {"Cost": "0.08"},
+  "references": [{
+    "manufacturer": "Yageo",
+    "mpn": "RC0603FR-0710KL",
+    "suppliers": [{"supplier": "Example", "sku": "A-10K"}]
+  }]
+}
+```
+
+```sh
+kelvin parts library draft Devices --spec r10k.json
+kelvin parts library show Devices RES-10K
+kelvin parts library check Devices
+kelvin parts library approve Devices RES-10K
+```
+
+The `component.place` command accepts an approved component. Set `mpn` to choose an approved alternative. Otherwise Kelvin uses the first reference. The schematic stores the choice in ordinary symbol fields. You can also keep local libraries under `symbols/NAME.kicad_sym` and `footprints/NAME.pretty`. When you place a part that uses them, review the proposed project library table changes. Paths outside the project may be absolute.
+
+To change an approved component, run `kelvin parts library reopen Devices RES-10K`, then `kelvin parts library edit Devices RES-10K --spec fields.json` with a JSON object such as `{"Cost":"0.07"}`. Approve the change after review. Existing projects keep their old fields until you update them.
+
+```sh
+kelvin parts library compare board.kicad_pro --json
+kelvin parts library bom board.kicad_pro --csv order.csv
+kelvin parts library export-kicad Devices ./kicad-export
+```
+
+Compare exits with code 5 when it finds differences or unlinked symbols. Review the differences, then use `component.update` with the selected symbol IDs, fields and the reported library revision. If the library changes again, compare it again before updating.
+
+Choose a new file for the BOM. Different manufacturer part numbers receive separate rows. The KiCad export writes a database library and a SQLite file. Open the database library in KiCad with the SQLite3 ODBC driver installed.
+
 ## Plugins
 
 ```text

@@ -88,6 +88,13 @@ pub fn test_netlist(board: &Board, netlist: &Netlist) -> Vec<Violation> {
             }
         }
 
+        if let Some(origin) = board.kicad11.as_ref()
+            && component.properties.contains_key("exclude_from_sim") != origin.excluded_from_sim(footprint.uuid)
+        {
+            let message = format!("{}: 'Exclude from simulation' settings differ", DrcCode::SchematicParity.title());
+            out.push(marker(DrcCode::SchematicParity, item.clone(), at, message));
+        }
+
         if let Some(message) = field_mismatch(footprint, &component.fields) {
             out.push(marker(DrcCode::SchematicFieldsParity, item.clone(), at, message));
         }

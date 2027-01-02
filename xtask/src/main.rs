@@ -48,6 +48,7 @@ mod theme_scan;
 mod source_tree;
 mod words;
 mod kicad11;
+mod kicad11_demos;
 mod kicad11_edit;
 mod kicad_cli;
 mod kicad_cli_check;
@@ -231,6 +232,8 @@ fn run() -> ExitCode {
         ["spice-models", rest @ ..] => spice_models::run(rest),
         ["kicad11-roundtrip", rest @ ..] if rest.len() <= 1 => kicad11::roundtrip(rest.first().copied()),
         ["kicad11-edit", rest @ ..] if rest.len() <= 1 => kicad11_edit::run(rest.first().copied()),
+        ["kicad11-demos-oracle", rest @ ..] if rest.len() <= 1 => kicad11_demos::prepare(rest.first().copied()),
+        ["kicad11-demos", rest @ ..] if rest.len() <= 1 => kicad11_demos::compare(rest.first().copied()),
         ["roundtrip", filter] => roundtrip(Some(filter)),
         ["weird", rest @ ..] => weird::run(rest),
         ["oracle", kind @ ("drc" | "erc")] => oracle(kind),

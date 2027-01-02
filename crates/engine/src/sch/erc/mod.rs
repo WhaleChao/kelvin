@@ -9,6 +9,7 @@ pub mod item;
 mod label_text;
 
 pub use label_text::is_operating_point;
+mod bus11;
 mod kicad11;
 mod labels;
 pub mod marker_list;
@@ -148,6 +149,15 @@ impl Erc<'_, '_> {
         self.settings.is_test_enabled(code)
     }
 
+    fn check_screens(&self) -> Vec<(usize, Option<usize>)> {
+        let design = self.netlist.design;
+        if self.netlist.loaded.schematic.kicad11_rules_note().is_some() {
+            self.netlist.loaded.hierarchy.iter().map(|&sheet| (design.sheets[sheet].screen, Some(sheet))).collect()
+        } else {
+            (0..design.schematic.screens.len()).map(|screen| (screen, None)).collect()
+        }
+    }
+
     pub fn add_marker(&mut self, item: ErcItem, position: V2, screen: usize) {
         self.screens.add(Marker { item, position, screen, excluded: false, comment: String::new() });
     }
@@ -194,6 +204,9 @@ impl Erc<'_, '_> {
         self.run_graph_erc();
         if self.netlist.loaded.schematic.kicad11_rules_note().is_some() {
             self.test_kicad11();
+            if self.enabled(ErcCode::BusToBusConflict) {
+                self.bus_conflicts();
+            }
         }
         advance("Checking units...")?;
         if starts(self, &[DifferentUnitFp], "Checking footprints...")? {

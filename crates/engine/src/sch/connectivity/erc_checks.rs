@@ -54,7 +54,7 @@ impl ConnectionGraph<'_> {
             if run.enabled(ErcCode::BusEntryConflict) {
                 self.erc_check_bus_to_bus_entry_conflicts(sg, &mut run);
             }
-            if run.enabled(ErcCode::BusToBusConflict) {
+            if run.enabled(ErcCode::BusToBusConflict) && self.design.schematic.kicad11_rules_note().is_none() {
                 self.erc_check_bus_to_bus_conflicts(sg, &mut run);
             }
             if run.enabled(ErcCode::WireDangling) {
@@ -226,7 +226,9 @@ impl ConnectionGraph<'_> {
                 Some(subgraphs) => *run.no_connect_nets.entry(net_name).or_insert_with(|| self.unique_pins_and_labels(subgraphs)),
                 None => self.unique_pins_and_labels(&[sg]),
             };
-            let pin = if group.is_some_and(|subgraphs| !subgraphs.contains(&sg)) {
+            let pin = if self.design.schematic.kicad11_rules_note().is_some() {
+                self.flag_pin(sheet, no_connect)
+            } else if group.is_some_and(|subgraphs| !subgraphs.contains(&sg)) {
                 None
             } else {
                 subgraph.items.iter().rev().find(|&&id| self.item(id).ty == ItemType::Pin).copied()
@@ -311,12 +313,40 @@ impl ConnectionGraph<'_> {
         self.item(id).pin.as_ref().expect("a pin item has pin data")
     }
 
+    fn flag_pin(&self, sheet: usize, flag: ItemId) -> Option<ItemId> {
+        let mut seen = BTreeSet::from([flag]);
+        let mut pending = vec![flag];
+        while let Some(id) = pending.pop() {
+            pending.extend(self.connected_items(id, sheet).iter().copied().filter(|&other| seen.insert(other)));
+        }
+        seen.into_iter().filter(|&id| {
+            self.item(id).pin.as_ref().is_some_and(|pin| {
+                !(pin.electrical == PinType::PowerOut && (pin.parent_global_power || pin.parent_local_power))
+            })
+        }).min_by_key(|&id| {
+            let item = self.item(id);
+            self.design.symbol(item.screen, item.index).pins[item.sub].uuid
+        })
+    }
+
     fn unique_pins_and_labels(&self, subgraphs: &[SgId]) -> (usize, usize) {
+        let kicad11 = self.design.schematic.kicad11_rules_note().is_some();
+        let mut groups = std::collections::HashSet::new();
         let mut unique_pins: Vec<ItemId> = Vec::new();
         let mut unique_labels = 0;
         for &graph in subgraphs {
             for &id in &self.subgraphs[graph].items {
                 match self.item(id).ty {
+                    ItemType::Pin if kicad11 => {
+                        let item = self.item(id);
+                        let pin = self.pin_data(id);
+                        if !pin.parent_global_power && !pin.parent_local_power {
+                            let symbol = self.design.symbol(item.screen, item.index);
+                            let joined = self.design.lib_symbol(item.screen, symbol).is_some_and(|lib| lib.duplicate_pin_numbers_are_jumpers);
+                            let contact = if joined { V2::ZERO } else { item.start };
+                            groups.insert((self.subgraphs[graph].sheet, item.index, &pin.number, contact, (pin.electrical == PinType::Nc).then_some(id)));
+                        }
+                    }
                     ItemType::Pin => {
                         if !unique_pins.iter().any(|&other| self.is_stacked(id, other)) {
                             unique_pins.push(id);
@@ -327,7 +357,7 @@ impl ConnectionGraph<'_> {
                 }
             }
         }
-        (unique_pins.len(), unique_labels)
+        (unique_pins.len() + groups.len(), unique_labels)
     }
 
     pub fn is_stacked(&self, a: ItemId, b: ItemId) -> bool {

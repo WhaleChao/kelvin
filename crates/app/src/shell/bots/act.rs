@@ -65,6 +65,7 @@ pub(super) fn revise(s: &mut State, number: u64, text: Option<String>) {
 }
 
 pub(super) fn arrive(s: &mut State, here: Here) {
+    super::crew_map::cancel_archive(s);
     s.bots.thread.editing = None;
     s.bots.thread.correction = TextEdit::default();
     s.bots.thread.mentions = Default::default();
@@ -422,10 +423,12 @@ pub(super) fn choose_model(s: &mut State, model: Model) {
 }
 
 pub(super) fn side(s: &mut State, side: Side) {
+    super::crew_map::cancel_archive(s);
     s.bots.side = if s.bots.side == Some(side) { None } else { Some(side) };
 }
 
 pub(super) fn back(s: &mut State, tx: &mut Tx) -> bool {
+    if super::crew_map::cancel_archive(s) { return true; }
     if s.bots.picking.take().is_some() || std::mem::take(&mut s.bots.drawer) || s.bots.side.take().is_some() { return true; }
     let up = s.bots.chat().and_then(|chat| Some((s.bots.member()?.parent.clone()?, chat.id.clone())));
     if let Some((parent, _)) = up {

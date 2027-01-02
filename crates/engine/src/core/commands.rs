@@ -580,6 +580,7 @@ pub static COMMANDS: &[CommandDef] = &[
     super::setup::CUSTOM_RULES,
     super::setup::LAYERS,
     super::track_direction::SET_TRACK_DIRECTION,
+    super::rigid_flex::SET,
     super::track_direction::SET_ROUTE_COSTS,
     super::setup::DEFAULTS,
     super::setup::STACKUP,

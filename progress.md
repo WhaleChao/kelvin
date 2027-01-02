@@ -1,5 +1,27 @@
 # Progress
 
+## 2 January 2027, interrupted 2D rendering on Windows
+
+For #376 I canceled the pending buffer map in a private build, using the same StickHub board for the original and corrected versions. The original CLI panicked with BufferAsyncError and exited 101. An MCP edit with a preview closed the design. Undo and Redo both failed and Save wrote nothing.
+
+With the fix the board and schematic commands refused the image with exit 1 and left no incomplete PNG. The layer export reported its own error. In the same MCP session the title edit applied, the preview reported its error, Undo and Redo worked, and Save wrote the new title. I checked the saved file. Normal rendering, Windows 11 WARP and an explicit Vulkan backend all produced PNGs. An unavailable backend and an unknown adapter returned errors. All 11 source checks passed.
+
+This exercises a canceled readback on Windows 11. I have not tested the Windows 10 WARP driver from the report. The default Windows backend is still DirectX 12. No replacement system DLL ships with this change.
+
+## 2 January 2027, helper archives and thumbnail shutdown
+
+For #375, the session list and crew map hide finished helpers by crew, seat and completion number. The journal remains the source of the transcript. The new archive never deletes journal or provider data. In a Linux replay, the 2,526-byte journal survived archive, reload, retry and a stale confirmation. The active helper became visible again. The Windows chat Undo and project handoff tests passed.
+
+I inspected the 1536 × 1024 Linux desk-crew and desk-stopped captures. The baseline showed six and seven rows. In crew375final, ask and keyboard show the same named confirmation with Cancel focused. Escape in cancelled left all six rows. Removed shows five. Bulk shows four after archiving three helpers and restored shows seven. Welcome and first show three recent board thumbnails and two demo thumbnails.
+
+Two of eight short Linux archive runs crashed after the test returned. GDB caught a welcome thumbnail opening Vulkan during teardown. The window now cancels pending thumbnail renders and waits for active draws. With Vulkan enabled, all 24 archive runs and 24 chat Undo controls exited normally. I did not test a lost GPU or a hung driver during exit.
+
+## 2 January 2027, regional stackups in review
+
+The four-layer replay changed a 90° bend to 60° after saving and reopening, kept all four generated IDs, preserved unrelated project data and left a hand-edited rule area unchanged. Moving the fold line by 1 mm exposed a missing check in the app and a refusal to regenerate. Both cases now pass. The 90° bend covered 297.03756 mm² in 30 strips. A 180° fold with a 0.1 mm inside radius collided. The same fold at 3 mm cleared it. The replay caught a front-layer trace crossing into an inner-only region and accepted the inner trace.
+
+A private Onion Ring E3 copy used the six regions from its fabrication notes. All six retained In2.Cu and In3.Cu at 104 µm. Five 27° bends measured 799999.66 nm each. Undo, Redo and save/reopen passed. The first check incorrectly flagged 87 hidden fields on silk. Ignoring invisible fields removed all 87. An independent comparison then found that the hole rule skipped every region edge. The corrected checker uses contour intersections and the actual round or slotted drill. A separate calculation on all 739 vias predicted 472 warnings at 1.27 mm. All 472 matched by via UUID and region, with none missing or extra. There were also 132 library configuration warnings, 45 zone and five track warnings. Physical sample verification remains open.
+
 ## 2 January 2027, January contributor checks
 
 The Windows short-partner case in #367 produced two zero-width tracks before the change. All ten generator cases passed with the fix. For #365, a two-pin layout probe jumped to row 410 before the change. The first patch placed it on row 2 but still chose an overlapping sideways ground. Checking that fallback kept row 2 and selected the free space.

@@ -901,7 +901,7 @@ pub fn poll(s: &mut State, tx: &mut Tx) -> bool {
             Err(TryRecvError::Empty) => {}
         }
     }
-    changed |= open.thumbs.poll(&mut open.boards, waker.clone());
+    changed |= open.thumbs.poll(&mut open.boards, waker.clone(), &s.manager.welcome.closed);
     changed |= boards::poll_preview(s, waker);
     let Some(open) = s.first_run.as_mut() else { return changed };
     match &open.phase {
